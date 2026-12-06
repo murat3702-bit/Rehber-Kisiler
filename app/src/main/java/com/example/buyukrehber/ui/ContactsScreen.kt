@@ -5,12 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +41,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
@@ -52,6 +57,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -69,7 +75,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -106,14 +114,20 @@ private sealed interface ListEntry {
 }
 
 private object TitleEntry : ListEntry { override val key = "title" }
-private object StarHeader : ListEntry { override val key = "star" }
+private object FavHeader : ListEntry { override val key = "fav_header" }
 private class LetterEntry(val letter: String) : ListEntry { override val key = "L_$letter" }
-private class ContactEntry(val contact: Contact, prefix: String) : ListEntry {
+/** [favIndex] ≥ 0 ise kişi favori bölümündedir ve o bölümdeki sırasıdır. */
+private class ContactEntry(
+    val contact: Contact,
+    prefix: String,
+    val favIndex: Int = -1
+) : ListEntry {
     override val key = prefix + contact.key
 }
 
 private class ListModel(
     val entries: List<ListEntry>,
+    val favoriteCount: Int,
     val letters: List<String>,
     val letterIndex: Map<String, Int>
 )
@@ -123,17 +137,23 @@ private fun letterOf(name: String): String {
     return if (c.isDigit()) "#" else c.toString().uppercase(TrLocale)
 }
 
-private fun buildModel(contacts: List<Contact>): ListModel {
+/**
+ * Favoriler: kullanıcının kaydettiği özel sırayla en üstte.
+ * Diğer kişiler: her zaman standart A–Z (rehber okuyucu zaten Türkçe alfabetik sıralar).
+ */
+private fun buildModel(contacts: List<Contact>, favoriteIds: List<Long>): ListModel {
     val entries = mutableListOf<ListEntry>(TitleEntry)
 
-    val favorites = contacts.filter { it.starred }
+    val byId = contacts.associateBy { it.id }
+    val favorites = favoriteIds.mapNotNull { byId[it] }
+    val favSet = favorites.map { it.id }.toHashSet()
     if (favorites.isNotEmpty()) {
-        entries += StarHeader
-        favorites.forEach { entries += ContactEntry(it, "f_") }
+        entries += FavHeader
+        favorites.forEachIndexed { i, c -> entries += ContactEntry(c, "f_", favIndex = i) }
     }
 
     val index = LinkedHashMap<String, Int>()
-    contacts.filter { !it.starred }.forEach { c ->
+    contacts.filter { it.id !in favSet }.forEach { c ->
         val letter = letterOf(c.name)
         if (!index.containsKey(letter)) {
             index[letter] = entries.size
@@ -141,7 +161,7 @@ private fun buildModel(contacts: List<Contact>): ListModel {
         }
         entries += ContactEntry(c, "a_")
     }
-    return ListModel(entries, index.keys.toList(), index)
+    return ListModel(entries, favorites.size, index.keys.toList(), index)
 }
 
 private fun filterContacts(list: List<Contact>, raw: String): List<Contact> {
@@ -177,6 +197,8 @@ fun ContactsTab(
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var editPickerOpen by rememberSaveable { mutableStateOf(false) }
+    var favEditMode by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -209,6 +231,9 @@ fun ContactsTab(
         searchActive = false
         query = ""
     }
+    BackHandler(enabled = favEditMode && !searchActive) {
+        favEditMode = false
+    }
 
     // Detay sayfasındaki kişi, rehber yenilendikçe güncel kayıttan çözülür.
     val contacts = vm.contacts
@@ -239,6 +264,41 @@ fun ContactsTab(
         }
     }
 
+    // Görünen favori sayısı (rehberden silinmiş kayıtlar sayılmaz).
+    val favoriteIds = vm.favoriteIds
+    val visibleFavoriteCount = remember(contacts, favoriteIds) {
+        val ids = contacts.map { it.id }.toHashSet()
+        favoriteIds.count { it in ids }
+    }
+    LaunchedEffect(visibleFavoriteCount, vm.contactsLoaded) {
+        if (vm.contactsLoaded && visibleFavoriteCount == 0) favEditMode = false
+    }
+
+    // Uzun basma: favoriye ekle / favoriden kaldır (kalıcı), titreşim + kısa bilgi.
+    val onToggleFavorite: (Contact) -> Unit = { c ->
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        val nowFavorite = vm.toggleFavorite(c.id)
+        Toast.makeText(
+            context,
+            if (nowFavorite) "★ ${c.name} favorilere eklendi" else "${c.name} favorilerden kaldırıldı",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun startFavoriteSorting() {
+        if (visibleFavoriteCount == 0) {
+            Toast.makeText(
+                context,
+                "Favori yok. Bir kişiye uzun basarak favorilere ekleyin.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            searchActive = false
+            query = ""
+            favEditMode = true
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopActionRow(
             searchActive = searchActive,
@@ -252,6 +312,7 @@ fun ContactsTab(
                 query = ""
             },
             onEdit = { openEditFromMenu() },
+            onSortFavorites = { startFavoriteSorting() },
             onOpenSettings = onOpenSettings
         )
 
@@ -297,11 +358,22 @@ fun ContactsTab(
                     loaded = vm.contactsLoaded,
                     query = query,
                     settings = settings,
+                    favoriteIds = favoriteIds,
+                    favEditMode = favEditMode,
                     onCall = { directCall(it.digits) },
                     onSelect = {
                         selectedId = it.id
                         selectedKey = it.key
-                    }
+                    },
+                    onToggleFavorite = onToggleFavorite,
+                    onStartFavEdit = { startFavoriteSorting() },
+                    onDoneFavEdit = { favEditMode = false },
+                    onResetFavorites = {
+                        vm.resetFavoritesAlphabetical()
+                        Toast.makeText(context, "Favoriler A–Z sıralandı", Toast.LENGTH_SHORT).show()
+                    },
+                    onMoveFavorite = { c, delta -> vm.moveFavorite(c.id, delta) },
+                    onMoveFavoriteToTop = { c -> vm.moveFavoriteToTop(c.id) }
                 )
             }
         }
@@ -345,6 +417,7 @@ private fun TopActionRow(
     onSearchOpen: () -> Unit,
     onSearchClose: () -> Unit,
     onEdit: () -> Unit,
+    onSortFavorites: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -412,6 +485,13 @@ private fun TopActionRow(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Favorileri sırala", fontSize = 16.sp) },
+                        onClick = {
+                            menuOpen = false
+                            onSortFavorites()
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Engelle ve filtrele", fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
@@ -444,14 +524,28 @@ private fun ContactsList(
     loaded: Boolean,
     query: String,
     settings: AppSettings,
+    favoriteIds: List<Long>,
+    favEditMode: Boolean,
     onCall: (Contact) -> Unit,
-    onSelect: (Contact) -> Unit
+    onSelect: (Contact) -> Unit,
+    onToggleFavorite: (Contact) -> Unit,
+    onStartFavEdit: () -> Unit,
+    onDoneFavEdit: () -> Unit,
+    onResetFavorites: () -> Unit,
+    onMoveFavorite: (Contact, Int) -> Unit,
+    onMoveFavoriteToTop: (Contact) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val searching = query.isNotBlank()
 
-    val model = remember(contacts) { buildModel(contacts) }
+    val model = remember(contacts, favoriteIds) { buildModel(contacts, favoriteIds) }
+    val favSet = remember(favoriteIds) { favoriteIds.toHashSet() }
+
+    // Sıralama modu açılınca favori bölümünün görünmesi için listenin başına git.
+    LaunchedEffect(favEditMode) {
+        if (favEditMode) listState.animateScrollToItem(0)
+    }
     val filtered = remember(contacts, query) {
         if (searching) filterContacts(contacts, query) else emptyList()
     }
@@ -466,7 +560,7 @@ private fun ContactsList(
         else -> {
             val entries: List<ListEntry> =
                 if (searching) filtered.map { ContactEntry(it, "s_") } else model.entries
-            val showStrip = !searching && model.letters.size > 1
+            val showStrip = !searching && !favEditMode && model.letters.size > 1
             val endPad = if (showStrip) 32.dp else 12.dp
 
             Box(Modifier.fillMaxSize()) {
@@ -477,13 +571,13 @@ private fun ContactsList(
                     items(entries, key = { it.key }) { entry ->
                         when (entry) {
                             TitleEntry -> TitleBlock(personCount)
-                            StarHeader -> Icon(
-                                Icons.Rounded.Star,
-                                contentDescription = "Sık kullanılanlar",
-                                tint = Color(0xFFFFC107),
-                                modifier = Modifier
-                                    .padding(start = 24.dp, top = 16.dp, bottom = 4.dp)
-                                    .size(24.dp)
+                            FavHeader -> FavoritesHeader(
+                                count = model.favoriteCount,
+                                editMode = favEditMode,
+                                endPad = endPad,
+                                onStartEdit = onStartFavEdit,
+                                onDone = onDoneFavEdit,
+                                onResetAlphabetical = onResetFavorites
                             )
                             is LetterEntry -> Text(
                                 text = entry.letter,
@@ -492,13 +586,28 @@ private fun ContactsList(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp)
                             )
-                            is ContactEntry -> ContactRow(
-                                contact = entry.contact,
-                                settings = settings,
-                                endPad = endPad,
-                                onClick = { onSelect(entry.contact) },
-                                onCall = { onCall(entry.contact) }
-                            )
+                            is ContactEntry ->
+                                if (favEditMode && !searching && entry.favIndex >= 0) {
+                                    FavoriteReorderRow(
+                                        contact = entry.contact,
+                                        index = entry.favIndex,
+                                        count = model.favoriteCount,
+                                        nameSp = settings.nameSp,
+                                        onMoveUp = { onMoveFavorite(entry.contact, -1) },
+                                        onMoveDown = { onMoveFavorite(entry.contact, 1) },
+                                        onMoveToTop = { onMoveFavoriteToTop(entry.contact) }
+                                    )
+                                } else {
+                                    ContactRow(
+                                        contact = entry.contact,
+                                        settings = settings,
+                                        endPad = endPad,
+                                        isFavorite = entry.contact.id in favSet,
+                                        onClick = { onSelect(entry.contact) },
+                                        onLongClick = { onToggleFavorite(entry.contact) },
+                                        onCall = { onCall(entry.contact) }
+                                    )
+                                }
                         }
                     }
                 }
@@ -557,12 +666,15 @@ private fun EmptyMessage(text: String) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ContactRow(
     contact: Contact,
     settings: AppSettings,
     endPad: Dp,
+    isFavorite: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onCall: () -> Unit
 ) {
     val nameSp = settings.nameSp
@@ -576,7 +688,12 @@ private fun ContactRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            // Tek dokunma: kişi kartı. Uzun basma: favoriye ekle / favoriden kaldır.
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = if (isFavorite) "Favorilerden kaldır" else "Favorilere ekle"
+            )
             .heightIn(min = 64.dp)
             .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
         verticalAlignment = Alignment.CenterVertically
@@ -588,15 +705,27 @@ private fun ContactRow(
                 .weight(1f)
                 .padding(end = 8.dp)
         ) {
-            Text(
-                text = contact.name,
-                fontSize = nameSp.sp,
-                lineHeight = (nameSp * 1.4f).sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = contact.name,
+                    fontSize = nameSp.sp,
+                    lineHeight = (nameSp * 1.4f).sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isFavorite) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = "Favori",
+                        tint = FavoriteYellow,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             if (settings.showNumberInList) {
                 Spacer(Modifier.height(gap))
                 // Satırda ilk/varsayılan numara gösterilir.
@@ -630,6 +759,115 @@ private fun ContactRow(
                     modifier = Modifier.size(28.dp)
                 )
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Favoriler bölümü: başlık ve sıralama modu satırı
+// ---------------------------------------------------------------------------------------------
+
+private val FavoriteYellow = Color(0xFFFFC107)
+
+@Composable
+private fun FavoritesHeader(
+    count: Int,
+    editMode: Boolean,
+    endPad: Dp,
+    onStartEdit: () -> Unit,
+    onDone: () -> Unit,
+    onResetAlphabetical: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(start = 20.dp, end = endPad, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.Star,
+                contentDescription = null,
+                tint = FavoriteYellow,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Favoriler",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+            if (editMode) {
+                TextButton(onClick = onResetAlphabetical) {
+                    Text("A–Z sırala", fontSize = 14.sp, maxLines = 1)
+                }
+                TextButton(onClick = onDone) {
+                    Text("Bitti", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            } else if (count > 1) {
+                TextButton(onClick = onStartEdit) {
+                    Text("Sırala", fontSize = 14.sp, maxLines = 1)
+                }
+            }
+        }
+        if (editMode) {
+            Text(
+                "Okları kullanarak favorilerin sırasını en üstten alta istediğiniz gibi düzenleyin.",
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+            )
+        }
+    }
+}
+
+/** Sıralama modunda favori satırı: en üste / yukarı / aşağı taşı butonları. */
+@Composable
+private fun FavoriteReorderRow(
+    contact: Contact,
+    index: Int,
+    count: Int,
+    nameSp: Int,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onMoveToTop: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceContainer)
+            .heightIn(min = 64.dp)
+            .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(name = contact.name, photoUri = contact.photoUri, size = 40.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = contact.name,
+            fontSize = nameSp.sp,
+            lineHeight = (nameSp * 1.3f).sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            color = colors.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onMoveToTop, enabled = index > 0) {
+            Icon(AppIcons.MoveToTop, contentDescription = "${contact.name}: en üste taşı")
+        }
+        IconButton(onClick = onMoveUp, enabled = index > 0) {
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "${contact.name}: yukarı taşı")
+        }
+        IconButton(onClick = onMoveDown, enabled = index < count - 1) {
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "${contact.name}: aşağı taşı")
         }
     }
 }

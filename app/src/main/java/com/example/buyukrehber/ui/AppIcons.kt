@@ -41,4 +41,12 @@ object AppIcons {
                 "M19,21L8,21L8,7h11v14z"
         )
     }
+
+    /** Üste dayalı ok (en üste taşı). */
+    val MoveToTop: ImageVector by lazy {
+        simpleIcon(
+            "MoveToTop",
+            "M8,11h3v10h2V11h3l-4,-4 -4,4zM4,3v2h16V3H4z"
+        )
+    }
 }
