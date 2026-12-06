@@ -1,14 +1,25 @@
 package com.example.buyukrehber.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.example.buyukrehber.data.Contact
 
 private fun toast(context: Context, message: String) {
@@ -18,7 +29,7 @@ private fun toast(context: Context, message: String) {
 /** Çeviriciyi numara yazılı olarak açar (arama başlatmaz). */
 fun dial(context: Context, number: String) {
     try {
-        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
     } catch (e: ActivityNotFoundException) {
         toast(context, "Çevirici uygulaması bulunamadı")
     }
@@ -27,7 +38,7 @@ fun dial(context: Context, number: String) {
 /** CALL_PHONE izni varsa doğrudan arar; sistem engellerse çeviriciye düşer. */
 fun placeCall(context: Context, number: String) {
     try {
-        context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+        context.startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
     } catch (e: SecurityException) {
         dial(context, number)
     } catch (e: ActivityNotFoundException) {
@@ -70,4 +81,39 @@ fun copyNumber(context: Context, number: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("Telefon numarası", number))
     toast(context, "Numara kopyalandı")
+}
+
+/**
+ * Hem kişi satırındaki telefon ikonu hem de detaydaki "Ara" butonu için ORTAK doğrudan arama davranışı:
+ * CALL_PHONE varsa ACTION_CALL ile doğrudan arar; yoksa izin ister;
+ * izin reddedilirse veya sistem engellerse ACTION_DIAL yedeğine düşer.
+ */
+@Composable
+fun rememberDirectCall(): (String) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<String?>(null) }
+
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val number = pending
+        pending = null
+        if (number != null) {
+            if (granted) placeCall(context, number) else dial(context, number)
+        }
+    }
+
+    return remember(context, launcher) {
+        { number: String ->
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.CALL_PHONE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasPermission) {
+                placeCall(context, number)
+            } else {
+                pending = number
+                launcher.launch(Manifest.permission.CALL_PHONE)
+            }
+        }
+    }
 }

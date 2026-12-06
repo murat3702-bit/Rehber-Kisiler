@@ -144,6 +144,7 @@ fun ContactsScreen(
         }
     }
 
+    val directCall = rememberDirectCall()
     val colors = MaterialTheme.colorScheme
 
     Scaffold(
@@ -188,7 +189,7 @@ fun ContactsScreen(
                     contacts = contacts,
                     loaded = vm.contactsLoaded,
                     settings = settings,
-                    onCall = { dial(context, it.digits) },
+                    onCall = { directCall(it.digits) },
                     onSelect = {
                         selectedId = it.id
                         selectedKey = it.key
@@ -202,6 +203,7 @@ fun ContactsScreen(
         ContactDetailSheet(
             contact = c,
             settings = settings,
+            onCall = { directCall(c.digits) },
             onDismiss = {
                 selectedId = null
                 selectedKey = null
@@ -428,22 +430,11 @@ private fun ContactRow(
 private fun ContactDetailSheet(
     contact: Contact,
     settings: AppSettings,
+    onCall: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-
-    // "Ara": CALL_PHONE varsa doğrudan ara; yoksa izin iste; reddedilirse çeviriciyi aç.
-    var pendingCall by remember { mutableStateOf<String?>(null) }
-    val callPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { ok ->
-        val number = pendingCall
-        pendingCall = null
-        if (number != null) {
-            if (ok) placeCall(context, number) else dial(context, number)
-        }
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -474,14 +465,7 @@ private fun ContactDetailSheet(
             Spacer(Modifier.height(24.dp))
 
             Button(
-                onClick = {
-                    if (isGranted(context, Manifest.permission.CALL_PHONE)) {
-                        placeCall(context, contact.digits)
-                    } else {
-                        pendingCall = contact.digits
-                        callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-                    }
-                },
+                onClick = onCall,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
