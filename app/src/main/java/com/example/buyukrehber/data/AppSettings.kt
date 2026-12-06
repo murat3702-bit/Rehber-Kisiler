@@ -14,7 +14,11 @@ data class AppSettings(
     val nameSp: Int = NAME_DEFAULT,
     val phoneSp: Int = PHONE_DEFAULT,
     val searchSp: Int = SEARCH_DEFAULT,
-    val darkTheme: Boolean = true
+    val darkTheme: Boolean = true,
+    /** Kişi listesinde isim altında telefon numarası gösterilsin mi (BottomSheet'te her zaman görünür). */
+    val showNumberInList: Boolean = true,
+    /** Kişi satırının sağında yeşil doğrudan arama ikonu gösterilsin mi. */
+    val showCallIcon: Boolean = true
 ) {
     companion object {
         /** Kişi adı, telefon numarası ve arama kutusu için ortak aralık. */
@@ -37,6 +41,8 @@ class SettingsRepository(private val context: Context) {
         val PHONE_SP = intPreferencesKey("phone_sp_v2")
         val SEARCH_SP = intPreferencesKey("search_sp_v2")
         val DARK = booleanPreferencesKey("dark_theme")
+        val SHOW_NUMBER = booleanPreferencesKey("show_number_in_list")
+        val SHOW_CALL_ICON = booleanPreferencesKey("show_call_icon")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -47,7 +53,9 @@ class SettingsRepository(private val context: Context) {
                 .coerceIn(AppSettings.SIZE_MIN, AppSettings.SIZE_MAX),
             searchSp = (p[Keys.SEARCH_SP] ?: AppSettings.SEARCH_DEFAULT)
                 .coerceIn(AppSettings.SIZE_MIN, AppSettings.SIZE_MAX),
-            darkTheme = p[Keys.DARK] ?: true
+            darkTheme = p[Keys.DARK] ?: true,
+            showNumberInList = p[Keys.SHOW_NUMBER] ?: true,
+            showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true
         )
     }
 
@@ -57,6 +65,8 @@ class SettingsRepository(private val context: Context) {
             p[Keys.PHONE_SP] = s.phoneSp
             p[Keys.SEARCH_SP] = s.searchSp
             p[Keys.DARK] = s.darkTheme
+            p[Keys.SHOW_NUMBER] = s.showNumberInList
+            p[Keys.SHOW_CALL_ICON] = s.showCallIcon
         }
     }
 }

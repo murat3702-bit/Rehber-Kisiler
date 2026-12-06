@@ -56,6 +56,10 @@ import kotlinx.coroutines.withContext
 fun callGreen(darkTheme: Boolean): Color =
     if (darkTheme) Color(0xFF4ADE80) else Color(0xFF2E7D32)
 
+/** BottomSheet aksiyon kutucuklarındaki ikon ve yazı rengi (sade mavi). */
+fun actionBlue(darkTheme: Boolean): Color =
+    if (darkTheme) Color(0xFF0A84FF) else Color(0xFF0A6CFF)
+
 private val AvatarPalette = listOf(
     Color(0xFFF4693B),
     Color(0xFF3B82F6),
@@ -116,20 +120,6 @@ fun Avatar(name: String, photoUri: String?, size: Dp) {
                 modifier = Modifier.size(size * 0.55f)
             )
         }
-    }
-}
-
-/** "Profilim" / "Gruplarım" satırlarındaki gri dairesel ikon zemini. */
-@Composable
-fun CircleIcon(size: Dp, content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        contentAlignment = Alignment.Center
-    ) {
-        content()
     }
 }
 

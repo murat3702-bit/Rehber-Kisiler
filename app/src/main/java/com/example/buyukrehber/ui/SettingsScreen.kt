@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -151,6 +153,22 @@ fun SettingsScreen(
             }
 
             SectionDivider()
+            Text("Kişi listesi", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            SwitchRow(
+                title = "İsim altında telefon numarasını göster",
+                subtitle = "Kapalıyken numara yalnızca kişiye dokununca açılan pencerede görünür.",
+                checked = settings.showNumberInList,
+                onCheckedChange = { onChange(settings.copy(showNumberInList = it)) }
+            )
+            SwitchRow(
+                title = "Sağ tarafta ara ikonunu göster",
+                subtitle = "Yeşil telefon ikonuna dokunmak kişiyi doğrudan arar.",
+                checked = settings.showCallIcon,
+                onCheckedChange = { onChange(settings.copy(showCallIcon = it)) }
+            )
+
+            SectionDivider()
             Text("Tema", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             ThemeOption(
@@ -172,6 +190,39 @@ private fun SectionDivider() {
     Spacer(Modifier.height(20.dp))
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Spacer(Modifier.height(20.dp))
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .toggleable(value = checked, onValueChange = onCheckedChange, role = Role.Switch)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 16.dp)
+        ) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
 @Composable

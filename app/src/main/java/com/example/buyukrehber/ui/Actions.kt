@@ -71,9 +71,8 @@ fun editContact(context: Context, contact: Contact) {
         setDataAndType(uri, ContactsContract.Contacts.CONTENT_ITEM_TYPE)
         putExtra("finishActivityOnSaveCompleted", true)
     }
-    try {
-        context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
+    // Düzenleme ekranı açılamazsa en azından kişi kartını sistem rehberinde aç.
+    if (!startSafely(context, intent) && !startSafely(context, Intent(Intent.ACTION_VIEW, uri))) {
         toast(context, "Rehber uygulaması bulunamadı")
     }
 }
@@ -145,19 +144,6 @@ fun openContactsApp(context: Context) {
     }
 }
 
-fun openProfile(context: Context) {
-    if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Profile.CONTENT_URI))) {
-        toast(context, "Profil ekranı açılamadı")
-    }
-}
-
-fun openGroups(context: Context) {
-    val groups = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(ContactsContract.Groups.CONTENT_URI, ContactsContract.Groups.CONTENT_TYPE)
-    }
-    if (!startSafely(context, groups)) openContactsApp(context)
-}
-
 fun openBlockedNumbers(context: Context) {
     val intent = try {
         (context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager)
@@ -168,8 +154,4 @@ fun openBlockedNumbers(context: Context) {
     if (intent == null || !startSafely(context, intent)) {
         toast(context, "Engellenen numaralar ekranı açılamadı")
     }
-}
-
-fun showEditHint(context: Context) {
-    toast(context, "Bir kişiye dokunup \"Düzenle\" düğmesini kullanın")
 }

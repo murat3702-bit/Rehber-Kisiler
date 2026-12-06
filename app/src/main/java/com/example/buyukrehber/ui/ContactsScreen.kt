@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,21 +36,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,11 +62,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -94,7 +95,7 @@ private fun isGranted(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
 // ---------------------------------------------------------------------------------------------
-// Liste modeli: başlık, Profilim, Gruplarım, favoriler, harf başlıkları ve kişiler tek listede.
+// Liste modeli: başlık, favoriler, harf başlıkları ve kişiler tek listede.
 // ---------------------------------------------------------------------------------------------
 
 private sealed interface ListEntry {
@@ -102,8 +103,6 @@ private sealed interface ListEntry {
 }
 
 private object TitleEntry : ListEntry { override val key = "title" }
-private object ProfileEntry : ListEntry { override val key = "profile" }
-private object GroupsEntry : ListEntry { override val key = "groups" }
 private object StarHeader : ListEntry { override val key = "star" }
 private class LetterEntry(val letter: String) : ListEntry { override val key = "L_$letter" }
 private class ContactEntry(val contact: Contact, prefix: String) : ListEntry {
@@ -122,7 +121,7 @@ private fun letterOf(name: String): String {
 }
 
 private fun buildModel(contacts: List<Contact>): ListModel {
-    val entries = mutableListOf<ListEntry>(TitleEntry, ProfileEntry, GroupsEntry)
+    val entries = mutableListOf<ListEntry>(TitleEntry)
 
     val favorites = contacts.filter { it.starred }
     if (favorites.isNotEmpty()) {
@@ -172,6 +171,7 @@ fun ContactsTab(
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var editPickerOpen by rememberSaveable { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -221,6 +221,19 @@ fun ContactsTab(
         }
     }
 
+    // Üç nokta menüsündeki "Düzenle": aramada tek sonuç varsa onu doğrudan düzenler,
+    // aksi halde düzenlenecek kişiyi seçtiren sade bir seçici açar.
+    fun openEditFromMenu() {
+        val matches = if (query.isNotBlank()) filterContacts(contacts, query) else emptyList()
+        if (!hasPermission) {
+            openContactsApp(context)
+        } else if (matches.size == 1) {
+            editContact(context, matches.first())
+        } else {
+            editPickerOpen = true
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopActionRow(
             searchActive = searchActive,
@@ -233,6 +246,7 @@ fun ContactsTab(
                 searchActive = false
                 query = ""
             },
+            onEdit = { openEditFromMenu() },
             onOpenSettings = onOpenSettings
         )
 
@@ -299,6 +313,20 @@ fun ContactsTab(
             }
         )
     }
+
+    if (editPickerOpen && hasPermission) {
+        EditPickerSheet(
+            contacts = contacts,
+            loaded = vm.contactsLoaded,
+            initialQuery = query,
+            settings = settings,
+            onPick = {
+                editPickerOpen = false
+                editContact(context, it)
+            },
+            onDismiss = { editPickerOpen = false }
+        )
+    }
 }
 
 /** Sağ üstte arama ve üç nokta menüsü; arama açıkken arama kutusu. */
@@ -311,6 +339,7 @@ private fun TopActionRow(
     onQueryChange: (String) -> Unit,
     onSearchOpen: () -> Unit,
     onSearchClose: () -> Unit,
+    onEdit: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -374,7 +403,7 @@ private fun TopActionRow(
                         text = { Text("Düzenle", fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
-                            showEditHint(context)
+                            onEdit()
                         }
                     )
                     DropdownMenuItem(
@@ -413,7 +442,6 @@ private fun ContactsList(
     onCall: (Contact) -> Unit,
     onSelect: (Contact) -> Unit
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val searching = query.isNotBlank()
@@ -444,39 +472,6 @@ private fun ContactsList(
                     items(entries, key = { it.key }) { entry ->
                         when (entry) {
                             TitleEntry -> TitleBlock(personCount)
-                            ProfileEntry -> ShortcutRow(
-                                label = "Profilim",
-                                nameSp = settings.nameSp,
-                                onClick = { openProfile(context) }
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Person,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            GroupsEntry -> ShortcutRow(
-                                label = "Gruplarım",
-                                nameSp = settings.nameSp,
-                                onClick = { openGroups(context) }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Rounded.Person,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .offset(x = (-7).dp)
-                                    )
-                                    Icon(
-                                        Icons.Rounded.Person,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .offset(x = 7.dp)
-                                    )
-                                }
-                            }
                             StarHeader -> Icon(
                                 Icons.Rounded.Star,
                                 contentDescription = "Sık kullanılanlar",
@@ -540,34 +535,6 @@ private fun TitleBlock(personCount: Int) {
 }
 
 @Composable
-private fun ShortcutRow(
-    label: String,
-    nameSp: Int,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit
-) {
-    val vPad = maxOf(10f, nameSp * 0.4f).dp
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 32.dp, top = vPad, bottom = vPad),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CircleIcon(size = 48.dp, content = icon)
-        Spacer(Modifier.width(16.dp))
-        Text(
-            text = label,
-            fontSize = nameSp.sp,
-            lineHeight = (nameSp * 1.4f).sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-    }
-}
-
-@Composable
 private fun EmptyMessage(text: String) {
     Box(
         Modifier
@@ -625,32 +592,37 @@ private fun ContactRow(
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(Modifier.height(gap))
-            Text(
-                text = contact.number,
-                fontSize = phoneSp.sp,
-                lineHeight = (phoneSp * 1.4f).sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (settings.showNumberInList) {
+                Spacer(Modifier.height(gap))
+                Text(
+                    text = contact.number,
+                    fontSize = phoneSp.sp,
+                    lineHeight = (phoneSp * 1.4f).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        IconButton(
-            onClick = onCall,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                Icons.Rounded.Call,
-                contentDescription = "${contact.name} kişisini ara",
-                tint = callGreen(settings.darkTheme),
-                modifier = Modifier.size(28.dp)
-            )
+        if (settings.showCallIcon) {
+            // Yuvarlak arkaplansız, sade yeşil telefon ikonu: doğrudan arama başlatır.
+            IconButton(
+                onClick = onCall,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Call,
+                    contentDescription = "${contact.name} kişisini ara",
+                    tint = callGreen(settings.darkTheme),
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Kişi detay alt sayfası
+// Kişi detay alt sayfası: üstte avatar + ad + numara, altta yan yana ikon + yazı kutucukları
 // ---------------------------------------------------------------------------------------------
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -663,6 +635,8 @@ private fun ContactDetailSheet(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val tileColor = if (settings.darkTheme) colors.surfaceContainerHighest else colors.surface
+    val accent = actionBlue(settings.darkTheme)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -673,64 +647,235 @@ private fun ContactDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(
-                    name = contact.name,
-                    photoUri = contact.photoUri,
-                    size = (settings.nameSp * 2f).coerceIn(56f, 72f).dp
-                )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    text = contact.name,
-                    fontSize = settings.nameSp.sp,
-                    lineHeight = (settings.nameSp * 1.3f).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(Modifier.height((settings.nameSp * 0.35f).dp))
+            Avatar(name = contact.name, photoUri = contact.photoUri, size = 72.dp)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = contact.name,
+                fontSize = settings.nameSp.sp,
+                lineHeight = (settings.nameSp * 1.3f).sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                color = colors.onSurface,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(4.dp))
+            // Liste ayarından bağımsız: numara burada her zaman görünür.
             Text(
                 text = contact.number,
                 fontSize = settings.phoneSp.sp,
                 lineHeight = (settings.phoneSp * 1.35f).sp,
-                color = colors.onSurfaceVariant
+                textAlign = TextAlign.Center,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(24.dp))
 
-            Button(
-                onClick = onCall,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-            ) { ButtonLabel("Ara") }
-
-            Spacer(Modifier.height(10.dp))
-            FilledTonalButton(
-                onClick = { sendSms(context, contact.digits) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-            ) { ButtonLabel("Mesaj gönder") }
-
-            Spacer(Modifier.height(10.dp))
-            FilledTonalButton(
-                onClick = { editContact(context, contact) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-            ) { ButtonLabel("Düzenle") }
-
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = { copyNumber(context, contact.number) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-            ) { ButtonLabel("Numarayı kopyala") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ActionTile(
+                    label = "Ara",
+                    icon = Icons.Rounded.Call,
+                    tileColor = tileColor,
+                    accent = accent,
+                    onClick = onCall,
+                    modifier = Modifier.weight(1f)
+                )
+                ActionTile(
+                    label = "Mesaj",
+                    icon = AppIcons.MessageBubble,
+                    tileColor = tileColor,
+                    accent = accent,
+                    onClick = { sendSms(context, contact.digits) },
+                    modifier = Modifier.weight(1f)
+                )
+                ActionTile(
+                    label = "Düzenle",
+                    icon = Icons.Rounded.Edit,
+                    tileColor = tileColor,
+                    accent = accent,
+                    onClick = { editContact(context, contact) },
+                    modifier = Modifier.weight(1f)
+                )
+                ActionTile(
+                    label = "Kopyala",
+                    icon = AppIcons.ContentCopy,
+                    tileColor = tileColor,
+                    accent = accent,
+                    onClick = { copyNumber(context, contact.number) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
+    }
+}
+
+/** Yuvarlatılmış köşeli aksiyon kutucuğu: üstte standart boyutlu ikon, altta kısa tek satırlık yazı. */
+@Composable
+private fun ActionTile(
+    label: String,
+    icon: ImageVector,
+    tileColor: Color,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(tileColor)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 72.dp)
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Üç nokta menüsü → "Düzenle": düzenlenecek kişiyi seçtiren sade seçici
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditPickerSheet(
+    contacts: List<Contact>,
+    loaded: Boolean,
+    initialQuery: String,
+    settings: AppSettings,
+    onPick: (Contact) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val keyboard = LocalSoftwareKeyboardController.current
+    var pickerQuery by rememberSaveable { mutableStateOf(initialQuery) }
+    val results = remember(contacts, pickerQuery) { filterContacts(contacts, pickerQuery) }
+    val searchSp = settings.searchSp
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.surfaceVariant
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.9f)
+                .padding(horizontal = 16.dp)
+        ) {
+            Text(
+                "Düzenlenecek kişiyi seçin",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface,
+                modifier = Modifier.padding(start = 8.dp, bottom = 12.dp)
+            )
+            OutlinedTextField(
+                value = pickerQuery,
+                onValueChange = { pickerQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(fontSize = searchSp.sp, lineHeight = (searchSp * 1.3f).sp),
+                placeholder = {
+                    Text(
+                        "İsim veya numara ara",
+                        fontSize = searchSp.sp,
+                        lineHeight = (searchSp * 1.3f).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                shape = RoundedCornerShape(16.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when {
+                    !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    results.isEmpty() -> EmptyMessage(
+                        if (contacts.isEmpty()) "Rehberde kayıtlı kişi bulunamadı." else "Sonuç bulunamadı."
+                    )
+                    else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        items(results, key = { it.key }) { c ->
+                            PickerRow(contact = c, settings = settings, onClick = { onPick(c) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerRow(contact: Contact, settings: AppSettings, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(name = contact.name, photoUri = contact.photoUri, size = 44.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = contact.name,
+                fontSize = settings.nameSp.sp,
+                lineHeight = (settings.nameSp * 1.3f).sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = colors.onSurface
+            )
+            // Aynı isimli/çok numaralı kişileri ayırt edebilmek için seçicide numara her zaman görünür.
+            Text(
+                text = contact.number,
+                fontSize = settings.phoneSp.sp,
+                lineHeight = (settings.phoneSp * 1.3f).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = colors.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Rounded.Edit,
+            contentDescription = "${contact.name} kişisini düzenle",
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
