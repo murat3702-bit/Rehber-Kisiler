@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -49,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -85,6 +87,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.example.buyukrehber.MainViewModel
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.Contact
+import com.example.buyukrehber.data.PhoneNumber
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -145,10 +148,12 @@ private fun filterContacts(list: List<Contact>, raw: String): List<Contact> {
     val q = raw.trim()
     if (q.isEmpty()) return list
     val qDigits = q.filter { it.isDigit() }
-    return list.filter {
-        it.name.contains(q, ignoreCase = true) ||
-            it.number.contains(q) ||
-            (qDigits.isNotEmpty() && it.digits.contains(qDigits))
+    // Kişinin TÜM numaralarında arar (yalnızca varsayılan numarada değil).
+    return list.filter { c ->
+        c.name.contains(q, ignoreCase = true) ||
+            c.phones.any { p ->
+                p.number.contains(q) || (qDigits.isNotEmpty() && p.digits.contains(qDigits))
+            }
     }
 }
 
@@ -306,7 +311,7 @@ fun ContactsTab(
         ContactDetailSheet(
             contact = c,
             settings = settings,
-            onCall = { directCall(c.digits) },
+            onCall = directCall,
             onDismiss = {
                 selectedId = null
                 selectedKey = null
@@ -450,7 +455,7 @@ private fun ContactsList(
     val filtered = remember(contacts, query) {
         if (searching) filterContacts(contacts, query) else emptyList()
     }
-    val personCount = remember(contacts) { contacts.map { it.id }.distinct().size }
+    val personCount = contacts.size
 
     when {
         !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -594,6 +599,7 @@ private fun ContactRow(
             )
             if (settings.showNumberInList) {
                 Spacer(Modifier.height(gap))
+                // Satırda ilk/varsayılan numara gösterilir.
                 Text(
                     text = contact.number,
                     fontSize = phoneSp.sp,
@@ -602,6 +608,13 @@ private fun ContactRow(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (contact.phones.size > 1) {
+                    Text(
+                        text = "+${contact.phones.size - 1} numara daha",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         if (settings.showCallIcon) {
@@ -630,13 +643,19 @@ private fun ContactRow(
 private fun ContactDetailSheet(
     contact: Contact,
     settings: AppSettings,
-    onCall: () -> Unit,
+    onCall: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val tileColor = if (settings.darkTheme) colors.surfaceContainerHighest else colors.surface
-    val accent = actionBlue(settings.darkTheme)
+    val iconTint = actionIconGreen(settings.darkTheme)
+    val labelColor = actionLabelColor(settings.darkTheme)
+
+    // Seçili numara (varsayılan: ilk numara). Rehber yenilenip numara sayısı azalırsa sınırda tutulur.
+    var selectedIndex by rememberSaveable(contact.key) { mutableStateOf(0) }
+    val safeIndex = selectedIndex.coerceIn(0, (contact.phones.size - 1).coerceAtLeast(0))
+    val active: PhoneNumber? = contact.phones.getOrNull(safeIndex)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -663,15 +682,24 @@ private fun ContactDetailSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(4.dp))
-            // Liste ayarından bağımsız: numara burada her zaman görünür.
+            // Seçili / aktif numara: liste ayarından bağımsız olarak burada her zaman görünür.
             Text(
-                text = contact.number,
+                text = active?.number.orEmpty(),
                 fontSize = settings.phoneSp.sp,
                 lineHeight = (settings.phoneSp * 1.35f).sp,
                 textAlign = TextAlign.Center,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
             )
+            active?.label?.let { label ->
+                Text(
+                    text = label,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             Spacer(Modifier.height(24.dp))
 
             Row(
@@ -682,23 +710,26 @@ private fun ContactDetailSheet(
                     label = "Ara",
                     icon = Icons.Rounded.Call,
                     tileColor = tileColor,
-                    accent = accent,
-                    onClick = onCall,
+                    iconTint = iconTint,
+                    labelColor = labelColor,
+                    onClick = { active?.let { onCall(it.digits) } },
                     modifier = Modifier.weight(1f)
                 )
                 ActionTile(
                     label = "Mesaj",
                     icon = AppIcons.MessageBubble,
                     tileColor = tileColor,
-                    accent = accent,
-                    onClick = { sendSms(context, contact.digits) },
+                    iconTint = iconTint,
+                    labelColor = labelColor,
+                    onClick = { active?.let { sendSms(context, it.digits) } },
                     modifier = Modifier.weight(1f)
                 )
                 ActionTile(
                     label = "Düzenle",
                     icon = Icons.Rounded.Edit,
                     tileColor = tileColor,
-                    accent = accent,
+                    iconTint = iconTint,
+                    labelColor = labelColor,
                     onClick = { editContact(context, contact) },
                     modifier = Modifier.weight(1f)
                 )
@@ -706,22 +737,100 @@ private fun ContactDetailSheet(
                     label = "Kopyala",
                     icon = AppIcons.ContentCopy,
                     tileColor = tileColor,
-                    accent = accent,
-                    onClick = { copyNumber(context, contact.number) },
+                    iconTint = iconTint,
+                    labelColor = labelColor,
+                    onClick = { active?.let { copyNumber(context, it.number) } },
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Birden fazla numara varsa: hepsi listelenir, dokunulan numara aktif olur.
+            if (contact.phones.size > 1) {
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    text = "Telefon numaraları (${contact.phones.size})",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, bottom = 8.dp)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tileColor)
+                ) {
+                    contact.phones.forEachIndexed { index, phone ->
+                        PhoneChoiceRow(
+                            phone = phone,
+                            selected = index == safeIndex,
+                            phoneSp = settings.phoneSp,
+                            accent = iconTint,
+                            onSelect = { selectedIndex = index }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Kişi kartındaki seçilebilir numara satırı. */
+@Composable
+private fun PhoneChoiceRow(
+    phone: PhoneNumber,
+    selected: Boolean,
+    phoneSp: Int,
+    accent: Color,
+    onSelect: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = accent)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = phone.number,
+                fontSize = phoneSp.sp,
+                lineHeight = (phoneSp * 1.3f).sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = colors.onSurface
+            )
+            val sub = listOfNotNull(phone.label, if (phone.isPrimary) "Varsayılan" else null)
+            if (sub.isNotEmpty()) {
+                Text(
+                    text = sub.joinToString(" · "),
+                    fontSize = 14.sp,
+                    color = colors.onSurfaceVariant
                 )
             }
         }
     }
 }
 
-/** Yuvarlatılmış köşeli aksiyon kutucuğu: üstte standart boyutlu ikon, altta kısa tek satırlık yazı. */
+/** Yuvarlatılmış köşeli aksiyon kutucuğu: üstte yeşil standart boyutlu ikon, altta kısa tek satırlık yazı. */
 @Composable
 private fun ActionTile(
     label: String,
     icon: ImageVector,
     tileColor: Color,
-    accent: Color,
+    iconTint: Color,
+    labelColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -738,7 +847,7 @@ private fun ActionTile(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = accent,
+            tint = iconTint,
             modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.height(6.dp))
@@ -746,7 +855,7 @@ private fun ActionTile(
             text = label,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            color = accent,
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -860,9 +969,13 @@ private fun PickerRow(contact: Contact, settings: AppSettings, onClick: () -> Un
                 overflow = TextOverflow.Ellipsis,
                 color = colors.onSurface
             )
-            // Aynı isimli/çok numaralı kişileri ayırt edebilmek için seçicide numara her zaman görünür.
+            // Aynı isimli kişileri ayırt edebilmek için seçicide numara her zaman görünür.
             Text(
-                text = contact.number,
+                text = if (contact.phones.size > 1) {
+                    "${contact.number}  (+${contact.phones.size - 1})"
+                } else {
+                    contact.number
+                },
                 fontSize = settings.phoneSp.sp,
                 lineHeight = (settings.phoneSp * 1.3f).sp,
                 maxLines = 1,

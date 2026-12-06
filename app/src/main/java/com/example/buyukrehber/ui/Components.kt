@@ -56,9 +56,16 @@ import kotlinx.coroutines.withContext
 fun callGreen(darkTheme: Boolean): Color =
     if (darkTheme) Color(0xFF4ADE80) else Color(0xFF2E7D32)
 
-/** BottomSheet aksiyon kutucuklarındaki ikon ve yazı rengi (sade mavi). */
-fun actionBlue(darkTheme: Boolean): Color =
-    if (darkTheme) Color(0xFF0A84FF) else Color(0xFF0A6CFF)
+/** BottomSheet aksiyon kutucuklarındaki ikon rengi (yeşil). */
+fun actionIconGreen(darkTheme: Boolean): Color =
+    if (darkTheme) Color(0xFF34C759) else Color(0xFF2E7D32)
+
+/**
+ * BottomSheet aksiyon kutucuklarındaki etiket rengi: koyu (OLED) temada beyaz.
+ * Açık temada kutucuklar beyaz olduğundan yazı okunabilsin diye siyah kullanılır.
+ */
+fun actionLabelColor(darkTheme: Boolean): Color =
+    if (darkTheme) Color(0xFFFFFFFF) else Color(0xFF000000)
 
 private val AvatarPalette = listOf(
     Color(0xFFF4693B),
