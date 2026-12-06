@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import android.telecom.TelecomManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,4 +117,59 @@ fun rememberDirectCall(): (String) -> Unit {
             }
         }
     }
+}
+
+// ---------------- Üç nokta menüsü / + butonu için sistem intent'leri ----------------
+
+private fun startSafely(context: Context, intent: Intent): Boolean =
+    try {
+        context.startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
+
+/** Yeni kişi ekleme ekranı. */
+fun addContact(context: Context) {
+    if (!startSafely(context, Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))) {
+        toast(context, "Kişi ekleme ekranı açılamadı")
+    }
+}
+
+/** Sistem rehber uygulamasını açar. */
+fun openContactsApp(context: Context) {
+    if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))) {
+        toast(context, "Rehber uygulaması bulunamadı")
+    }
+}
+
+fun openProfile(context: Context) {
+    if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Profile.CONTENT_URI))) {
+        toast(context, "Profil ekranı açılamadı")
+    }
+}
+
+fun openGroups(context: Context) {
+    val groups = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(ContactsContract.Groups.CONTENT_URI, ContactsContract.Groups.CONTENT_TYPE)
+    }
+    if (!startSafely(context, groups)) openContactsApp(context)
+}
+
+fun openBlockedNumbers(context: Context) {
+    val intent = try {
+        (context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager)
+            .createManageBlockedNumbersIntent()
+    } catch (e: Exception) {
+        null
+    }
+    if (intent == null || !startSafely(context, intent)) {
+        toast(context, "Engellenen numaralar ekranı açılamadı")
+    }
+}
+
+fun showEditHint(context: Context) {
+    toast(context, "Bir kişiye dokunup \"Düzenle\" düğmesini kullanın")
 }

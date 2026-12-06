@@ -13,7 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.ui.AppTheme
-import com.example.buyukrehber.ui.ContactsScreen
+import com.example.buyukrehber.ui.HomeScreen
 import com.example.buyukrehber.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +36,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(vm: MainViewModel, settings: AppSettings) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    // 0 = Aramalar, 1 = Kişiler (varsayılan)
+    var tab by rememberSaveable { mutableStateOf(1) }
 
     if (showSettings) {
         BackHandler { showSettings = false }
@@ -45,9 +47,11 @@ private fun AppRoot(vm: MainViewModel, settings: AppSettings) {
             onBack = { showSettings = false }
         )
     } else {
-        ContactsScreen(
+        HomeScreen(
             vm = vm,
             settings = settings,
+            tab = tab,
+            onTabChange = { tab = it },
             onOpenSettings = { showSettings = true }
         )
     }

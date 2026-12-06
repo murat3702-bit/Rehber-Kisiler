@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.buyukrehber.data.AppSettings
+import com.example.buyukrehber.data.CallEntry
+import com.example.buyukrehber.data.CallLogRepository
 import com.example.buyukrehber.data.Contact
 import com.example.buyukrehber.data.ContactsRepository
 import com.example.buyukrehber.data.SettingsRepository
@@ -32,10 +34,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var contactsLoaded by mutableStateOf(false)
         private set
 
+    var calls by mutableStateOf<List<CallEntry>>(emptyList())
+        private set
+    var callsLoaded by mutableStateOf(false)
+        private set
+
     var permissionAsked by mutableStateOf(false)
     var permanentlyDenied by mutableStateOf(false)
 
     private var loadJob: Job? = null
+    private var callsJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -57,6 +65,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadJob = viewModelScope.launch {
             contacts = ContactsRepository.load(getApplication())
             contactsLoaded = true
+        }
+    }
+
+    /** Arama geçmişini (READ_CALL_LOG izni varsa) yeniden okur. */
+    fun loadCalls() {
+        callsJob?.cancel()
+        callsJob = viewModelScope.launch {
+            calls = CallLogRepository.load(getApplication())
+            callsLoaded = true
         }
     }
 }

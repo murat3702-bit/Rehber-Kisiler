@@ -18,16 +18,22 @@ private val OledDarkColors = darkColorScheme(
     onPrimaryContainer = Color(0xFFFFFFFF),
     secondary = Color(0xFF9CC8FF),
     onSecondary = Color(0xFF000000),
-    secondaryContainer = Color(0xFF2A2A2A),
+    secondaryContainer = Color(0xFF2A2A2C),
     onSecondaryContainer = Color(0xFFFFFFFF),
     background = Color(0xFF000000),
     onBackground = Color(0xFFFFFFFF),
     surface = Color(0xFF000000),
     onSurface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFF1C1C1C),
+    surfaceVariant = Color(0xFF1C1C1E),
     onSurfaceVariant = Color(0xFFD0D0D0),
     outline = Color(0xFF9A9A9A),
-    outlineVariant = Color(0xFF3A3A3A)
+    outlineVariant = Color(0xFF2C2C2E),
+    // Menüler, kartlar ve alt çubuk için gerçek siyahtan ayrışan koyu yüzeyler
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF121212),
+    surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF242426),
+    surfaceContainerHighest = Color(0xFF2C2C2E)
 )
 
 private val LightColors = lightColorScheme(
@@ -46,7 +52,12 @@ private val LightColors = lightColorScheme(
     surfaceVariant = Color(0xFFEDEDED),
     onSurfaceVariant = Color(0xFF333333),
     outline = Color(0xFF5F5F5F),
-    outlineVariant = Color(0xFFC8C8C8)
+    outlineVariant = Color(0xFFC8C8C8),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF5F5F5),
+    surfaceContainer = Color(0xFFEFEFEF),
+    surfaceContainerHigh = Color(0xFFE8E8E8),
+    surfaceContainerHighest = Color(0xFFE0E0E0)
 )
 
 @Composable
@@ -58,7 +69,7 @@ fun AppTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
         SideEffect {
             val window = (view.context as Activity).window
             window.statusBarColor = colors.background.toArgb()
-            window.navigationBarColor = colors.background.toArgb()
+            window.navigationBarColor = colors.surfaceContainerLow.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme
