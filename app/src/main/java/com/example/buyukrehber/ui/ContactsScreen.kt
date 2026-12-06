@@ -35,12 +35,10 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -60,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -329,7 +328,7 @@ private fun ContactList(
             }
             contacts.isEmpty() -> EmptyMessage("Rehberde kayıtlı kişi bulunamadı.")
             filtered.isEmpty() -> EmptyMessage("Sonuç bulunamadı.")
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            else -> LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
                 items(filtered, key = { it.key }) { contact ->
                     ContactRow(
                         contact = contact,
@@ -371,8 +370,11 @@ private fun ContactRow(
 ) {
     val nameSp = settings.nameSp
     val phoneSp = settings.phoneSp
-    // Yalnızca satır boşlukları yazı boyutuyla ölçeklenir; arama butonu sabit/standart boyuttadır.
-    val vPad = maxOf(10f, nameSp * 0.5f).dp
+    // Yalnızca satır boşlukları yazı boyutuyla ölçeklenir; arama ikonu sabit/standart boyuttadır.
+    // Büyük puntolarda ilk satırın üstü kırpılmasın diye dikey boşluk cömert tutulur.
+    val vPad = maxOf(14f, nameSp * 0.6f).dp
+    // Siyah (OLED) temada canlı, açık temada koyu yeşil.
+    val callGreen = if (settings.darkTheme) Color(0xFF4ADE80) else Color(0xFF2E7D32)
     val gap = (maxOf(nameSp, phoneSp) * 0.15f).dp
 
     Row(
@@ -391,7 +393,7 @@ private fun ContactRow(
             Text(
                 text = contact.name,
                 fontSize = nameSp.sp,
-                lineHeight = (nameSp * 1.3f).sp,
+                lineHeight = (nameSp * 1.4f).sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
@@ -401,24 +403,21 @@ private fun ContactRow(
             Text(
                 text = contact.number,
                 fontSize = phoneSp.sp,
-                lineHeight = (phoneSp * 1.35f).sp,
+                lineHeight = (phoneSp * 1.4f).sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        FilledIconButton(
+        IconButton(
             onClick = onCall,
-            modifier = Modifier.size(48.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 Icons.Rounded.Call,
                 contentDescription = "${contact.name} kişisini ara",
-                modifier = Modifier.size(24.dp)
+                tint = callGreen,
+                modifier = Modifier.size(28.dp)
             )
         }
     }
