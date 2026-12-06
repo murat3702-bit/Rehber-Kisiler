@@ -1,6 +1,7 @@
 package com.example.buyukrehber.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.widget.Toast
@@ -27,24 +29,105 @@ private fun toast(context: Context, message: String) {
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
-/** Çeviriciyi numara yazılı olarak açar (arama başlatmaz). */
-fun dial(context: Context, number: String) {
+// ---------------------------------------------------------------------------------------------
+// Arama: önce stok/sistem telefon uygulaması hedeflenir; ACR Phone (com.nll.*) asla hedeflenmez.
+// ---------------------------------------------------------------------------------------------
+
+/** Hiçbir koşulda hedeflenmeyecek/tetiklenmeyecek paketler (ACR Phone ve aynı geliştiricinin uygulamaları). */
+private val BLOCKED_DIALER_PREFIXES = listOf("com.nll.")
+
+private fun isBlockedPackage(pkg: String?): Boolean =
+    pkg != null && BLOCKED_DIALER_PREFIXES.any { pkg.startsWith(it) }
+
+private fun telUri(number: String): Uri = Uri.fromParts("tel", number, null)
+
+/**
+ * Sırasıyla denenecek telefon paketleri: önce cihazın sistem (stok) çeviricisi, sonra varsayılan
+ * çevirici, sonra bilinen stok paketler ve sistemin arama (Telecom) servisi. Engelli paketler elenir.
+ */
+private fun dialerCandidates(context: Context): List<String> {
+    val telecom = context.getSystemService(TelecomManager::class.java)
+    val candidates = LinkedHashSet<String>()
     try {
-        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
-    } catch (e: ActivityNotFoundException) {
-        toast(context, "Çevirici uygulaması bulunamadı")
+        telecom?.systemDialerPackage?.let { candidates += it }
+    } catch (e: Exception) {
+        // bazı ROM'larda erişilemeyebilir
     }
+    try {
+        telecom?.defaultDialerPackage?.let { candidates += it }
+    } catch (e: Exception) {
+        // bazı ROM'larda erişilemeyebilir
+    }
+    candidates += listOf(
+        "com.android.dialer",           // AOSP / birçok üretici
+        "com.google.android.dialer",    // Google Telefon
+        "com.android.contacts",         // ColorOS / OPPO / realme telefon uygulaması
+        "com.oplus.dialer",
+        "com.coloros.dialer",
+        "com.android.server.telecom",   // Sistem arama servisi (ACTION_CALL'ı karşılar)
+        "com.android.phone"
+    )
+    return candidates.filterNot(::isBlockedPackage)
 }
 
-/** CALL_PHONE izni varsa doğrudan arar; sistem engellerse çeviriciye düşer. */
-fun placeCall(context: Context, number: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
-    } catch (e: SecurityException) {
-        dial(context, number)
-    } catch (e: ActivityNotFoundException) {
-        dial(context, number)
+/** [base] intent'ini aday paketlere setPackage(...) ile sırayla yönlendirir; ilk başarılıda true döner. */
+private fun startWithStockDialer(context: Context, base: Intent): Boolean {
+    val pm = context.packageManager
+    for (pkg in dialerCandidates(context)) {
+        val targeted = Intent(base).setPackage(pkg)
+        if (targeted.resolveActivity(pm) == null) continue
+        if (startSafely(context, targeted)) return true
     }
+    return false
+}
+
+/** Genel (paketsiz) intent: yalnızca ACR Phone'a çözülmüyorsa başlatılır. */
+private fun startGenericExceptBlocked(context: Context, intent: Intent): Boolean {
+    val resolved = intent.resolveActivity(context.packageManager)?.packageName
+    if (isBlockedPackage(resolved)) return false
+    return startSafely(context, intent)
+}
+
+/** Çeviriciyi numara yazılı olarak açar (arama başlatmaz). */
+fun dial(context: Context, number: String) {
+    val intent = Intent(Intent.ACTION_DIAL, telUri(number))
+    if (startWithStockDialer(context, intent)) return
+    if (startGenericExceptBlocked(context, intent)) return
+    toast(context, "Telefon uygulaması bulunamadı")
+}
+
+/**
+ * Doğrudan arar:
+ * 1) ACTION_CALL → stok çevirici / sistem Telecom paketi (setPackage)
+ * 2) TelecomManager.placeCall → hiçbir uygulama seçimi olmadan sistem üzerinden arama
+ * 3) Genel ACTION_CALL (ACR Phone'a çözülmüyorsa)
+ * 4) Hiçbiri olmazsa ACTION_DIAL yedeği (yine stok çevirici öncelikli)
+ */
+@SuppressLint("MissingPermission")
+fun placeCall(context: Context, number: String) {
+    val uri = telUri(number)
+    val callIntent = Intent(Intent.ACTION_CALL, uri)
+
+    if (startWithStockDialer(context, callIntent)) return
+
+    val hasPermission = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.CALL_PHONE
+    ) == PackageManager.PERMISSION_GRANTED
+    if (hasPermission) {
+        try {
+            context.getSystemService(TelecomManager::class.java)?.let { telecom ->
+                telecom.placeCall(uri, Bundle())
+                return
+            }
+        } catch (e: SecurityException) {
+            // izin geri alınmış olabilir → yedeklere düş
+        } catch (e: Exception) {
+            // ROM kısıtlaması → yedeklere düş
+        }
+    }
+
+    if (startGenericExceptBlocked(context, callIntent)) return
+    dial(context, number)
 }
 
 fun sendSms(context: Context, number: String) {
