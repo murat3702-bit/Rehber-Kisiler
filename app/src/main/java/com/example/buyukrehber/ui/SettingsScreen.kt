@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -30,12 +29,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.buyukrehber.data.AppSettings
@@ -54,14 +53,10 @@ fun SettingsScreen(
         containerColor = colors.background,
         topBar = {
             TopAppBar(
-                title = { Text("Ayarlar", fontSize = 28.sp, fontWeight = FontWeight.Bold) },
+                title = { Text("Ayarlar", fontSize = 22.sp, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(56.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Geri",
-                            modifier = Modifier.size(32.dp)
-                        )
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -79,14 +74,14 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
         ) {
-            // Canlı önizleme
+            // Canlı önizleme: yalnızca bu üç metin ayarlanan boyutlarda gösterilir.
             Surface(
                 color = colors.surfaceVariant,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Önizleme", fontSize = 16.sp, color = colors.onSurfaceVariant)
+                    Text("Önizleme", fontSize = 14.sp, color = colors.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Ayşe Yılmaz",
@@ -101,6 +96,15 @@ fun SettingsScreen(
                         lineHeight = (settings.phoneSp * 1.35f).sp,
                         color = colors.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Ara: Ahmet",
+                        fontSize = settings.searchSp.sp,
+                        lineHeight = (settings.searchSp * 1.3f).sp,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -108,8 +112,6 @@ fun SettingsScreen(
             SizeControl(
                 title = "Kişi adı boyutu",
                 value = settings.nameSp,
-                min = AppSettings.NAME_MIN,
-                max = AppSettings.NAME_MAX,
                 default = AppSettings.NAME_DEFAULT,
                 onChange = { onChange(settings.copy(nameSp = it)) }
             )
@@ -118,18 +120,14 @@ fun SettingsScreen(
             SizeControl(
                 title = "Telefon numarası boyutu",
                 value = settings.phoneSp,
-                min = AppSettings.PHONE_MIN,
-                max = AppSettings.PHONE_MAX,
                 default = AppSettings.PHONE_DEFAULT,
                 onChange = { onChange(settings.copy(phoneSp = it)) }
             )
 
             SectionDivider()
             SizeControl(
-                title = "Arama kutusu boyutu",
+                title = "Arama kutusu yazı boyutu",
                 value = settings.searchSp,
-                min = AppSettings.SEARCH_MIN,
-                max = AppSettings.SEARCH_MAX,
                 default = AppSettings.SEARCH_DEFAULT,
                 onChange = { onChange(settings.copy(searchSp = it)) }
             )
@@ -147,14 +145,13 @@ fun SettingsScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(16.dp)
+                    .heightIn(min = 52.dp)
             ) {
-                Text("Boyutları varsayılana döndür", fontSize = 20.sp)
+                Text("Boyutları varsayılana döndür", fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
 
             SectionDivider()
-            Text("Tema", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("Tema", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             ThemeOption(
                 label = "Koyu (gerçek siyah, OLED)",
@@ -182,13 +179,13 @@ private fun ThemeOption(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 52.dp)
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = null)
         Spacer(Modifier.width(16.dp))
-        Text(label, fontSize = 22.sp)
+        Text(label, fontSize = 16.sp)
     }
 }
 
@@ -196,26 +193,33 @@ private fun ThemeOption(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun SizeControl(
     title: String,
     value: Int,
-    min: Int,
-    max: Int,
     default: Int,
     onChange: (Int) -> Unit
 ) {
+    val min = AppSettings.SIZE_MIN
+    val max = AppSettings.SIZE_MAX
+
     Column(Modifier.fillMaxWidth()) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp),
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            StepButton(label = "−", description = "Azalt", enabled = value > min) {
-                onChange((value - 1).coerceAtLeast(min))
+            FilledTonalButton(
+                onClick = { onChange((value - 1).coerceAtLeast(min)) },
+                enabled = value > min
+            ) {
+                Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            Text("$value sp", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            StepButton(label = "+", description = "Artır", enabled = value < max) {
-                onChange((value + 1).coerceAtMost(max))
+            Text("$value sp", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            FilledTonalButton(
+                onClick = { onChange((value + 1).coerceAtMost(max)) },
+                enabled = value < max
+            ) {
+                Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
         Slider(
@@ -225,26 +229,13 @@ private fun SizeControl(
             steps = max - min - 1
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("$min", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$min", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "varsayılan $default",
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text("$max", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$max", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-private fun StepButton(label: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    FilledTonalButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(64.dp),
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(0.dp)
-    ) {
-        Text(label, fontSize = 32.sp, fontWeight = FontWeight.Bold)
     }
 }

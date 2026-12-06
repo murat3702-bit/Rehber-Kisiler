@@ -9,6 +9,7 @@ import java.util.Locale
 
 data class Contact(
     val id: Long,
+    val lookupKey: String?,
     val name: String,
     val number: String
 ) {
@@ -24,18 +25,29 @@ object ContactsRepository {
     suspend fun load(context: Context): List<Contact> = withContext(Dispatchers.IO) {
         val unique = LinkedHashMap<String, Contact>()
         try {
-            val projection = arrayOf(Phone.CONTACT_ID, Phone.DISPLAY_NAME, Phone.NUMBER)
+            val projection = arrayOf(
+                Phone.CONTACT_ID,
+                Phone.LOOKUP_KEY,
+                Phone.DISPLAY_NAME,
+                Phone.NUMBER
+            )
             context.contentResolver
                 .query(Phone.CONTENT_URI, projection, null, null, null)
                 ?.use { c ->
                     val idIdx = c.getColumnIndexOrThrow(Phone.CONTACT_ID)
+                    val lookupIdx = c.getColumnIndexOrThrow(Phone.LOOKUP_KEY)
                     val nameIdx = c.getColumnIndexOrThrow(Phone.DISPLAY_NAME)
                     val numIdx = c.getColumnIndexOrThrow(Phone.NUMBER)
                     while (c.moveToNext()) {
                         val name = c.getString(nameIdx)?.trim().orEmpty()
                         val number = c.getString(numIdx)?.trim().orEmpty()
                         if (name.isEmpty() || number.none { it.isDigit() }) continue
-                        val contact = Contact(c.getLong(idIdx), name, number)
+                        val contact = Contact(
+                            id = c.getLong(idIdx),
+                            lookupKey = c.getString(lookupIdx),
+                            name = name,
+                            number = number
+                        )
                         unique.putIfAbsent(contact.key, contact)
                     }
                 }

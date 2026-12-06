@@ -51,8 +51,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _settings.value = new
     }
 
+    /** Rehberi yeniden okur; önceki yükleme sürüyorsa iptal edip güncel veriyle yeniden başlar. */
     fun loadContacts() {
-        if (loadJob?.isActive == true) return
+        loadJob?.cancel()
         loadJob = viewModelScope.launch {
             contacts = ContactsRepository.load(getApplication())
             contactsLoaded = true

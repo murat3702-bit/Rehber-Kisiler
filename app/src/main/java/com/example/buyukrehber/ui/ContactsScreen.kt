@@ -1,12 +1,10 @@
 package com.example.buyukrehber.ui
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,11 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +52,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,10 +60,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -83,16 +79,13 @@ import com.example.buyukrehber.data.Contact
 
 private const val CONTACTS_PERMISSION = Manifest.permission.READ_CONTACTS
 
-private fun isGranted(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, CONTACTS_PERMISSION) ==
-        PackageManager.PERMISSION_GRANTED
+private fun isGranted(context: Context, permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-fun dial(context: Context, number: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "Çevirici uygulaması bulunamadı", Toast.LENGTH_LONG).show()
-    }
+/** Buton metinleri sabit/standart boyuttadır; kişi adı/numara/arama boyutundan etkilenmez. */
+@Composable
+private fun ButtonLabel(text: String) {
+    Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 }
 
 @Composable
@@ -104,8 +97,9 @@ fun ContactsScreen(
     val context = LocalContext.current
     val activity = context as ComponentActivity
 
-    var hasPermission by remember { mutableStateOf(isGranted(context)) }
-    var selected by remember { mutableStateOf<Contact?>(null) }
+    var hasPermission by remember { mutableStateOf(isGranted(context, CONTACTS_PERMISSION)) }
+    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -121,11 +115,11 @@ fun ContactsScreen(
         }
     }
 
-    // Uygulamaya her dönüşte (ör. ayarlardan izin verildiğinde) izni kontrol et ve rehberi yenile.
+    // Uygulamaya her dönüşte (izin ayarlarından, rehber düzenlemeden vb.) izni kontrol et ve rehberi yenile.
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val granted = isGranted(context)
+                val granted = isGranted(context, CONTACTS_PERMISSION)
                 hasPermission = granted
                 if (granted) vm.loadContacts()
             }
@@ -134,22 +128,33 @@ fun ContactsScreen(
         onDispose { activity.lifecycle.removeObserver(observer) }
     }
 
+    // Detay sayfasındaki kişi, rehber yenilendikçe güncel kayıttan çözülür.
+    // (Numara düzenlenmişse aynı kişinin güncel kaydı bulunur; kişi silinmişse sayfa kapanır.)
+    val contacts = vm.contacts
+    val selected: Contact? = remember(contacts, selectedId, selectedKey) {
+        val id = selectedId
+        if (id == null) null
+        else contacts.firstOrNull { it.key == selectedKey } ?: contacts.firstOrNull { it.id == id }
+    }
+    LaunchedEffect(selected, vm.contactsLoaded) {
+        if (selected != null) {
+            selectedKey = selected.key
+        } else if (selectedId != null && vm.contactsLoaded) {
+            selectedId = null
+            selectedKey = null
+        }
+    }
+
     val colors = MaterialTheme.colorScheme
 
     Scaffold(
         containerColor = colors.background,
         topBar = {
             TopAppBar(
-                title = {
-                    Text("Rehber", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                },
+                title = { Text("Rehber", fontSize = 22.sp, fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(56.dp)) {
-                        Icon(
-                            Icons.Rounded.Settings,
-                            contentDescription = "Ayarlar",
-                            modifier = Modifier.size(32.dp)
-                        )
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Ayarlar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -181,18 +186,28 @@ fun ContactsScreen(
                 )
             } else {
                 ContactList(
-                    contacts = vm.contacts,
+                    contacts = contacts,
                     loaded = vm.contactsLoaded,
                     settings = settings,
                     onCall = { dial(context, it.digits) },
-                    onSelect = { selected = it }
+                    onSelect = {
+                        selectedId = it.id
+                        selectedKey = it.key
+                    }
                 )
             }
         }
     }
 
     selected?.let { c ->
-        ContactDetailSheet(contact = c, settings = settings, onDismiss = { selected = null })
+        ContactDetailSheet(
+            contact = c,
+            settings = settings,
+            onDismiss = {
+                selectedId = null
+                selectedKey = null
+            }
+        )
     }
 }
 
@@ -213,8 +228,7 @@ private fun PermissionScreen(
     ) {
         Text(
             "Rehber izni gerekli",
-            fontSize = 30.sp,
-            lineHeight = 38.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
@@ -230,27 +244,24 @@ private fun PermissionScreen(
                     "Kişilerinizi büyük yazıyla listeleyebilmem için rehberinize erişim izni verin. " +
                         "Verileriniz cihazdan dışarı çıkmaz."
             },
-            fontSize = 21.sp,
-            lineHeight = 29.sp,
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(28.dp))
         Button(
             onClick = if (permanentlyDenied) onOpenAppSettings else onRequest,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp),
-            shape = RoundedCornerShape(16.dp)
+                .heightIn(min = 52.dp)
         ) {
-            Text(
-                text = when {
+            ButtonLabel(
+                when {
                     permanentlyDenied -> "Ayarları aç"
                     asked -> "Yeniden izin iste"
                     else -> "İzin ver"
-                },
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
+                }
             )
         }
     }
@@ -288,25 +299,28 @@ private fun ContactList(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             textStyle = TextStyle(fontSize = searchSp.sp, lineHeight = (searchSp * 1.3f).sp),
-            placeholder = { Text("İsim veya numara ara", fontSize = searchSp.sp) },
+            placeholder = {
+                Text(
+                    "İsim veya numara ara",
+                    fontSize = searchSp.sp,
+                    lineHeight = (searchSp * 1.3f).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             leadingIcon = {
-                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(30.dp))
+                Icon(Icons.Rounded.Search, contentDescription = null)
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }, modifier = Modifier.size(52.dp)) {
-                        Icon(
-                            Icons.Rounded.Clear,
-                            contentDescription = "Aramayı temizle",
-                            modifier = Modifier.size(30.dp)
-                        )
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Rounded.Clear, contentDescription = "Aramayı temizle")
                     }
                 }
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-            shape = RoundedCornerShape(16.dp)
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() })
         )
 
         when {
@@ -332,11 +346,16 @@ private fun ContactList(
 
 @Composable
 private fun EmptyMessage(text: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
             text,
-            fontSize = 22.sp,
-            lineHeight = 30.sp,
+            fontSize = 18.sp,
+            lineHeight = 26.sp,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -352,15 +371,16 @@ private fun ContactRow(
 ) {
     val nameSp = settings.nameSp
     val phoneSp = settings.phoneSp
-    // Yazı büyüdükçe satır dikey boşluğu ve arama butonu da büyür.
-    val vPad = (nameSp * 0.45f).dp
-    val callSize = maxOf(56f, nameSp * 1.8f).dp
+    // Yalnızca satır boşlukları yazı boyutuyla ölçeklenir; arama butonu sabit/standart boyuttadır.
+    val vPad = maxOf(10f, nameSp * 0.5f).dp
+    val gap = (maxOf(nameSp, phoneSp) * 0.15f).dp
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 8.dp, top = vPad, bottom = vPad),
+            .heightIn(min = 72.dp)
+            .padding(start = 16.dp, end = 12.dp, top = vPad, bottom = vPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -377,7 +397,7 @@ private fun ContactRow(
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(Modifier.height((nameSp * 0.15f).dp))
+            Spacer(Modifier.height(gap))
             Text(
                 text = contact.number,
                 fontSize = phoneSp.sp,
@@ -389,7 +409,7 @@ private fun ContactRow(
         }
         FilledIconButton(
             onClick = onCall,
-            modifier = Modifier.size(callSize),
+            modifier = Modifier.size(48.dp),
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -398,7 +418,7 @@ private fun ContactRow(
             Icon(
                 Icons.Rounded.Call,
                 contentDescription = "${contact.name} kişisini ara",
-                modifier = Modifier.size(callSize * 0.5f)
+                modifier = Modifier.size(24.dp)
             )
         }
     }
@@ -412,8 +432,19 @@ private fun ContactDetailSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
+
+    // "Ara": CALL_PHONE varsa doğrudan ara; yoksa izin iste; reddedilirse çeviriciyi aç.
+    var pendingCall by remember { mutableStateOf<String?>(null) }
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { ok ->
+        val number = pendingCall
+        pendingCall = null
+        if (number != null) {
+            if (ok) placeCall(context, number) else dial(context, number)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -434,38 +465,52 @@ private fun ContactDetailSheet(
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurface
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height((settings.nameSp * 0.35f).dp))
             Text(
                 text = contact.number,
-                fontSize = (settings.phoneSp * 1.4f).sp,
-                lineHeight = (settings.phoneSp * 1.4f * 1.35f).sp,
+                fontSize = settings.phoneSp.sp,
+                lineHeight = (settings.phoneSp * 1.35f).sp,
                 color = colors.onSurfaceVariant
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(24.dp))
+
             Button(
-                onClick = { dial(context, contact.digits) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("Ara", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
                 onClick = {
-                    clipboard.setText(AnnotatedString(contact.number))
-                    Toast.makeText(context, "Numara kopyalandı", Toast.LENGTH_SHORT).show()
+                    if (isGranted(context, Manifest.permission.CALL_PHONE)) {
+                        placeCall(context, contact.digits)
+                    } else {
+                        pendingCall = contact.digits
+                        callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Numarayı kopyala", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            }
+                    .heightIn(min = 52.dp)
+            ) { ButtonLabel("Ara") }
+
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = { sendSms(context, contact.digits) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+            ) { ButtonLabel("Mesaj gönder") }
+
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = { editContact(context, contact) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+            ) { ButtonLabel("Düzenle") }
+
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { copyNumber(context, contact.number) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+            ) { ButtonLabel("Numarayı kopyala") }
         }
     }
 }
