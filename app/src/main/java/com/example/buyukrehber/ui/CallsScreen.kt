@@ -338,10 +338,8 @@ fun CallsScreen(
                         toast(
                             when (r) {
                                 BlockResult.SYSTEM -> "Numara engellendi"
-                                BlockResult.APP ->
-                                    "Sistem engeli kullanılamadı: numara bu uygulamadaki engellenenler listesine eklendi"
-                                BlockResult.MIXED ->
-                                    "Bazı numaralar sisteme, kalanlar uygulama içi engellenenler listesine eklendi"
+                                BlockResult.APP -> "Numara bu uygulamada engellendi"
+                                BlockResult.MIXED -> "Numara engellendi"
                             }
                         )
                     }
