@@ -21,3 +21,20 @@ Kotlin + Jetpack Compose (Material 3), minSdk 33, tamamen çevrimdışı büyük
 ## Sürüm ve Hakkında
 - Ayarlar > Uygulama > **Hakkında**: `Yapım Murat BOSTANCI ® 2026 Vers. x.xx` (x.xx = `BuildConfig.VERSION_NAME`).
 - `app/build.gradle.kts` içindeki `versionCode` / `versionName` değerleri GitHub Actions'ta her çalıştırmada otomatik artırılır (1.13 → 1.14 …, `.99` sonrası bir üst ana sürüm), repoya `[skip ci]` commit'i olarak geri yazılır, ardından derleme bu yeni değerle yapılır.
+
+## Çağrı arayüzü (Gelen arama / Konuşma)
+- `ui/CallScreens.kt`: uygulama içi tam ekran **Gelen arama** (HD rozeti, kişi fotoğrafı/adı/numarası, "Son arama", Cevapla / Reddet, Mesaj gönder) ve **Konuşma** (canlı süre sayacı, Çağrı ekle / Beklet / Bluetooth / Hoparlör / Sessiz / Klavye, kırmızı Kapat) ekranları.
+- Ayarlar > Arama ekranları bölümünden önizlenir; Cevapla önizlemede konuşma ekranına geçirir. Kontroller durum tutar (aktifken yeşil vurgu + durum metni + Toast). Eylemler `try/catch` ile korunur.
+- Not: bu ekranlar gerçek şebeke çağrısına bağlı değildir; gerçek çağrı için uygulamanın varsayılan telefon uygulaması olması ve `InCallService` kaydı gerekir.
+
+## Varsayılan telefon uygulaması ve gerçek çağrılar (InCallService)
+- `call/CallInService.kt`: `InCallService`; Telecom tüm gelen/giden çağrıları buraya bağlar (Manifest: `BIND_INCALL_SERVICE`, `IN_CALL_SERVICE_UI=true`).
+- `call/CallManager.kt`: `Call` nesnelerini `CallUiState`'e çevirir. Cevapla `answer()`, Reddet `reject()`, Kapat `disconnect()`, Beklet `hold()/unhold()`, Sessiz `setMuted()`, Hoparlör/Bluetooth `setAudioRoute()`, Klavye `playDtmfTone()/stopDtmfTone()`. Rehberden isim/fotoğraf ve çağrı kaydından "Son arama" bilgisi arka planda (`Dispatchers.IO`) çözülür.
+- `call/CallActivity.kt`: Callin.ui ekranı; `showWhenLocked` + `turnScreenOn`. Gelen çağrıda tam ekran bildirim (`CallNotifier`) ile açılır; bildirimde Cevapla/Reddet/Kapat düğmeleri vardır.
+- `call/DialerRole.kt` + `MainActivity`: ilk açılışta ve Ayarlar > Telefon uygulaması satırıyla `RoleManager.ROLE_DIALER` istenir (rol yoksa `ACTION_CHANGE_DEFAULT_DIALER`). `DIAL` (tel: ve şemasız) ve `CALL_BUTTON` intent'leri tuş takımını numara yazılı açar.
+- Önizleme ekranları (Ayarlar > Arama ekranları) gerçek çağrıdan bağımsız olarak çalışmaya devam eder.
+
+## Çağrı cevaplama ve titreşim
+- Ayarlar > Çağrı cevaplama: **Dokunarak** (varsayılan) veya **Kaydırarak** cevapla/reddet; seçim DataStore'da kalıcıdır. Kaydırmada düğme yukarı sürüklenir; eşik (96 dp) geçilince eylem çalışır, altında bırakılırsa başlangıca döner. Erişilebilirlik hizmetleri için kaydırmasız eşdeğer eylem de vardır.
+- **Titreşim** anahtarı: görüşme cevaplandığında (tek kısa) ve bittiğinde (iki kısa) `VibratorManager` ile titreşir; o alınamazsa `Vibrator` hizmetine düşer (`try/catch` korumalı).
+- Gelen arama düğmeleri: dolu yeşil (Cevapla) / kırmızı (Reddet) daire, ince yarı saydam gri halka ve beyaz, yuvarlak hatlı ahize (`AppIcons.IncomingAnswer` / `AppIcons.IncomingDecline`).
