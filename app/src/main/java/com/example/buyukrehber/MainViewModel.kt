@@ -1,16 +1,29 @@
 package com.example.buyukrehber
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.CallLog
+import android.provider.ContactsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.CallEntry
+import com.example.buyukrehber.data.CallGroup
 import com.example.buyukrehber.data.CallLogRepository
 import com.example.buyukrehber.data.CallPrefsRepository
 import com.example.buyukrehber.data.Contact
+import com.example.buyukrehber.data.EmptyListModel
+import com.example.buyukrehber.data.ListModel
+import com.example.buyukrehber.data.buildContactsModel
+import com.example.buyukrehber.data.groupCalls
 import com.example.buyukrehber.data.ContactsRepository
 import com.example.buyukrehber.data.FavoritesRepository
 import com.example.buyukrehber.data.SettingsRepository
@@ -18,6 +31,7 @@ import com.example.buyukrehber.data.SystemBlocklist
 import com.example.buyukrehber.data.normalizePhone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -43,15 +57,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** null = henüz diskten okunmadı. */
     val settings: StateFlow<AppSettings?> = _settings
 
+    // ---- Önbellek: veriler ViewModel'de tutulur; sekme/menü değişince yeniden okunmaz. ----
+
     var contacts by mutableStateOf<List<Contact>>(emptyList())
         private set
+    /** Rehber okundu VE liste modeli hazır (arka planda üretildi). */
     var contactsLoaded by mutableStateOf(false)
+        private set
+    /** Kişiler sekmesi için hazır liste modeli (başlık, favoriler, harf başlıkları, kişiler). */
+    var contactsModel by mutableStateOf(EmptyListModel)
         private set
 
     var calls by mutableStateOf<List<CallEntry>>(emptyList())
         private set
+    /** Çağrı kaydı okundu VE gruplama bitti. */
     var callsLoaded by mutableStateOf(false)
         private set
+    /** Kişi/numara başına tekilleştirilmiş, satır metinleri hazır arama grupları. */
+    var callGroups by mutableStateOf<List<CallGroup>>(emptyList())
+        private set
+    /** Tuş takımı "son aranan" için. */
+    var lastDialed by mutableStateOf<String?>(null)
+        private set
+
+    private var contactsRead = false
+    private var callsRead = false
 
     /** Engelli numaralar (normalize, son 10 hane): sistem listesi (okunabiliyorsa) + uygulama içi liste. */
     var blockedNumbers by mutableStateOf<Set<String>>(emptySet())
@@ -69,9 +99,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var loadJob: Job? = null
     private var callsJob: Job? = null
+    private var groupsJob: Job? = null
+    private var modelJob: Job? = null
+    private var contactsReloadJob: Job? = null
+    private var callsReloadJob: Job? = null
+
+    // Rehber / çağrı kaydı dışarıdan değişirse (yalnızca o zaman) kısa bir gecikmeyle yeniden okunur.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val contactsObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            if (contactsRead) scheduleContactsReload()
+        }
+    }
+    private val callsObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            if (callsRead) scheduleCallsReload()
+        }
+    }
 
     init {
         loadBlocked()
+        try {
+            val resolver = app.contentResolver
+            resolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, contactsObserver)
+            resolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, callsObserver)
+        } catch (e: Exception) {
+            // gözlemci kaydedilemezse veri yine açılışta/ihtiyaçta okunur
+        }
         viewModelScope.launch {
             _settings.value = settingsRepo.settingsFlow.first()
             // Her değişiklik anında ekrana yansır, arka planda kalıcı olarak yazılır.
@@ -85,6 +139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (stored != null) {
                 favoriteIds = stored
                 favoritesInitialized = true
+                refreshContactsModel()
             }
             seedFavoritesIfNeeded()
         }
@@ -94,23 +149,99 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _settings.value = new
     }
 
-    /** Rehberi yeniden okur; önceki yükleme sürüyorsa iptal edip güncel veriyle yeniden başlar. */
+    override fun onCleared() {
+        try {
+            val resolver = getApplication<Application>().contentResolver
+            resolver.unregisterContentObserver(contactsObserver)
+            resolver.unregisterContentObserver(callsObserver)
+        } catch (e: Exception) {
+            // yoksay
+        }
+        super.onCleared()
+    }
+
+    private fun granted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(getApplication(), permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Uygulama açılırken, ekranlar çizilmeden önce izinliyse veriyi arka planda hazırlar. */
+    fun warmUp() {
+        if (granted(Manifest.permission.READ_CONTACTS)) ensureContacts()
+        if (granted(Manifest.permission.READ_CALL_LOG)) ensureCalls()
+    }
+
+    /** Rehber hiç okunmadıysa (ve okuma sürmüyorsa) okur; aksi halde önbellek kullanılır. */
+    fun ensureContacts() {
+        if (!contactsRead && loadJob?.isActive != true) loadContacts()
+    }
+
+    fun ensureCalls() {
+        if (!callsRead && callsJob?.isActive != true) loadCalls()
+    }
+
+    private fun scheduleContactsReload() {
+        contactsReloadJob?.cancel()
+        contactsReloadJob = viewModelScope.launch {
+            delay(600)
+            loadContacts()
+        }
+    }
+
+    private fun scheduleCallsReload() {
+        callsReloadJob?.cancel()
+        callsReloadJob = viewModelScope.launch {
+            delay(500)
+            loadCalls()
+        }
+    }
+
+    /** Rehberi arka planda yeniden okur; önceki yükleme sürüyorsa iptal edip güncel veriyle yeniden başlar. */
     fun loadContacts() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             contacts = ContactsRepository.load(getApplication())
-            contactsLoaded = true
+            contactsRead = true
+            refreshContactsModel()
+            refreshGroups()
             seedFavoritesIfNeeded()
         }
     }
 
-    /** Arama geçmişini (READ_CALL_LOG izni varsa) yeniden okur. */
+    /** Arama geçmişini (READ_CALL_LOG izni varsa) arka planda yeniden okur. */
     fun loadCalls() {
         callsJob?.cancel()
         callsJob = viewModelScope.launch {
             val hidden = callPrefs.hiddenFlow.first()
-            calls = CallLogRepository.load(getApplication()).filter { it.id !in hidden }
-            callsLoaded = true
+            val loaded = withContext(Dispatchers.Default) {
+                CallLogRepository.load(getApplication()).filter { it.id !in hidden }
+            }
+            calls = loaded
+            callsRead = true
+            refreshGroups()
+        }
+    }
+
+    /** Kişiler listesi modelini Default dispatcher'da üretir; en son istek kazanır. */
+    private fun refreshContactsModel() {
+        modelJob?.cancel()
+        val list = contacts
+        val favs = favoriteIds
+        modelJob = viewModelScope.launch {
+            val model: ListModel = withContext(Dispatchers.Default) { buildContactsModel(list, favs) }
+            contactsModel = model
+            if (contactsRead) contactsLoaded = true
+        }
+    }
+
+    /** Arama gruplarını (tekilleştirme + satır metinleri) Default dispatcher'da üretir; en son istek kazanır. */
+    private fun refreshGroups() {
+        groupsJob?.cancel()
+        val c = calls
+        val ct = contacts
+        groupsJob = viewModelScope.launch {
+            val groups = withContext(Dispatchers.Default) { groupCalls(c, ct) }
+            callGroups = groups
+            lastDialed = c.firstOrNull { it.type == CallLog.Calls.OUTGOING_TYPE }?.number
+            if (callsRead) callsLoaded = true
         }
     }
 
@@ -179,6 +310,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Liste ve üstteki sayaç anında güncellensin, ardından kayıt defteri yeniden okunur.
             calls = calls.filter { it.id !in ids }
+            refreshGroups()
             loadCalls()
             onDone(result)
         }
@@ -190,7 +322,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** İlk açılışta, sistem rehberinde yıldızlı olan kişileri A–Z sırasıyla favorilere bir kez aktarır. */
     private fun seedFavoritesIfNeeded() {
-        if (!favoritesRead || favoritesInitialized || !contactsLoaded) return
+        if (!favoritesRead || favoritesInitialized || !contactsRead) return
         favoritesInitialized = true
         updateFavorites(contacts.filter { it.starred }.map { it.id })
     }
@@ -199,6 +331,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val clean = ids.distinct()
         favoriteIds = clean
         favoritesInitialized = true
+        refreshContactsModel()
         viewModelScope.launch { favoritesRepo.save(clean) }
     }
 

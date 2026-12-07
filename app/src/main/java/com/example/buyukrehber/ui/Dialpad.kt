@@ -30,7 +30,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,10 +52,13 @@ import androidx.compose.ui.unit.sp
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.Contact
 import com.example.buyukrehber.data.PhoneNumber
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Dialpad FAB'ı ve arama düğmesi için yeşil. */
 val DialGreen = Color(0xFF34C759)
 
+@Immutable
 private class DialKeyDef(val digit: String, val letters: String, val voicemail: Boolean = false)
 
 /** Arama düğmesi yeşili (referans tuş takımı). */
@@ -66,33 +71,18 @@ private val DialKeys = listOf(
     DialKeyDef("*", ","), DialKeyDef("0", "+"), DialKeyDef("#", ";")
 )
 
+private val DialKeyRows: List<List<DialKeyDef>> = DialKeys.chunked(3)
+
 // ---------------------------------------------------------------------------------------------
 // Anlık rehber filtreleme: numara içinde geçen rakamlar veya isimde T9 (tuş harfleri) eşleşmesi
 // ---------------------------------------------------------------------------------------------
 
+@Immutable
 private class DialMatch(val contact: Contact, val phone: PhoneNumber) {
     val key: String = contact.key + "|" + phone.digits
 }
 
-private fun t9Digit(ch: Char): Char? = when (ch.lowercaseChar()) {
-    'a', 'b', 'c', 'ç' -> '2'
-    'd', 'e', 'f' -> '3'
-    'g', 'ğ', 'h', 'ı', 'i' -> '4'
-    'j', 'k', 'l' -> '5'
-    'm', 'n', 'o', 'ö' -> '6'
-    'p', 'q', 'r', 's', 'ş' -> '7'
-    't', 'u', 'ü', 'v' -> '8'
-    'w', 'x', 'y', 'z' -> '9'
-    else -> if (ch.isDigit()) ch else null
-}
-
-/** İsmin her kelimesinin T9 karşılığı (ör. "Ali Veli" → ["254", "8354"]). */
-private fun t9Words(name: String): List<String> =
-    name.split(' ', '-', '.', '_')
-        .filter { it.isNotBlank() }
-        .map { w -> buildString { w.forEach { c -> t9Digit(c)?.let { append(it) } } } }
-        .filter { it.isNotEmpty() }
-
+/** Önceden hazırlanmış alanlarla (pureDigits, t9Words) hafif eşleştirme; en fazla 50 sonuç. */
 private fun dialpadMatches(contacts: List<Contact>, typed: String): List<DialMatch> {
     val q = typed.filter { it.isDigit() }
     if (q.isEmpty()) return emptyList()
@@ -100,13 +90,15 @@ private fun dialpadMatches(contacts: List<Contact>, typed: String): List<DialMat
 
     val result = ArrayList<DialMatch>()
     for (c in contacts) {
-        val numberHits = c.phones.filter { p ->
-            val d = p.digits.filter { it.isDigit() }
-            d.contains(q) || (qNoZero != null && d.contains(qNoZero))
+        var numberHit = false
+        for (p in c.phones) {
+            val d = p.pureDigits
+            if (d.contains(q) || (qNoZero != null && d.contains(qNoZero))) {
+                result += DialMatch(c, p)
+                numberHit = true
+            }
         }
-        if (numberHits.isNotEmpty()) {
-            numberHits.forEach { result += DialMatch(c, it) }
-        } else if (q.length >= 2 && t9Words(c.name).any { it.startsWith(q) }) {
+        if (!numberHit && q.length >= 2 && c.t9Words.any { it.startsWith(q) }) {
             result += DialMatch(c, c.phones.first())
         }
         if (result.size >= 50) break
@@ -129,13 +121,37 @@ fun DialpadSheet(
 ) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    var typed by rememberSaveable { mutableStateOf("") }
-    val matches = remember(contacts, typed) { dialpadMatches(contacts, typed) }
+    val typedState = rememberSaveable { mutableStateOf("") }
+    var typed by typedState
     val phoneSp = settings.phoneSp
 
-    fun press(ch: String) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        if (typed.length < 40) typed += ch
+    // Tuş basımı anında ekrana yansır (typed doğrudan state); rehber eşleşmesi Default dispatcher'da
+    // hesaplanır, yeni tuş gelince önceki hesap iptal edilir. Sonuç gelene dek önceki liste kalır.
+    var matches by remember { mutableStateOf<List<DialMatch>>(emptyList()) }
+    var matchedFor by remember { mutableStateOf("") }
+    LaunchedEffect(contacts, typed) {
+        if (typed.isEmpty()) {
+            matches = emptyList()
+            matchedFor = ""
+        } else {
+            val found = withContext(Dispatchers.Default) { dialpadMatches(contacts, typed) }
+            matches = found
+            matchedFor = typed
+        }
+    }
+
+    // Kararlı (remember'lı) tuş geri çağrıları: tuş takımı her basışta yeniden çizilmez.
+    val press = remember(haptic) {
+        { ch: String ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (typedState.value.length < 40) typedState.value = typedState.value + ch
+        }
+    }
+    val pressPlus = remember(haptic) {
+        {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (typedState.value.length < 40) typedState.value = typedState.value + "+"
+        }
     }
 
     fun callAndClose(number: String) {
@@ -178,7 +194,7 @@ fun DialpadSheet(
 
             // Eşleşen rehber kişileri (yazdıkça anlık güncellenir)
             if (typed.isNotEmpty()) {
-                if (matches.isEmpty()) {
+                if (matches.isEmpty() && matchedFor == typed) {
                     Text(
                         "Rehberde eşleşen kişi yok",
                         fontSize = 14.sp,
@@ -203,30 +219,8 @@ fun DialpadSheet(
                 HorizontalDivider(color = colors.outlineVariant)
             }
 
-            // 4×3 tuş takımı
-            DialKeys.chunked(3).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    row.forEach { key ->
-                        DialKey(
-                            def = key,
-                            onClick = { press(key.digit) },
-                            // 0'a uzun basma: '+'
-                            onLongClick = if (key.digit == "0") {
-                                {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (typed.length < 40) typed += "+"
-                                }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+            // 4×3 tuş takımı (yalnızca kararlı parametreler: rakam basışlarında yeniden çizilmez)
+            DialKeypad(onDigit = press, onZeroLongPress = pressPlus)
 
             // Alt satır: tuş takımını kapat · yeşil arama düğmesi · geri silme
             Row(
@@ -292,6 +286,32 @@ fun DialpadSheet(
                             modifier = Modifier.size(28.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 4×3 tuş takımı. Parametreleri kararlı olduğundan Compose, numara değişince bu bölümü atlar. */
+@Composable
+private fun DialKeypad(
+    onDigit: (String) -> Unit,
+    onZeroLongPress: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        for (row in DialKeyRows) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (key in row) {
+                    DialKey(
+                        def = key,
+                        onClick = { onDigit(key.digit) },
+                        // 0'a uzun basma: '+'
+                        onLongClick = if (key.digit == "0") onZeroLongPress else null,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +44,8 @@ fun HomeScreen(
     // Aramalar, tuş takımı ve kişi satırlarındaki doğrudan arama davranışı tek yerde, ortak.
     val directCall = rememberDirectCall()
     var dialpadOpen by rememberSaveable { mutableStateOf(false) }
+    // Sekme değişince kaydırma konumu / arama metni gibi durumlar korunur.
+    val stateHolder = rememberSaveableStateHolder()
 
     Scaffold(
         containerColor = colors.background,
@@ -96,21 +99,23 @@ fun HomeScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
         ) {
-            if (tab == 1) {
-                ContactsTab(
-                    vm = vm,
-                    settings = settings,
-                    directCall = directCall,
-                    onOpenSettings = onOpenSettings
-                )
-            } else {
-                CallsScreen(
-                    vm = vm,
-                    settings = settings,
-                    directCall = directCall,
-                    dialpadOpen = dialpadOpen,
-                    onDialpadClose = { dialpadOpen = false }
-                )
+            stateHolder.SaveableStateProvider(tab) {
+                if (tab == 1) {
+                    ContactsTab(
+                        vm = vm,
+                        settings = settings,
+                        directCall = directCall,
+                        onOpenSettings = onOpenSettings
+                    )
+                } else {
+                    CallsScreen(
+                        vm = vm,
+                        settings = settings,
+                        directCall = directCall,
+                        dialpadOpen = dialpadOpen,
+                        onDialpadClose = { dialpadOpen = false }
+                    )
+                }
             }
         }
     }

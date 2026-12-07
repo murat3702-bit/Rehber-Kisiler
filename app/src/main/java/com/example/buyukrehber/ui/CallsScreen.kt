@@ -77,16 +77,12 @@ import com.example.buyukrehber.DeleteResult
 import com.example.buyukrehber.MainViewModel
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.CallEntry
-import com.example.buyukrehber.data.Contact
-import com.example.buyukrehber.data.normalizePhone
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import com.example.buyukrehber.data.CallGroup
+import com.example.buyukrehber.data.isMissed
+import com.example.buyukrehber.data.typeLabel
 
 private const val CALL_LOG_PERMISSION = Manifest.permission.READ_CALL_LOG
 private const val CALL_LOG_WRITE_PERMISSION = Manifest.permission.WRITE_CALL_LOG
-private val TR = Locale("tr", "TR")
 
 private fun callLogGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, CALL_LOG_PERMISSION) ==
@@ -100,21 +96,6 @@ private fun contactsGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
         PackageManager.PERMISSION_GRANTED
 
-private fun typeLabel(type: Int): String = when (type) {
-    CallLog.Calls.INCOMING_TYPE -> "Gelen"
-    CallLog.Calls.OUTGOING_TYPE -> "Giden"
-    CallLog.Calls.MISSED_TYPE -> "Cevapsız"
-    CallLog.Calls.REJECTED_TYPE -> "Reddedilen"
-    CallLog.Calls.VOICEMAIL_TYPE -> "Sesli mesaj"
-    CallLog.Calls.BLOCKED_TYPE -> "Engellendi"
-    else -> "Arama"
-}
-
-private fun isMissed(type: Int): Boolean =
-    type == CallLog.Calls.MISSED_TYPE ||
-        type == CallLog.Calls.REJECTED_TYPE ||
-        type == CallLog.Calls.BLOCKED_TYPE
-
 /** Arama yönü oku: giden ↗, gelen ↙, cevapsız/reddedilen ↘↗. */
 private fun directionIcon(type: Int): ImageVector = when {
     type == CallLog.Calls.OUTGOING_TYPE -> AppIcons.CallMade
@@ -122,87 +103,18 @@ private fun directionIcon(type: Int): ImageVector = when {
     else -> AppIcons.CallReceived
 }
 
-/** Liste için kısa tarih: bugün "14:20", dün "Dün 14:20", diğer "3.12.2026". */
-private fun shortDate(millis: Long): String {
-    val now = Calendar.getInstance()
-    val then = Calendar.getInstance().apply { timeInMillis = millis }
-    val sameYear = now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
-    val dayDiff = now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR)
-    val time = SimpleDateFormat("HH:mm", TR).format(Date(millis))
-    return when {
-        sameYear && dayDiff == 0 -> time
-        sameYear && dayDiff == 1 -> "Dün $time"
-        else -> SimpleDateFormat("d.MM.yyyy", TR).format(Date(millis))
-    }
+/**
+ * Ok rengi: giden yeşil, cevapsız/reddedilen kırmızı (hata rengi); gelen ve diğer türler
+ * [fallback] (gri) renginde kalır.
+ */
+private fun directionTint(type: Int, missedColor: Color, fallback: Color): Color = when {
+    type == CallLog.Calls.OUTGOING_TYPE -> OutgoingCallGreen
+    isMissed(type) -> missedColor
+    else -> fallback
 }
 
-/** Ayrıntı için uzun tarih: "3 Aralık 2026 Perşembe, 14:20". */
-private fun longDate(millis: Long): String =
-    SimpleDateFormat("d MMMM yyyy EEEE, HH:mm", TR).format(Date(millis))
-
-private fun durationText(seconds: Long): String? = when {
-    seconds <= 0 -> null
-    seconds < 60 -> "$seconds sn"
-    seconds < 3600 -> "${seconds / 60} dk ${seconds % 60} sn"
-    else -> "${seconds / 3600} sa ${(seconds % 3600) / 60} dk"
-}
-
-// ---------------------------------------------------------------------------------------------
-// Gruplama: aynı kişi (rehber eşleşmesi / kayıtlı ad) veya aynı normalize numara → tek satır
-// ---------------------------------------------------------------------------------------------
-
-private class CallGroup(
-    val key: String,
-    val title: String,
-    val contact: Contact?,
-    /** En yeniden en eskiye. */
-    val entries: List<CallEntry>
-) {
-    val latest: CallEntry get() = entries.first()
-    /** Başlık bir isimse true (numara değilse). */
-    val hasName: Boolean = contact != null || !entries.first().name.isNullOrBlank()
-}
-
-/** 0532..., +90532..., 90532... aynı numara sayılsın diye son 10 rakam. */
-private fun normalizeNumber(raw: String): String = normalizePhone(raw)
-
-/** Gruptaki farklı (normalize) numaralar, ham yazımlarıyla. */
-private fun groupNumbers(group: CallGroup): List<String> =
-    group.entries.map { it.number }.filter { normalizeNumber(it).isNotEmpty() }
-        .distinctBy { normalizeNumber(it) }
-
-private fun groupCalls(calls: List<CallEntry>, contacts: List<Contact>): List<CallGroup> {
-    val contactByNumber = HashMap<String, Contact>()
-    contacts.forEach { c ->
-        c.phones.forEach { p ->
-            val n = normalizeNumber(p.digits)
-            if (n.isNotEmpty()) contactByNumber.putIfAbsent(n, c)
-        }
-    }
-
-    val buckets = LinkedHashMap<String, MutableList<CallEntry>>()
-    val titles = HashMap<String, String>()
-    val contactOf = HashMap<String, Contact?>()
-
-    // calls zaten en yeniden en eskiye sıralı → her grubun ilk elemanı en son arama.
-    for (e in calls) {
-        val norm = normalizeNumber(e.digits)
-        val contact = if (norm.isNotEmpty()) contactByNumber[norm] else null
-        val cachedName = e.name?.trim()?.takeIf { it.isNotEmpty() }
-        val key = when {
-            contact != null -> "c:${contact.id}"
-            cachedName != null -> "n:${cachedName.lowercase(TR)}"
-            norm.isNotEmpty() -> "d:$norm"
-            else -> "u:unknown"
-        }
-        buckets.getOrPut(key) { mutableListOf() }.add(e)
-        if (key !in titles) {
-            titles[key] = contact?.name ?: cachedName ?: e.number.ifBlank { "Bilinmeyen numara" }
-            contactOf[key] = contact
-        }
-    }
-    return buckets.map { (k, list) -> CallGroup(k, titles.getValue(k), contactOf[k], list) }
-}
+/** Engellenmiş kayıt: sistem "engellendi" türü veya numarası engelli listesinde. */
+private fun isBlockedType(type: Int): Boolean = type == CallLog.Calls.BLOCKED_TYPE
 
 // ---------------------------------------------------------------------------------------------
 // Aramalar sekmesi
@@ -244,7 +156,9 @@ fun CallsScreen(
         }
     }
 
-    val groups = remember(vm.calls, vm.contacts) { groupCalls(vm.calls, vm.contacts) }
+    // Gruplar ViewModel'de arka planda hazırlanıp önbelleklenir; burada yalnızca okunur.
+    val groups = vm.callGroups
+    val blockedSet = vm.blockedNumbers
 
     fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
@@ -276,10 +190,11 @@ fun CallsScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 val granted = callLogGranted(context)
                 hasPermission = granted
-                if (granted) vm.loadCalls()
+                // Önbellek varsa yeniden okunmaz; değişiklikleri ViewModel'in gözlemcileri yakalar.
+                if (granted) vm.ensureCalls()
                 vm.loadBlocked()
                 // Kişi adları ve tuş takımı filtrelemesi için rehber (izin varsa) yüklenir.
-                if (contactsGranted(context) && !vm.contactsLoaded) vm.loadContacts()
+                if (contactsGranted(context)) vm.ensureContacts()
             }
         }
         activity.lifecycle.addObserver(observer)
@@ -287,7 +202,7 @@ fun CallsScreen(
     }
 
     LaunchedEffect(dialpadOpen) {
-        if (dialpadOpen && contactsGranted(context) && !vm.contactsLoaded) vm.loadContacts()
+        if (dialpadOpen && contactsGranted(context)) vm.ensureContacts()
     }
 
     val selectedGroup = remember(groups, selectedGroupKey) {
@@ -377,7 +292,7 @@ fun CallsScreen(
                         CallGroupRow(
                             group = group,
                             settings = settings,
-                            blocked = groupNumbers(group).any { vm.isBlocked(it) },
+                            blocked = group.normalizedNumbers.any { it in blockedSet },
                             onClick = { selectedGroupKey = group.key },
                             onLongClick = { menuGroupKey = group.key },
                             onCall = { directCall(group.latest.digits) }
@@ -392,13 +307,14 @@ fun CallsScreen(
         CallHistorySheet(
             group = g,
             settings = settings,
+            blockedSet = blockedSet,
             onCall = directCall,
             onDismiss = { selectedGroupKey = null }
         )
     }
 
     menuGroup?.let { g ->
-        val numbers = groupNumbers(g)
+        val numbers = g.actionNumbers
         val isBlocked = numbers.isNotEmpty() && numbers.any { vm.isBlocked(it) }
         CallActionsSheet(
             group = g,
@@ -482,7 +398,7 @@ fun CallsScreen(
         DialpadSheet(
             contacts = vm.contacts,
             settings = settings,
-            lastDialed = vm.calls.firstOrNull { it.type == CallLog.Calls.OUTGOING_TYPE }?.number,
+            lastDialed = vm.lastDialed,
             onCall = directCall,
             onDismiss = onDialpadClose
         )
@@ -507,11 +423,21 @@ private fun CallGroupRow(
     val haptic = LocalHapticFeedback.current
     val nameSp = settings.nameSp
     val phoneSp = settings.phoneSp
-    val vPad = maxOf(12f, nameSp * 0.45f).dp
+    val vPad = remember(nameSp) { maxOf(12f, nameSp * 0.45f).dp }
     val latest = group.latest
-    val missed = isMissed(latest.type)
-    val count = group.entries.size
-    val dateText = remember(latest.date) { shortDate(latest.date) }
+    val missed = group.missed
+    val subtle = colors.onSurfaceVariant
+    // Başlık + "(sayı)" eki yalnızca grup/renk değişince kurulur; kaydırmada yeniden üretilmez.
+    val titleText = remember(group, subtle) {
+        buildAnnotatedString {
+            append(group.title)
+            if (group.countText.isNotEmpty()) {
+                withStyle(SpanStyle(color = subtle, fontWeight = FontWeight.Normal)) {
+                    append(group.countText)
+                }
+            }
+        }
+    }
 
     Row(
         modifier = Modifier
@@ -528,12 +454,21 @@ private fun CallGroupRow(
             .padding(start = 16.dp, end = 12.dp, top = vPad, bottom = vPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            directionIcon(latest.type),
-            contentDescription = typeLabel(latest.type),
-            tint = if (missed) colors.error else colors.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
+        if (blocked || isBlockedType(latest.type)) {
+            Icon(
+                AppIcons.Block,
+                contentDescription = "Engelli",
+                tint = BlockedIconRed,
+                modifier = Modifier.size(20.dp)
+            )
+        } else {
+            Icon(
+                directionIcon(latest.type),
+                contentDescription = typeLabel(latest.type),
+                tint = directionTint(latest.type, colors.error, colors.onSurfaceVariant),
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Column(
             modifier = Modifier
@@ -541,14 +476,7 @@ private fun CallGroupRow(
                 .padding(end = 8.dp)
         ) {
             Text(
-                text = buildAnnotatedString {
-                    append(group.title)
-                    if (count > 1) {
-                        withStyle(SpanStyle(color = colors.onSurfaceVariant, fontWeight = FontWeight.Normal)) {
-                            append(" ($count)")
-                        }
-                    }
-                },
+                text = titleText,
                 fontSize = nameSp.sp,
                 lineHeight = (nameSp * 1.4f).sp,
                 fontWeight = FontWeight.Medium,
@@ -568,7 +496,7 @@ private fun CallGroupRow(
                 )
             }
             Text(
-                text = "${typeLabel(latest.type)} · $dateText" + if (blocked) " · Engelli" else "",
+                text = if (blocked) group.metaText + " · Engelli" else group.metaText,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 maxLines = 1,
@@ -742,14 +670,13 @@ private fun ActionMenuRow(
 private fun CallHistorySheet(
     group: CallGroup,
     settings: AppSettings,
+    blockedSet: Set<String>,
     onCall: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val distinctNumbers = remember(group) {
-        group.entries.map { it.number }.filter { it.isNotBlank() }.distinctBy { normalizeNumber(it) }
-    }
+    val distinctNumbers = group.historyNumbers
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -806,6 +733,8 @@ private fun CallHistorySheet(
                     CallHistoryRow(
                         entry = entry,
                         settings = settings,
+                        blocked = isBlockedType(entry.type) ||
+                            (entry.normalized.isNotEmpty() && entry.normalized in blockedSet),
                         onCall = { onCall(entry.digits) },
                         onCopy = { copyNumber(context, entry.number) }
                     )
@@ -819,14 +748,15 @@ private fun CallHistorySheet(
 private fun CallHistoryRow(
     entry: CallEntry,
     settings: AppSettings,
+    blocked: Boolean,
     onCall: () -> Unit,
     onCopy: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val missed = isMissed(entry.type)
     val canCall = entry.digits.isNotEmpty()
-    val dateText = remember(entry.date) { longDate(entry.date) }
-    val meta = listOfNotNull(typeLabel(entry.type), durationText(entry.duration)).joinToString(" · ")
+    val dateText = entry.longDateText
+    val meta = entry.metaText
 
     Row(
         modifier = Modifier
@@ -836,12 +766,21 @@ private fun CallHistoryRow(
             .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            directionIcon(entry.type),
-            contentDescription = typeLabel(entry.type),
-            tint = if (missed) colors.error else colors.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
+        if (blocked) {
+            Icon(
+                AppIcons.Block,
+                contentDescription = "Engelli",
+                tint = BlockedIconRed,
+                modifier = Modifier.size(22.dp)
+            )
+        } else {
+            Icon(
+                directionIcon(entry.type),
+                contentDescription = typeLabel(entry.type),
+                tint = directionTint(entry.type, colors.error, colors.onSurfaceVariant),
+                modifier = Modifier.size(22.dp)
+            )
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(

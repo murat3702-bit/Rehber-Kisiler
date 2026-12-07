@@ -1,6 +1,8 @@
 package com.example.buyukrehber.ui
 
+import android.content.Context
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,6 +54,12 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Giden arama oku (yeşil). */
+val OutgoingCallGreen = Color(0xFF34C759)
+
+/** Engellenmiş numara ikonu (kırmızı). */
+val BlockedIconRed = Color(0xFFFF3B30)
+
 /** Siyah (OLED) temada canlı, açık temada koyu yeşil. */
 fun callGreen(darkTheme: Boolean): Color =
     if (darkTheme) Color(0xFF4ADE80) else Color(0xFF2E7D32)
@@ -83,26 +91,70 @@ fun ButtonLabel(text: String) {
     Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 }
 
-/** Dairesel kişi avatarı: rehber fotoğrafı varsa onu, yoksa renkli daire + kişi ikonu gösterir. */
+/**
+ * Avatar önbelleği: aynı fotoğraf kaydırırken tekrar tekrar çözülmesin. Bitmap'ler en fazla 256 px'e
+ * küçültülerek (inSampleSize) çözülür; çözülemeyen adresler de hatırlanır.
+ */
+private object AvatarCache {
+    private const val TARGET_PX = 256
+    private val cache = LruCache<String, ImageBitmap>(300)
+    private val missing = HashSet<String>()
+
+    fun get(uri: String): ImageBitmap? = cache.get(uri)
+
+    @Synchronized
+    fun isMissing(uri: String): Boolean = uri in missing
+
+    fun load(context: Context, uri: String): ImageBitmap? {
+        cache.get(uri)?.let { return it }
+        val parsed = Uri.parse(uri)
+        val result = try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longest / (sample * 2) >= TARGET_PX) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(parsed)?.use {
+                BitmapFactory.decodeStream(it, null, opts)?.asImageBitmap()
+            }
+        } catch (e: Exception) {
+            null
+        }
+        if (result != null) {
+            cache.put(uri, result)
+        } else {
+            synchronized(this) { missing += uri }
+        }
+        return result
+    }
+}
+
+/** Dairesel kişi avatarı: rehber fotoğrafı varsa (önbellekli, küçültülmüş) onu, yoksa renkli daire + kişi ikonu gösterir. */
 @Composable
 fun Avatar(name: String, photoUri: String?, size: Dp) {
     val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, photoUri) {
-        value = if (photoUri == null) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            }
+    // Önbellekte varsa ilk karede hazır gelir: kaydırırken yanıp sönme / yeniden çözme olmaz.
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = photoUri?.let { AvatarCache.get(it) },
+        photoUri
+    ) {
+        val uri = photoUri
+        if (uri == null) {
+            value = null
+            return@produceState
+        }
+        val hit = AvatarCache.get(uri)
+        if (hit != null) {
+            value = hit
+            return@produceState
+        }
+        value = null
+        if (!AvatarCache.isMissing(uri)) {
+            value = withContext(Dispatchers.IO) { AvatarCache.load(context, uri) }
         }
     }
-    val color = AvatarPalette[(name.hashCode() and 0x7fffffff) % AvatarPalette.size]
+    val color = remember(name) { AvatarPalette[(name.hashCode() and 0x7fffffff) % AvatarPalette.size] }
     val bmp = bitmap
 
     Box(

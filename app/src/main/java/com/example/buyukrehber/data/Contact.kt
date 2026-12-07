@@ -3,12 +3,14 @@ package com.example.buyukrehber.data
 import android.content.Context
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.util.Locale
 
 /** Kişiye ait tek bir telefon numarası ve rehberdeki etiketi (Mobil, Ev, İş...). */
+@Immutable
 data class PhoneNumber(
     val number: String,
     val label: String?,
@@ -16,12 +18,52 @@ data class PhoneNumber(
 ) {
     /** Sadece rakamlar ve '+' içeren, aranabilir numara. */
     val digits: String = number.filter { it.isDigit() || it == '+' }
+
+    /** Yalnızca rakamlar (tuş takımı filtresi için önceden hazırlanır). */
+    val pureDigits: String = number.filter { it.isDigit() }
 }
+
+private val TrLocale = Locale("tr", "TR")
+
+/** Arama için: tüm i/İ/ı/I biçimleri 'i', diğer harfler küçük harf. Büyük/küçük harf duyarsız eşleşme sağlar. */
+fun foldSearch(s: String): String {
+    val sb = StringBuilder(s.length)
+    for (ch in s) {
+        sb.append(
+            when (ch) {
+                'İ', 'I', 'ı', 'i' -> 'i'
+                else -> ch.lowercaseChar()
+            }
+        )
+    }
+    return sb.toString()
+}
+
+/** Bir harfin telefon tuş takımındaki rakamı (T9). Harf/rakam değilse null. */
+fun t9Digit(ch: Char): Char? = when (ch.lowercaseChar()) {
+    'a', 'b', 'c', 'ç' -> '2'
+    'd', 'e', 'f' -> '3'
+    'g', 'ğ', 'h', 'ı', 'i' -> '4'
+    'j', 'k', 'l' -> '5'
+    'm', 'n', 'o', 'ö' -> '6'
+    'p', 'q', 'r', 's', 'ş' -> '7'
+    't', 'u', 'ü', 'v' -> '8'
+    'w', 'x', 'y', 'z' -> '9'
+    else -> if (ch.isDigit()) ch else null
+}
+
+/** İsmin her kelimesinin T9 karşılığı (ör. "Ali Veli" → ["254", "8354"]). */
+fun t9WordsOf(name: String): List<String> =
+    name.split(' ', '-', '.', '_')
+        .filter { it.isNotBlank() }
+        .map { w -> buildString { w.forEach { c -> t9Digit(c)?.let { append(it) } } } }
+        .filter { it.isNotEmpty() }
 
 /**
  * Rehberdeki bir kişi. Aynı CONTACT_ID altındaki tüm numaralar tek kayıtta toplanır;
  * listede her kişi tek satır olarak görünür.
  */
+@Immutable
 data class Contact(
     val id: Long,
     val lookupKey: String?,
@@ -42,6 +84,19 @@ data class Contact(
 
     /** LazyColumn için benzersiz anahtar (kişi başına tek satır). */
     val key: String = "c$id"
+
+    // Liste/arama/tuş takımında her seferinde hesaplanmasın diye okuma sırasında (arka plan) hazırlanır.
+    /** Arama için normalize edilmiş isim. */
+    val searchName: String = foldSearch(name)
+
+    /** Alfabe şeridi / harf başlığı. */
+    val letter: String = run {
+        val c = name.firstOrNull { it.isLetterOrDigit() }
+        if (c == null || c.isDigit()) "#" else c.toString().uppercase(TrLocale)
+    }
+
+    /** Tuş takımı T9 isim eşleşmesi için kelime başına tuş dizisi. */
+    val t9Words: List<String> = t9WordsOf(name)
 }
 
 object ContactsRepository {
@@ -66,6 +121,7 @@ object ContactsRepository {
 
     suspend fun load(context: Context): List<Contact> = withContext(Dispatchers.IO) {
         val builders = LinkedHashMap<Long, Builder>()
+        val labelCache = HashMap<String, String?>()
         try {
             val projection = arrayOf(
                 Phone.CONTACT_ID,
@@ -112,14 +168,16 @@ object ContactsRepository {
                         if (builder.photoUri == null) builder.photoUri = c.getString(photoIdx)
                         if (c.getInt(starIdx) == 1) builder.starred = true
 
-                        val label = try {
-                            Phone.getTypeLabel(
-                                context.resources,
-                                c.getInt(typeIdx),
-                                c.getString(labelIdx)
-                            )?.toString()?.takeIf { it.isNotBlank() }
-                        } catch (e: Exception) {
-                            null
+                        val typeInt = c.getInt(typeIdx)
+                        val customLabel = c.getString(labelIdx)
+                        // Aynı (tür, etiket) çiftinin metni her satırda yeniden çözülmesin.
+                        val label = labelCache.getOrPut("$typeInt|$customLabel") {
+                            try {
+                                Phone.getTypeLabel(context.resources, typeInt, customLabel)
+                                    ?.toString()?.takeIf { it.isNotBlank() }
+                            } catch (e: Exception) {
+                                null
+                            }
                         }
                         val phone = PhoneNumber(
                             number = number,
@@ -157,11 +215,14 @@ object ContactsRepository {
             strength = Collator.SECONDARY
         }
         // Baştaki nokta/boşluk gibi işaretler sıralamayı bozmasın (ör. ". AŞKIM" → A harfi altında).
-        contacts.sortedWith { a, b ->
-            val ka = a.name.dropWhile { !it.isLetterOrDigit() }
-            val kb = b.name.dropWhile { !it.isLetterOrDigit() }
-            val r = collator.compare(ka, kb)
-            if (r != 0) r else collator.compare(a.name, b.name)
-        }
+        // Sıralama anahtarları bir kez hesaplanır (karşılaştırma başına string üretilmez).
+        class Keyed(val contact: Contact, val key: String)
+        contacts
+            .map { Keyed(it, it.name.dropWhile { ch -> !ch.isLetterOrDigit() }) }
+            .sortedWith { a, b ->
+                val r = collator.compare(a.key, b.key)
+                if (r != 0) r else collator.compare(a.contact.name, b.contact.name)
+            }
+            .map { it.contact }
     }
 }

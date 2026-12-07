@@ -2,9 +2,11 @@ package com.example.buyukrehber.data
 
 import android.content.Context
 import android.provider.CallLog
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@Immutable
 data class CallEntry(
     val id: Long,
     val number: String,
@@ -15,6 +17,12 @@ data class CallEntry(
     val duration: Long = 0
 ) {
     val digits: String = number.filter { it.isDigit() || it == '+' }
+
+    // Satırlarda hesaplanmasın diye yükleme sırasında (arka plan) hazırlanan değerler.
+    /** Son 10 rakam: farklı yazımlar (0532…, +90532…) aynı numara sayılır. */
+    val normalized: String = normalizePhone(number)
+    val longDateText: String = longDate(date)
+    val metaText: String = listOfNotNull(typeLabel(type), durationText(duration)).joinToString(" · ")
 }
 
 object CallLogRepository {

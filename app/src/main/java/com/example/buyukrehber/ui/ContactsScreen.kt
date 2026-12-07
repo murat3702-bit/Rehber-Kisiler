@@ -95,87 +95,23 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.example.buyukrehber.MainViewModel
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.Contact
+import com.example.buyukrehber.data.ContactEntry
+import com.example.buyukrehber.data.FavHeader
+import com.example.buyukrehber.data.LetterEntry
+import com.example.buyukrehber.data.ListEntry
+import com.example.buyukrehber.data.ListModel
+import com.example.buyukrehber.data.TitleEntry
+import com.example.buyukrehber.data.filterContacts
 import com.example.buyukrehber.data.PhoneNumber
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
+import kotlinx.coroutines.withContext
 
 private const val CONTACTS_PERMISSION = Manifest.permission.READ_CONTACTS
-private val TrLocale = Locale("tr", "TR")
 
 private fun isGranted(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-// ---------------------------------------------------------------------------------------------
-// Liste modeli: başlık, favoriler, harf başlıkları ve kişiler tek listede.
-// ---------------------------------------------------------------------------------------------
-
-private sealed interface ListEntry {
-    val key: String
-}
-
-private object TitleEntry : ListEntry { override val key = "title" }
-private object FavHeader : ListEntry { override val key = "fav_header" }
-private class LetterEntry(val letter: String) : ListEntry { override val key = "L_$letter" }
-/** [favIndex] ≥ 0 ise kişi favori bölümündedir ve o bölümdeki sırasıdır. */
-private class ContactEntry(
-    val contact: Contact,
-    prefix: String,
-    val favIndex: Int = -1
-) : ListEntry {
-    override val key = prefix + contact.key
-}
-
-private class ListModel(
-    val entries: List<ListEntry>,
-    val favoriteCount: Int,
-    val letters: List<String>,
-    val letterIndex: Map<String, Int>
-)
-
-private fun letterOf(name: String): String {
-    val c = name.firstOrNull { it.isLetterOrDigit() } ?: return "#"
-    return if (c.isDigit()) "#" else c.toString().uppercase(TrLocale)
-}
-
-/**
- * Favoriler: kullanıcının kaydettiği özel sırayla en üstte.
- * Diğer kişiler: her zaman standart A–Z (rehber okuyucu zaten Türkçe alfabetik sıralar).
- */
-private fun buildModel(contacts: List<Contact>, favoriteIds: List<Long>): ListModel {
-    val entries = mutableListOf<ListEntry>(TitleEntry)
-
-    val byId = contacts.associateBy { it.id }
-    val favorites = favoriteIds.mapNotNull { byId[it] }
-    val favSet = favorites.map { it.id }.toHashSet()
-    if (favorites.isNotEmpty()) {
-        entries += FavHeader
-        favorites.forEachIndexed { i, c -> entries += ContactEntry(c, "f_", favIndex = i) }
-    }
-
-    val index = LinkedHashMap<String, Int>()
-    contacts.filter { it.id !in favSet }.forEach { c ->
-        val letter = letterOf(c.name)
-        if (!index.containsKey(letter)) {
-            index[letter] = entries.size
-            entries += LetterEntry(letter)
-        }
-        entries += ContactEntry(c, "a_")
-    }
-    return ListModel(entries, favorites.size, index.keys.toList(), index)
-}
-
-private fun filterContacts(list: List<Contact>, raw: String): List<Contact> {
-    val q = raw.trim()
-    if (q.isEmpty()) return list
-    val qDigits = q.filter { it.isDigit() }
-    // Kişinin TÜM numaralarında arar (yalnızca varsayılan numarada değil).
-    return list.filter { c ->
-        c.name.contains(q, ignoreCase = true) ||
-            c.phones.any { p ->
-                p.number.contains(q) || (qDigits.isNotEmpty() && p.digits.contains(qDigits))
-            }
-    }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Kişiler sekmesi
@@ -220,7 +156,8 @@ fun ContactsTab(
             if (event == Lifecycle.Event.ON_RESUME) {
                 val granted = isGranted(context, CONTACTS_PERMISSION)
                 hasPermission = granted
-                if (granted) vm.loadContacts()
+                // Önbellek varsa yeniden okunmaz; rehber değişirse ViewModel gözlemcisi yeniler.
+                if (granted) vm.ensureContacts()
             }
         }
         activity.lifecycle.addObserver(observer)
@@ -355,6 +292,7 @@ fun ContactsTab(
             } else {
                 ContactsList(
                     contacts = contacts,
+                    model = vm.contactsModel,
                     loaded = vm.contactsLoaded,
                     query = query,
                     settings = settings,
@@ -518,9 +456,13 @@ private fun TopActionRow(
     }
 }
 
+/** Arama sonucu: hangi sorgu için üretildiği ve hazır satırlar (arka planda hesaplanır). */
+private class SearchResult(val query: String, val entries: List<ListEntry>)
+
 @Composable
 private fun ContactsList(
     contacts: List<Contact>,
+    model: ListModel,
     loaded: Boolean,
     query: String,
     settings: AppSettings,
@@ -537,29 +479,54 @@ private fun ContactsList(
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val searching = query.isNotBlank()
+    val trimmed = query.trim()
+    val searching = trimmed.isNotEmpty()
 
-    val model = remember(contacts, favoriteIds) { buildModel(contacts, favoriteIds) }
     val favSet = remember(favoriteIds) { favoriteIds.toHashSet() }
 
     // Sıralama modu açılınca favori bölümünün görünmesi için listenin başına git.
     LaunchedEffect(favEditMode) {
         if (favEditMode) listState.animateScrollToItem(0)
     }
-    val filtered = remember(contacts, query) {
-        if (searching) filterContacts(contacts, query) else emptyList()
+
+    // Arama kutusundaki metin anında güncellenir; filtreleme kısa debounce ile Default dispatcher'da
+    // yapılır ve yeni tuş gelince eskisi iptal edilir. Sonuç gelene dek önceki liste ekranda kalır.
+    var result by remember { mutableStateOf(SearchResult("", emptyList())) }
+    LaunchedEffect(contacts, trimmed) {
+        if (trimmed.isEmpty()) {
+            result = SearchResult("", emptyList())
+        } else {
+            delay(60)
+            val entries = withContext(Dispatchers.Default) {
+                filterContacts(contacts, trimmed).map { ContactEntry(it, "s_") }
+            }
+            result = SearchResult(trimmed, entries)
+        }
     }
+    val resultReady = result.query == trimmed
     val personCount = contacts.size
+
+    // Harf şeridi geri çağrısı: model/listState değişmedikçe aynı lambda (şerit gereksiz yeniden çizilmez).
+    val onPickLetter: (String) -> Unit = remember(model, listState) {
+        { letter ->
+            val index = model.letterIndex[letter]
+            if (index != null) {
+                scope.launch { listState.scrollToItem(index) }
+            }
+        }
+    }
 
     when {
         !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         contacts.isEmpty() -> EmptyMessage("Rehberde kayıtlı kişi bulunamadı.")
-        searching && filtered.isEmpty() -> EmptyMessage("Sonuç bulunamadı.")
+        searching && resultReady && result.entries.isEmpty() -> EmptyMessage("Sonuç bulunamadı.")
         else -> {
+            // İlk sonuç hesaplanana dek (birkaç ms) boş liste yerine mevcut liste görünür kalır.
+            val showResults = searching && (resultReady || result.query.isNotEmpty())
             val entries: List<ListEntry> =
-                if (searching) filtered.map { ContactEntry(it, "s_") } else model.entries
+                if (showResults) result.entries else model.entries
             val showStrip = !searching && !favEditMode && model.letters.size > 1
             val endPad = if (showStrip) 32.dp else 12.dp
 
@@ -615,11 +582,7 @@ private fun ContactsList(
                 if (showStrip) {
                     AlphabetStrip(
                         letters = model.letters,
-                        onPick = { letter ->
-                            model.letterIndex[letter]?.let { index ->
-                                scope.launch { listState.scrollToItem(index) }
-                            }
-                        },
+                        onPick = onPickLetter,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(top = 8.dp, bottom = 88.dp)
@@ -681,9 +644,9 @@ private fun ContactRow(
     val phoneSp = settings.phoneSp
     // Yalnızca satır boşlukları ve avatar yazı boyutuyla ölçeklenir; arama ikonu sabit/standart boyuttadır.
     // Büyük puntolarda ilk satırın üstü kırpılmasın diye dikey boşluk cömert tutulur.
-    val vPad = maxOf(12f, nameSp * 0.5f).dp
-    val avatarSize = (nameSp * 1.5f).coerceIn(44f, 56f).dp
-    val gap = (maxOf(nameSp, phoneSp) * 0.1f).dp
+    val vPad = remember(nameSp) { maxOf(12f, nameSp * 0.5f).dp }
+    val avatarSize = remember(nameSp) { (nameSp * 1.5f).coerceIn(44f, 56f).dp }
+    val gap = remember(nameSp, phoneSp) { (maxOf(nameSp, phoneSp) * 0.1f).dp }
 
     Row(
         modifier = Modifier
