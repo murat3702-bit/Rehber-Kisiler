@@ -42,6 +42,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
@@ -1035,7 +1037,7 @@ private fun WhatsAppCard(
     labelColor: Color
 ) {
     val context = LocalContext.current
-    DetailCard("WhatsApp", tileColor) {
+    DetailCard("WhatsApp", tileColor, icon = AppIcons.ChatCall, iconTint = WhatsAppGreen) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1090,7 +1092,7 @@ private fun ContactDetailSections(
     onCopy: (label: String, text: String) -> Unit
 ) {
     if (details.emails.isNotEmpty()) {
-        DetailCard("E-posta", tileColor) {
+        DetailCard("E-posta", tileColor, icon = Icons.Rounded.Email, iconTint = iconTint) {
             details.emails.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(
@@ -1103,7 +1105,7 @@ private fun ContactDetailSections(
         }
     }
     if (details.addresses.isNotEmpty()) {
-        DetailCard("Adres", tileColor) {
+        DetailCard("Adres", tileColor, icon = Icons.Rounded.LocationOn, iconTint = iconTint) {
             details.addresses.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(
@@ -1141,23 +1143,44 @@ private fun ContactDetailSections(
     }
 }
 
-/** Başlık + koyu yuvarlak köşeli kart (aksiyon kutucuklarıyla aynı yüzey rengi). */
+/** WhatsApp bölüm başlığı ikonunun yeşil tonu. */
+private val WhatsAppGreen = Color(0xFF22C55E)
+
+/**
+ * Başlık + koyu yuvarlak köşeli kart (aksiyon kutucuklarıyla aynı yüzey rengi).
+ * [icon] verilirse başlığın hemen soluna, dikeyde ortalı 20 dp ikon ve 8 dp boşluk eklenir.
+ */
 @Composable
 private fun DetailCard(
     title: String,
     tileColor: Color,
+    icon: ImageVector? = null,
+    iconTint: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Spacer(Modifier.height(20.dp))
-    Text(
-        text = title,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, bottom = 8.dp)
-    )
+            .padding(start = 4.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()

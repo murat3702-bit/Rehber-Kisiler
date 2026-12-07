@@ -4,6 +4,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -53,6 +58,7 @@ import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.Contact
 import com.example.buyukrehber.data.PhoneNumber
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /** Dialpad FAB'ı ve arama düğmesi için yeşil. */
@@ -110,7 +116,11 @@ private fun dialpadMatches(contacts: List<Contact>, typed: String): List<DialMat
 // Tuş takımı alt sayfası
 // ---------------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/** Rakam / silme tuşunun basılıyken arkaplanı: parlak dalga yerine çok hafif, OLED dostu koyu ton. */
+@Composable
+private fun pressedTint(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DialpadSheet(
     contacts: List<Contact>,
@@ -121,26 +131,25 @@ fun DialpadSheet(
 ) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
+    // Yazılan numara yalnızca bu state'te tutulur. DialpadSheet'in kendisi onu bileşim sırasında
+    // OKUMAZ: yalnızca numara alanı, eşleşme listesi ve silme tuşu okur. Böylece her tuşta yalnızca
+    // o küçük parçalar yeniden çizilir; tuş takımı, alt satır ve arkadaki liste yanıp sönmez.
     val typedState = rememberSaveable { mutableStateOf("") }
-    var typed by typedState
-    val phoneSp = settings.phoneSp
 
-    // Tuş basımı anında ekrana yansır (typed doğrudan state); rehber eşleşmesi Default dispatcher'da
-    // hesaplanır, yeni tuş gelince önceki hesap iptal edilir. Sonuç gelene dek önceki liste kalır.
-    var matches by remember { mutableStateOf<List<DialMatch>>(emptyList()) }
-    var matchedFor by remember { mutableStateOf("") }
-    LaunchedEffect(contacts, typed) {
-        if (typed.isEmpty()) {
-            matches = emptyList()
-            matchedFor = ""
-        } else {
-            val found = withContext(Dispatchers.Default) { dialpadMatches(contacts, typed) }
-            matches = found
-            matchedFor = typed
+    // Tuş basımı anında ekrana yansır; rehber eşleşmesi Default dispatcher'da hesaplanır,
+    // yeni tuş gelince önceki hesap iptal edilir (collectLatest). Sonuç gelene dek önceki liste kalır.
+    val matchesState = remember { mutableStateOf(MatchResult("", emptyList())) }
+    LaunchedEffect(contacts) {
+        snapshotFlow { typedState.value }.collectLatest { typed ->
+            matchesState.value = if (typed.isEmpty()) {
+                MatchResult("", emptyList())
+            } else {
+                MatchResult(typed, withContext(Dispatchers.Default) { dialpadMatches(contacts, typed) })
+            }
         }
     }
 
-    // Kararlı (remember'lı) tuş geri çağrıları: tuş takımı her basışta yeniden çizilmez.
+    // Kararlı (remember'lı) geri çağrılar: tuşlar her basışta yeniden çizilmez.
     val press = remember(haptic) {
         { ch: String ->
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -153,12 +162,28 @@ fun DialpadSheet(
             if (typedState.value.length < 40) typedState.value = typedState.value + "+"
         }
     }
-
-    fun callAndClose(number: String) {
-        if (number.isBlank()) return
-        onCall(number)
-        typed = ""
-        onDismiss()
+    val deleteOne = remember(haptic) {
+        {
+            if (typedState.value.isNotEmpty()) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                typedState.value = typedState.value.dropLast(1)
+            }
+        }
+    }
+    val deleteAll = remember(haptic) {
+        {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            typedState.value = ""
+        }
+    }
+    val callAndClose: (String) -> Unit = remember(onCall, onDismiss) {
+        { number: String ->
+            if (number.isNotBlank()) {
+                onCall(number)
+                typedState.value = ""
+                onDismiss()
+            }
+        }
     }
 
     ModalBottomSheet(
@@ -173,51 +198,15 @@ fun DialpadSheet(
                 .padding(bottom = 8.dp)
         ) {
             // Yazılan numara (büyük, ince, ortalı)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = typed.ifEmpty { "Numara girin" },
-                    fontSize = (if (typed.isEmpty()) phoneSp else maxOf(phoneSp, 40)).sp,
-                    lineHeight = ((if (typed.isEmpty()) phoneSp else maxOf(phoneSp, 40)) * 1.3f).sp,
-                    fontWeight = if (typed.isEmpty()) FontWeight.Normal else FontWeight.Light,
-                    color = if (typed.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            DialNumberDisplay(typedState = typedState, phoneSp = settings.phoneSp)
 
             // Eşleşen rehber kişileri (yazdıkça anlık güncellenir)
-            if (typed.isNotEmpty()) {
-                if (matches.isEmpty() && matchedFor == typed) {
-                    Text(
-                        "Rehberde eşleşen kişi yok",
-                        fontSize = 14.sp,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 140.dp)
-                    ) {
-                        items(matches, key = { it.key }) { m ->
-                            DialMatchRow(
-                                match = m,
-                                settings = settings,
-                                onClick = { callAndClose(m.phone.digits) }
-                            )
-                        }
-                    }
-                }
-                HorizontalDivider(color = colors.outlineVariant)
-            }
+            DialMatches(
+                typedState = typedState,
+                matchesState = matchesState,
+                settings = settings,
+                onCall = callAndClose
+            )
 
             // 4×3 tuş takımı (yalnızca kararlı parametreler: rakam basışlarında yeniden çizilmez)
             DialKeypad(onDigit = press, onZeroLongPress = pressPlus)
@@ -244,9 +233,10 @@ fun DialpadSheet(
                         .clip(CircleShape)
                         .background(DialpadCallGreen)
                         .clickable(role = Role.Button, onClickLabel = "Ara") {
+                            val typed = typedState.value
                             if (typed.isEmpty()) {
                                 // Boşken son aranan numarayı getirir (stok çeviriciler gibi).
-                                typed = lastDialed.orEmpty()
+                                typedState.value = lastDialed.orEmpty()
                             } else {
                                 callAndClose(typed)
                             }
@@ -262,33 +252,118 @@ fun DialpadSheet(
                 }
                 // Geri silme: arama ikonunun sağında
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                enabled = typed.isNotEmpty(),
-                                role = Role.Button,
-                                onClickLabel = "Son rakamı sil",
-                                onLongClickLabel = "Tümünü sil",
-                                onClick = { typed = typed.dropLast(1) },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    typed = ""
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            AppIcons.Backspace,
-                            contentDescription = "Sil",
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+                    BackspaceKey(typedState = typedState, onDelete = deleteOne, onClear = deleteAll)
                 }
             }
         }
+    }
+}
+
+/** Eşleşme sonucu ve hangi numara için hesaplandığı. */
+@Immutable
+private class MatchResult(val forTyped: String, val matches: List<DialMatch>)
+
+/** Yazılan numara: typed yalnızca burada okunur (her tuşta yalnızca bu alan güncellenir). */
+@Composable
+private fun DialNumberDisplay(typedState: State<String>, phoneSp: Int) {
+    val colors = MaterialTheme.colorScheme
+    val typed = typedState.value
+    val size = if (typed.isEmpty()) phoneSp else maxOf(phoneSp, 40)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = typed.ifEmpty { "Numara girin" },
+            fontSize = size.sp,
+            lineHeight = (size * 1.3f).sp,
+            fontWeight = if (typed.isEmpty()) FontWeight.Normal else FontWeight.Light,
+            color = if (typed.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun DialMatches(
+    typedState: State<String>,
+    matchesState: State<MatchResult>,
+    settings: AppSettings,
+    onCall: (String) -> Unit
+) {
+    val typed = typedState.value
+    if (typed.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    val result = matchesState.value
+    if (result.matches.isEmpty() && result.forTyped == typed) {
+        Text(
+            "Rehberde eşleşen kişi yok",
+            fontSize = 14.sp,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 140.dp)
+        ) {
+            items(result.matches, key = { it.key }) { m ->
+                DialMatchRow(
+                    match = m,
+                    settings = settings,
+                    onClick = { onCall(m.phone.digits) }
+                )
+            }
+        }
+    }
+    HorizontalDivider(color = colors.outlineVariant)
+}
+
+/**
+ * Geri silme tuşu: parlak dalga (ripple) yok; basılıyken çok hafif koyu daire + dokunsal titreşim.
+ * Basılı durumu çizim aşamasında okunur → basışta yeniden bileşim olmaz.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BackspaceKey(
+    typedState: State<String>,
+    onDelete: () -> Unit,
+    onClear: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed = interaction.collectIsPressedAsState()
+    val tint = pressedTint()
+    val enabled = typedState.value.isNotEmpty()
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .drawBehind { if (pressed.value) drawRect(tint) }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = "Son rakamı sil",
+                onLongClickLabel = "Tümünü sil",
+                onClick = onDelete,
+                onLongClick = onClear
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            AppIcons.Backspace,
+            contentDescription = "Sil",
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(28.dp)
+        )
     }
 }
 
@@ -305,9 +380,10 @@ private fun DialKeypad(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 for (key in row) {
+                    val onClick = remember(key, onDigit) { { onDigit(key.digit) } }
                     DialKey(
                         def = key,
-                        onClick = { onDigit(key.digit) },
+                        onClick = onClick,
                         // 0'a uzun basma: '+'
                         onLongClick = if (key.digit == "0") onZeroLongPress else null,
                         modifier = Modifier.weight(1f)
@@ -318,6 +394,12 @@ private fun DialKeypad(
     }
 }
 
+/**
+ * Rakam tuşu (0–9, *, #): varsayılan parlak gri/beyaz dalga (ripple) kapalı (indication = null).
+ * Basılıyken yalnızca çok hafif koyu bir arkaplan çizilir; basılı durumu çizim aşamasında
+ * okunduğundan hızlı yazarken tuş yeniden bileşime girmez, sadece yeniden boyanır.
+ * Dokunma hissi, basış geri çağrısındaki hafif titreşimle verilir.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DialKey(
@@ -327,11 +409,21 @@ private fun DialKey(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed = interaction.collectIsPressedAsState()
+    val tint = pressedTint()
     Column(
         modifier = modifier
             .height(60.dp)
             .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick),
+            .drawBehind { if (pressed.value) drawRect(tint) }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

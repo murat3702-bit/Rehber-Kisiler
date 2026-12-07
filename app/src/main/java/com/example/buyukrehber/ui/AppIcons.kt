@@ -50,6 +50,18 @@ object AppIcons {
         )
     }
 
+    /**
+     * Satırlı sohbet balonu: WhatsApp bölümünü çağrıştıran genel bir ikon (yeşil tonla boyanır;
+     * marka logosunun kopyası değildir).
+     */
+    val ChatCall: ImageVector by lazy {
+        simpleIcon(
+            "ChatCall",
+            "M20,2H4c-1.1,0 -1.99,0.9 -1.99,2L2,22l4,-4h14c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2z" +
+                "M6,9h12v2H6V9zM14,14H6v-2h8v2zM18,8H6V6h12v2z"
+        )
+    }
+
     /** Üste dayalı ok (en üste taşı). */
     val MoveToTop: ImageVector by lazy {
         simpleIcon(
