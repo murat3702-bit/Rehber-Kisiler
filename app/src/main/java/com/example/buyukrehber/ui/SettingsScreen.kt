@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.buyukrehber.BuildConfig
 import com.example.buyukrehber.data.AppSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +67,30 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
+
+    if (aboutOpen) {
+        AlertDialog(
+            onDismissRequest = { aboutOpen = false },
+            containerColor = colors.surfaceContainerLow,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurface,
+            title = { Text("Hakkında", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                // x.xx = Gradle versionName (BuildConfig.VERSION_NAME); GitHub Actions her derlemede artırır.
+                Text(
+                    "Yapım Murat BOSTANCI ® 2026 Vers. ${BuildConfig.VERSION_NAME}",
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { aboutOpen = false }) {
+                    Text("Tamam", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        )
+    }
 
     Scaffold(
         containerColor = colors.background,
@@ -268,6 +294,24 @@ fun SettingsScreen(
                     selected = !settings.darkTheme,
                     onClick = { onChange(settings.copy(darkTheme = false)) }
                 )
+            }
+
+            SectionLabel("Uygulama")
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Hakkında penceresini aç",
+                            onClick = { aboutOpen = true }
+                        )
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Hakkında", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
     }

@@ -639,17 +639,18 @@ private fun ContactsList(
 
 @Composable
 private fun TitleBlock(personCount: Int) {
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp)) {
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 0.dp, bottom = 6.dp)) {
         Text(
             "Kişiler",
-            fontSize = 38.sp,
-            lineHeight = 46.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
             "$personCount kişi",
-            fontSize = 16.sp,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -801,8 +802,8 @@ private fun FavoritesHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(start = 20.dp, end = endPad, top = 12.dp),
+                .heightIn(min = 40.dp)
+                .padding(start = 20.dp, end = endPad, top = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

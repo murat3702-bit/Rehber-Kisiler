@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.buyukrehber"
         minSdk = 33
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.14"
+        versionCode = 13
+        versionName = "1.13"
 
         // Çıktı dosyalarının ön adını "rehber" yapar (rehber-release.apk / rehber-debug.apk)
         base.archivesName.set("rehber")
@@ -55,6 +55,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // Hakkında penceresi BuildConfig.VERSION_NAME üzerinden sürümü okur
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
