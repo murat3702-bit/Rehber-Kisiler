@@ -1,4 +1,4 @@
-name: Android CI
+name: Android CI & Release Build
 
 on:
   push:
@@ -29,6 +29,7 @@ jobs:
           fi
           chmod +x gradlew
 
+      # 1. Debug APK Derleme
       - name: Debug APK derle
         run: ./gradlew assembleDebug --stacktrace
 
@@ -36,3 +37,28 @@ jobs:
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # 2. İmzalı Release APK Derleme (Sadece main/master push ve manuel tetiklemede çalışır)
+      - name: Release APK derle
+        if: github.event_name != 'pull_request'
+        run: ./gradlew assembleRelease --stacktrace
+
+      # 3. Release APK'yı Keystore ile İmzalama
+      - name: Release APK imzala
+        if: github.event_name != 'pull_request'
+        uses: r0adkll/sign-android-release@v1
+        id: sign_app
+        with:
+          releaseDirectory: app/build/outputs/apk/release
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      # 4. İmzalanmış Release APK'yı Artifact olarak yükleme
+      - name: Imzali Release APK yukle
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-signed
+          path: ${{ steps.sign_app.outputs.signedReleaseFile }}
