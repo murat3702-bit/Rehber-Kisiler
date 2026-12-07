@@ -5,10 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -115,10 +114,6 @@ private fun dialpadMatches(contacts: List<Contact>, typed: String): List<DialMat
 // ---------------------------------------------------------------------------------------------
 // Tuş takımı alt sayfası
 // ---------------------------------------------------------------------------------------------
-
-/** Rakam / silme tuşunun basılıyken arkaplanı: parlak dalga yerine çok hafif, OLED dostu koyu ton. */
-@Composable
-private fun pressedTint(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -289,6 +284,9 @@ private fun DialNumberDisplay(typedState: State<String>, phoneSp: Int) {
     }
 }
 
+/** Eşleşme alanının sabit yüksekliği: içerik değişince alt sayfa büyüyüp küçülmez (zıplama yok). */
+private val MatchAreaHeight = 140.dp
+
 @Composable
 private fun DialMatches(
     typedState: State<String>,
@@ -296,29 +294,49 @@ private fun DialMatches(
     settings: AppSettings,
     onCall: (String) -> Unit
 ) {
-    val typed = typedState.value
-    if (typed.isEmpty()) return
+    // Alan HER ZAMAN aynı yükseklikte: numara yazarken/silerken eşleşme sayısı değişse de
+    // tuş takımı ve alt sayfa yerinden oynamaz, ekran zıplayıp parlamaz.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(MatchAreaHeight)
+    ) {
+        val typed = typedState.value
+        if (typed.isNotEmpty()) {
+            MatchList(typed, matchesState.value, settings, onCall)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.MatchList(
+    typed: String,
+    result: MatchResult,
+    settings: AppSettings,
+    onCall: (String) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
-    val result = matchesState.value
-    if (result.matches.isEmpty() && result.forTyped == typed) {
-        Text(
-            "Rehberde eşleşen kişi yok",
-            fontSize = 14.sp,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 140.dp)
-        ) {
-            items(result.matches, key = { it.key }) { m ->
-                DialMatchRow(
-                    match = m,
-                    settings = settings,
-                    onClick = { onCall(m.phone.digits) }
-                )
+    Box(
+        Modifier
+            .weight(1f)
+            .fillMaxWidth()
+    ) {
+        if (result.matches.isEmpty() && result.forTyped == typed) {
+            Text(
+                "Rehberde eşleşen kişi yok",
+                fontSize = 14.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+            )
+        } else {
+            LazyColumn(Modifier.fillMaxWidth()) {
+                items(result.matches, key = { it.key }) { m ->
+                    DialMatchRow(
+                        match = m,
+                        settings = settings,
+                        onClick = { onCall(m.phone.digits) }
+                    )
+                }
             }
         }
     }
@@ -326,8 +344,8 @@ private fun DialMatches(
 }
 
 /**
- * Geri silme tuşu: parlak dalga (ripple) yok; basılıyken çok hafif koyu daire + dokunsal titreşim.
- * Basılı durumu çizim aşamasında okunur → basışta yeniden bileşim olmaz.
+ * Geri silme tuşu: hiçbir basma efekti yok (ripple yok, gri/beyaz daire yok, arkaplan değişmez).
+ * Dokunma hissi yalnızca hafif titreşimle verilir.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -338,14 +356,11 @@ private fun BackspaceKey(
 ) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
-    val pressed = interaction.collectIsPressedAsState()
-    val tint = pressedTint()
     val enabled = typedState.value.isNotEmpty()
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .drawBehind { if (pressed.value) drawRect(tint) }
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -395,10 +410,9 @@ private fun DialKeypad(
 }
 
 /**
- * Rakam tuşu (0–9, *, #): varsayılan parlak gri/beyaz dalga (ripple) kapalı (indication = null).
- * Basılıyken yalnızca çok hafif koyu bir arkaplan çizilir; basılı durumu çizim aşamasında
- * okunduğundan hızlı yazarken tuş yeniden bileşime girmez, sadece yeniden boyanır.
- * Dokunma hissi, basış geri çağrısındaki hafif titreşimle verilir.
+ * Rakam tuşu (0–9, *, #): hiçbir basma efekti yok (indication = null; gri kutu / beyaz parlama
+ * oluşmaz, arkaplan hiç değişmez). Dokunma hissi yalnızca hafif titreşimle verilir; basışta
+ * tuş yeniden çizilmez.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -410,13 +424,10 @@ private fun DialKey(
 ) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
-    val pressed = interaction.collectIsPressedAsState()
-    val tint = pressedTint()
     Column(
         modifier = modifier
             .height(60.dp)
             .clip(RoundedCornerShape(16.dp))
-            .drawBehind { if (pressed.value) drawRect(tint) }
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
