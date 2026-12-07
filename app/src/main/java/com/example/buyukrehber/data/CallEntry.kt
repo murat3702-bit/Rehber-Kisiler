@@ -59,4 +59,36 @@ object CallLogRepository {
         }
         result
     }
+
+    /**
+     * Çağrı kayıtlarını siler: önce [ids] ile, sonra aynı numaralı (yüklenen 500 kayıt dışında kalmış
+     * olabilecek) kayıtları [numbers] ile. Silinen kayıt sayısını döndürür; WRITE_CALL_LOG yoksa
+     * veya sistem reddederse -1.
+     */
+    suspend fun delete(context: Context, ids: Collection<Long>, numbers: Collection<String>): Int =
+        withContext(Dispatchers.IO) {
+            try {
+                var total = 0
+                ids.toList().chunked(400).forEach { chunk ->
+                    val marks = chunk.joinToString(",") { "?" }
+                    total += context.contentResolver.delete(
+                        CallLog.Calls.CONTENT_URI,
+                        "${CallLog.Calls._ID} IN ($marks)",
+                        chunk.map { it.toString() }.toTypedArray()
+                    )
+                }
+                numbers.filter { it.isNotBlank() }.distinct().forEach { n ->
+                    total += context.contentResolver.delete(
+                        CallLog.Calls.CONTENT_URI,
+                        "${CallLog.Calls.NUMBER} = ?",
+                        arrayOf(n)
+                    )
+                }
+                total
+            } catch (e: SecurityException) {
+                -1
+            } catch (e: Exception) {
+                -1
+            }
+        }
 }
