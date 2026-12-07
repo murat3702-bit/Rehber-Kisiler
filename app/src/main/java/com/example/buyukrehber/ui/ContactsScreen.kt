@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -142,6 +143,8 @@ fun ContactsTab(
     var query by rememberSaveable { mutableStateOf("") }
     var editPickerOpen by rememberSaveable { mutableStateOf(false) }
     var favEditMode by rememberSaveable { mutableStateOf(false) }
+    // Uzun basılan, favori onayı bekleyen kişi (tek, ekran seviyesinde onay diyaloğu için).
+    var favConfirmId by rememberSaveable { mutableStateOf<Long?>(null) }
     val haptic = LocalHapticFeedback.current
 
     val launcher = rememberLauncherForActivityResult(
@@ -219,15 +222,14 @@ fun ContactsTab(
         if (vm.contactsLoaded && visibleFavoriteCount == 0) favEditMode = false
     }
 
-    // Uzun basma: favoriye ekle / favoriden kaldır (kalıcı), titreşim + kısa bilgi.
+    // Uzun basma: doğrudan değiştirmez; yalnızca hedef kişiyi tutar ve onay diyaloğunu açar.
     val onToggleFavorite: (Contact) -> Unit = { c ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        val nowFavorite = vm.toggleFavorite(c.id)
-        Toast.makeText(
-            context,
-            if (nowFavorite) "★ ${c.name} favorilere eklendi" else "${c.name} favorilerden kaldırıldı",
-            Toast.LENGTH_SHORT
-        ).show()
+        favConfirmId = c.id
+    }
+    val favConfirmContact: Contact? = remember(contacts, favConfirmId) {
+        val id = favConfirmId
+        if (id == null) null else contacts.firstOrNull { it.id == id }
     }
 
     fun startFavoriteSorting() {
@@ -323,6 +325,37 @@ fun ContactsTab(
                 )
             }
         }
+    }
+
+    // Tek bir ekran seviyesi onay diyaloğu (satırlarda ayrı diyalog yok).
+    favConfirmContact?.let { c ->
+        val isFav = c.id in favoriteIds
+        val dismissConfirm = { favConfirmId = null }
+        AlertDialog(
+            onDismissRequest = dismissConfirm,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = {
+                Text(
+                    if (isFav) "${c.name} kişisini favorilerden çıkarmak istiyor musunuz?"
+                    else "${c.name} kişisini favorilere eklemek istiyor musunuz?"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val nowFavorite = vm.toggleFavorite(c.id)
+                    Toast.makeText(
+                        context,
+                        if (nowFavorite) "★ ${c.name} favorilere eklendi"
+                        else "${c.name} favorilerden kaldırıldı",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    dismissConfirm()
+                }) { Text(if (isFav) "Çıkar" else "Ekle") }
+            },
+            dismissButton = {
+                TextButton(onClick = dismissConfirm) { Text("İptal") }
+            }
+        )
     }
 
     selected?.let { c ->
