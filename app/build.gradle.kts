@@ -1,60 +1,59 @@
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}
+name: Android CI & Release Build
 
-android {
-    namespace = "com.example.buyukrehber"
-    compileSdk = 34
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
 
-    defaultConfig {
-        applicationId = "com.example.buyukrehber"
-        minSdk = 33
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
-    }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-        }
-    }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs += "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api"
-    }
-    buildFeatures {
-        compose = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
-    }
-    packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        }
-    }
-}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
 
-dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
-    implementation(composeBom)
+      # Repoda gradlew / gradle-wrapper.jar yoksa otomatik üretir.
+      - name: Gradle wrapper hazirla
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 8.9
+          fi
+          chmod +x gradlew
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
+      # 1. Debug APK Derleme
+      - name: Debug APK derle
+        run: ./gradlew assembleDebug --stacktrace
 
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehber-debug-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/debug/rehber-debug.apk
 
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-}
+      # 2. Keystore Oluşturma ve İmzalı Release APK Derleme
+      - name: Imzali Release APK derle
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/app/release.jks
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.SIGNING_KEY }}" | base64 -d > $KEYSTORE_PATH
+          ./gradlew assembleRelease --stacktrace
+
+      # 3. İmzalanmış Release APK'yı Artifact olarak yükleme
+      - name: Imzali Release APK yukle
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rehber-release-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/release/rehber-release.apk
