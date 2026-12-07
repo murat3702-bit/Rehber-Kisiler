@@ -261,7 +261,7 @@ fun openContactsApp(context: Context) {
 /**
  * Menüdeki "Kişileri yönetin": ara sekmeye uğramadan sistem rehberinin yönetim / ayarlar sayfasını
  * açmayı dener. Adaylar sırayla denenir; hiçbiri açılamazsa (cihaz / ColorOS bu alt sayfayı dışarıya
- * açmıyorsa) sistem Kişiler ekranına düşülür. Hiçbir adım uygulamayı çökertmez; ayrı bir görev
+ * açmıyorsa) sistem Kişiler listesi AÇILMAZ, kısa bir bilgi mesajı gösterilir. Hiçbir adım uygulamayı çökertmez; ayrı bir görev
  * başlatılmadığı için geri tuşu doğrudan bu uygulamaya döndürür.
  */
 fun openManageContacts(context: Context) {
@@ -284,10 +284,8 @@ fun openManageContacts(context: Context) {
     for (intent in candidates) {
         if (startSafely(context, intent)) return
     }
-    // Son çare: sistem Kişiler ekranı.
-    if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))) {
-        toast(context, "Rehber uygulaması bulunamadı")
-    }
+    // Genel Kişiler listesine DÜŞÜLMEZ: alt ekran açılamadıysa kullanıcıya net bilgi verilir.
+    toast(context, "Cihaz kısıtlaması nedeniyle Kişileri yönetin ekranı doğrudan açılamadı")
 }
 
 fun openBlockedNumbers(context: Context) {
