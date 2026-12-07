@@ -67,6 +67,33 @@ object AppIcons {
         )
     }
 
+    /** Engelle (daire + çapraz çizgi). */
+    val Block: ImageVector by lazy {
+        simpleIcon(
+            "Block",
+            "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM4,12c0,-4.42 3.58,-8 8,-8 1.85,0 3.55,0.63 4.9,1.69L5.69,16.9C4.63,15.55 4,13.85 4,12z" +
+                "M12,20c-1.85,0 -3.55,-0.63 -4.9,-1.69L18.31,7.1C19.37,8.45 20,10.15 20,12 20,16.42 16.42,20 12,20z"
+        )
+    }
+
+    /** Kişi ekle (artı işaretli kişi). */
+    val PersonAdd: ImageVector by lazy {
+        simpleIcon(
+            "PersonAdd",
+            "M15,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4z" +
+                "M6,10V7H4v3H1v2h3v3h2v-3h3v-2H6z" +
+                "M15,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z"
+        )
+    }
+
+    /** Çöp kutusu (sil). */
+    val Delete: ImageVector by lazy {
+        simpleIcon(
+            "Delete",
+            "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z"
+        )
+    }
+
     /** Sesli mesaj (iki makara). */
     val Voicemail: ImageVector by lazy {
         simpleIcon(

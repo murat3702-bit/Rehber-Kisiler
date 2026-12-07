@@ -5,11 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.Toast
 import android.provider.CallLog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,7 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -59,20 +72,28 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.example.buyukrehber.BlockResult
+import com.example.buyukrehber.DeleteResult
 import com.example.buyukrehber.MainViewModel
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.CallEntry
 import com.example.buyukrehber.data.Contact
+import com.example.buyukrehber.data.normalizePhone
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 private const val CALL_LOG_PERMISSION = Manifest.permission.READ_CALL_LOG
+private const val CALL_LOG_WRITE_PERMISSION = Manifest.permission.WRITE_CALL_LOG
 private val TR = Locale("tr", "TR")
 
 private fun callLogGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, CALL_LOG_PERMISSION) ==
+        PackageManager.PERMISSION_GRANTED
+
+private fun callLogWriteGranted(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, CALL_LOG_WRITE_PERMISSION) ==
         PackageManager.PERMISSION_GRANTED
 
 private fun contactsGranted(context: Context): Boolean =
@@ -143,10 +164,12 @@ private class CallGroup(
 }
 
 /** 0532..., +90532..., 90532... aynı numara sayılsın diye son 10 rakam. */
-private fun normalizeNumber(raw: String): String {
-    val d = raw.filter { it.isDigit() }
-    return if (d.length > 10) d.takeLast(10) else d
-}
+private fun normalizeNumber(raw: String): String = normalizePhone(raw)
+
+/** Gruptaki farklı (normalize) numaralar, ham yazımlarıyla. */
+private fun groupNumbers(group: CallGroup): List<String> =
+    group.entries.map { it.number }.filter { normalizeNumber(it).isNotEmpty() }
+        .distinctBy { normalizeNumber(it) }
 
 private fun groupCalls(calls: List<CallEntry>, contacts: List<Contact>): List<CallGroup> {
     val contactByNumber = HashMap<String, Contact>()
@@ -201,6 +224,10 @@ fun CallsScreen(
     var asked by remember { mutableStateOf(false) }
     var permanent by remember { mutableStateOf(false) }
     var selectedGroupKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Uzun basma menüsü / silme onayı / WRITE_CALL_LOG izni bekleyen silme
+    var menuGroupKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDeleteKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingDeleteKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -217,12 +244,40 @@ fun CallsScreen(
         }
     }
 
+    val groups = remember(vm.calls, vm.contacts) { groupCalls(vm.calls, vm.contacts) }
+
+    fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+
+    fun performDelete(key: String, hideOnly: Boolean) {
+        val g = groups.firstOrNull { it.key == key } ?: return
+        menuGroupKey = null
+        selectedGroupKey = null
+        vm.deleteCalls(g.entries, hideOnly) { result ->
+            toast(
+                when {
+                    result == DeleteResult.SYSTEM -> "Arama kayıtları silindi"
+                    hideOnly -> "İzin verilmedi: kayıtlar yalnızca bu uygulamanın listesinden kaldırıldı"
+                    else -> "Çağrı kaydı silinemedi: kayıtlar yalnızca bu uygulamanın listesinden kaldırıldı"
+                }
+            )
+        }
+    }
+
+    val writeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val key = pendingDeleteKey
+        pendingDeleteKey = null
+        if (key != null) performDelete(key, hideOnly = !granted)
+    }
+
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val granted = callLogGranted(context)
                 hasPermission = granted
                 if (granted) vm.loadCalls()
+                vm.loadBlocked()
                 // Kişi adları ve tuş takımı filtrelemesi için rehber (izin varsa) yüklenir.
                 if (contactsGranted(context) && !vm.contactsLoaded) vm.loadContacts()
             }
@@ -235,9 +290,15 @@ fun CallsScreen(
         if (dialpadOpen && contactsGranted(context) && !vm.contactsLoaded) vm.loadContacts()
     }
 
-    val groups = remember(vm.calls, vm.contacts) { groupCalls(vm.calls, vm.contacts) }
     val selectedGroup = remember(groups, selectedGroupKey) {
         selectedGroupKey?.let { k -> groups.firstOrNull { it.key == k } }
+    }
+
+    val menuGroup = remember(groups, menuGroupKey) {
+        menuGroupKey?.let { k -> groups.firstOrNull { it.key == k } }
+    }
+    val confirmGroup = remember(groups, confirmDeleteKey) {
+        confirmDeleteKey?.let { k -> groups.firstOrNull { it.key == k } }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -316,7 +377,9 @@ fun CallsScreen(
                         CallGroupRow(
                             group = group,
                             settings = settings,
+                            blocked = groupNumbers(group).any { vm.isBlocked(it) },
                             onClick = { selectedGroupKey = group.key },
+                            onLongClick = { menuGroupKey = group.key },
                             onCall = { directCall(group.latest.digits) }
                         )
                     }
@@ -334,6 +397,87 @@ fun CallsScreen(
         )
     }
 
+    menuGroup?.let { g ->
+        val numbers = groupNumbers(g)
+        val isBlocked = numbers.isNotEmpty() && numbers.any { vm.isBlocked(it) }
+        CallActionsSheet(
+            group = g,
+            numbers = numbers,
+            settings = settings,
+            isBlocked = isBlocked,
+            canAddContact = numbers.isNotEmpty() || g.contact != null,
+            onBlockToggle = {
+                menuGroupKey = null
+                if (isBlocked) {
+                    vm.unblockNumbers(numbers) { still ->
+                        if (still) {
+                            toast("Bu numara sistem engel listesinde; kaldırmak için açılan ekrandan engeli kaldırın")
+                            openBlockedNumbers(context)
+                        } else {
+                            toast("Engel kaldırıldı")
+                        }
+                    }
+                } else {
+                    vm.blockNumbers(numbers) { r ->
+                        toast(
+                            when (r) {
+                                BlockResult.SYSTEM -> "Numara engellendi"
+                                BlockResult.APP ->
+                                    "Sistem engeli kullanılamadı: numara bu uygulamadaki engellenenler listesine eklendi"
+                                BlockResult.MIXED ->
+                                    "Bazı numaralar sisteme, kalanlar uygulama içi engellenenler listesine eklendi"
+                            }
+                        )
+                    }
+                }
+            },
+            onAddContact = {
+                menuGroupKey = null
+                val contact = g.contact
+                if (contact != null) {
+                    editContact(context, contact)
+                } else {
+                    addContactWithNumber(context, g.latest.number)
+                }
+            },
+            onDelete = {
+                menuGroupKey = null
+                confirmDeleteKey = g.key
+            },
+            onDismiss = { menuGroupKey = null }
+        )
+    }
+
+    confirmGroup?.let { g ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteKey = null },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            title = { Text("Arama kayıtları silinsin mi?", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text(
+                    "${g.title} için ${g.entries.size} arama kaydı silinecek. Bu işlem geri alınamaz.",
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteKey = null
+                    if (callLogWriteGranted(context)) {
+                        performDelete(g.key, hideOnly = false)
+                    } else {
+                        pendingDeleteKey = g.key
+                        writeLauncher.launch(CALL_LOG_WRITE_PERMISSION)
+                    }
+                }) {
+                    Text("Sil", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteKey = null }) { Text("Vazgeç") }
+            }
+        )
+    }
+
     if (dialpadOpen) {
         DialpadSheet(
             contacts = vm.contacts,
@@ -345,15 +489,22 @@ fun CallsScreen(
     }
 }
 
-/** Ana listede kişi/numara başına tek satır: son arama bilgisi ve toplam arama sayısı. */
+/**
+ * Ana listede kişi/numara başına tek satır: son arama bilgisi ve toplam arama sayısı.
+ * Tek dokunma: geçmiş aramalar; uzun basma: Engelle / Rehbere ekle / Sil menüsü.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CallGroupRow(
     group: CallGroup,
     settings: AppSettings,
+    blocked: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onCall: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     val nameSp = settings.nameSp
     val phoneSp = settings.phoneSp
     val vPad = maxOf(12f, nameSp * 0.45f).dp
@@ -365,7 +516,14 @@ private fun CallGroupRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+                onLongClickLabel = "Engelle, rehbere ekle veya sil menüsünü aç"
+            )
             .heightIn(min = 64.dp)
             .padding(start = 16.dp, end = 12.dp, top = vPad, bottom = vPad),
         verticalAlignment = Alignment.CenterVertically
@@ -410,7 +568,7 @@ private fun CallGroupRow(
                 )
             }
             Text(
-                text = "${typeLabel(latest.type)} · $dateText",
+                text = "${typeLabel(latest.type)} · $dateText" + if (blocked) " · Engelli" else "",
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 maxLines = 1,
@@ -428,6 +586,150 @@ private fun CallGroupRow(
                 )
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Uzun basma menüsü: Engelle · Rehbere ekle · Sil
+// ---------------------------------------------------------------------------------------------
+
+/** Yeni kişi ekleme ekranını numara dolu olarak açar. */
+private fun addContactWithNumber(context: Context, number: String) {
+    val intent = Intent(android.provider.ContactsContract.Intents.Insert.ACTION).apply {
+        type = android.provider.ContactsContract.RawContacts.CONTENT_TYPE
+        putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, number)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        Toast.makeText(context, "Rehber uygulaması bulunamadı", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CallActionsSheet(
+    group: CallGroup,
+    numbers: List<String>,
+    settings: AppSettings,
+    isBlocked: Boolean,
+    canAddContact: Boolean,
+    onBlockToggle: () -> Unit,
+    onAddContact: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val knownContact = group.contact != null
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.surfaceVariant
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 20.dp)
+        ) {
+            // Başlık: kişi adı ve numara(lar) kullanıcının seçtiği 16–32 sp boyutundadır.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Avatar(name = group.title, photoUri = group.contact?.photoUri, size = 56.dp)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = group.title,
+                    fontSize = settings.nameSp.sp,
+                    lineHeight = (settings.nameSp * 1.3f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    color = colors.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (numbers.isNotEmpty() && (group.hasName || numbers.size > 1)) {
+                    Text(
+                        text = numbers.joinToString("\n"),
+                        fontSize = settings.phoneSp.sp,
+                        lineHeight = (settings.phoneSp * 1.35f).sp,
+                        textAlign = TextAlign.Center,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+
+            // Seçenek etiketleri buton gibi standart boyuttadır (ölçeklenmez).
+            ActionMenuRow(
+                icon = AppIcons.Block,
+                label = if (isBlocked) "Engeli kaldır" else "Engelle",
+                tint = colors.error,
+                enabled = numbers.isNotEmpty(),
+                onClick = onBlockToggle
+            )
+            ActionMenuRow(
+                icon = if (knownContact) Icons.Rounded.Edit else AppIcons.PersonAdd,
+                label = if (knownContact) "Kişiyi düzenle" else "Rehbere ekle",
+                tint = actionIconGreen(settings.darkTheme),
+                enabled = canAddContact,
+                onClick = onAddContact
+            )
+            ActionMenuRow(
+                icon = AppIcons.Delete,
+                label = "Sil (${group.entries.size} arama kaydı)",
+                tint = colors.error,
+                enabled = true,
+                onClick = onDelete
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionMenuRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHighest),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (enabled) tint else colors.outline,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Text(
+            label,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) colors.onSurface else colors.outline,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
