@@ -1001,9 +1001,15 @@ private fun ContactDetailSheet(
                 }
             }
 
-            // WhatsApp kartı: numarası olan her kişide görünür; rehberdeki WhatsApp kayıtları
-            // (detaylar yüklenince) varsa doğrudan sohbet / sesli / görüntülü arama açılır.
-            if (active != null) {
+            // WhatsApp kartı: rehberdeki WhatsApp kayıtları varsa doğrudan sohbet / sesli / görüntülü
+            // arama açılır. "Gizle" ayarı açıkken yalnızca hasWhatsApp == true kişilerde görünür;
+            // detaylar (tek IO sorgusu, önbellekli) yüklenene kadar da gösterilmez → titreme olmaz.
+            val showWhatsApp = when {
+                active == null -> false
+                !settings.hideWhatsAppIfMissing -> true
+                else -> details?.hasWhatsApp == true
+            }
+            if (showWhatsApp && active != null) {
                 WhatsAppCard(
                     number = active.digits,
                     entries = details?.whatsapp.orEmpty(),

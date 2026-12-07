@@ -48,8 +48,16 @@ class ContactDetails(
     val events: List<DetailItem>,
     val organizations: List<DetailItem>,
     val notes: List<String>,
-    val whatsapp: List<WhatsAppEntry> = emptyList()
+    val whatsapp: List<WhatsAppEntry> = emptyList(),
+    /** WhatsApp hesabı ham kişisi (account type com.whatsapp / w4b) bulundu mu. */
+    hasWhatsAppAccount: Boolean = false
 ) {
+    /**
+     * Kişinin rehberde WhatsApp kaydı var mı: WhatsApp profil / sesli / görüntülü arama MIME satırı
+     * veya WhatsApp hesabına ait ham kişi. Yoksa (sabit hat, WhatsApp'sız kişi) false.
+     */
+    val hasWhatsApp: Boolean = whatsapp.isNotEmpty() || hasWhatsAppAccount
+
     /** Yalnızca metin bölümleri için (WhatsApp kartı ayrı gösterilir). */
     val isEmpty: Boolean =
         emails.isEmpty() && addresses.isEmpty() && events.isEmpty() &&
@@ -137,6 +145,9 @@ internal fun formatEventDate(raw: String): String {
 internal const val WA_PACKAGE = "com.whatsapp"
 internal const val WA_BUSINESS_PACKAGE = "com.whatsapp.w4b"
 
+/** WhatsApp'ın rehbere eklediği ham kişilerin hesap türleri. */
+private val WA_ACCOUNT_TYPES = setOf(WA_PACKAGE, WA_BUSINESS_PACKAGE)
+
 private val WA_MIME_TYPES: Map<String, Pair<WaKind, String>> = mapOf(
     "vnd.android.cursor.item/vnd.com.whatsapp.profile" to (WaKind.CHAT to WA_PACKAGE),
     "vnd.android.cursor.item/vnd.com.whatsapp.voip.call" to (WaKind.VOICE to WA_PACKAGE),
@@ -156,6 +167,7 @@ object ContactDetailsRepository {
         val orgs = ArrayList<DetailItem>()
         val notes = ArrayList<String>()
         val whatsapp = ArrayList<WhatsAppEntry>()
+        var hasWaAccount = false
 
         val mimeTypes = arrayOf(
             Email.CONTENT_ITEM_TYPE,
@@ -165,6 +177,7 @@ object ContactDetailsRepository {
             Note.CONTENT_ITEM_TYPE
         ) + WA_MIME_TYPES.keys.toTypedArray()
         val marks = mimeTypes.joinToString(",") { "?" }
+        val accountMarks = WA_ACCOUNT_TYPES.joinToString(",") { "?" }
 
         try {
             context.contentResolver.query(
@@ -175,14 +188,20 @@ object ContactDetailsRepository {
                     ContactsContract.Data.DATA2,
                     ContactsContract.Data.DATA3,
                     ContactsContract.Data.DATA4,
-                    ContactsContract.Data._ID
+                    ContactsContract.Data._ID,
+                    ContactsContract.RawContacts.ACCOUNT_TYPE
                 ),
-                "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} IN ($marks)",
-                arrayOf(contactId.toString()) + mimeTypes,
+                // Tek sorgu: bilgi satırları + WhatsApp MIME satırları + WhatsApp hesabına ait satırlar.
+                // CONTACT_ID, birleştirilmiş kişinin tüm RAW_CONTACT_ID kayıtlarını kapsar.
+                "${ContactsContract.Data.CONTACT_ID} = ? AND (" +
+                    "${ContactsContract.Data.MIMETYPE} IN ($marks) OR " +
+                    "${ContactsContract.RawContacts.ACCOUNT_TYPE} IN ($accountMarks))",
+                arrayOf(contactId.toString()) + mimeTypes + WA_ACCOUNT_TYPES.toTypedArray(),
                 null
             )?.use { c ->
                 val res = context.resources
                 while (c.moveToNext()) {
+                    if (c.getString(6) in WA_ACCOUNT_TYPES) hasWaAccount = true
                     val mime = c.getString(0) ?: continue
                     val d1 = c.getString(1)?.trim().orEmpty()
 
@@ -241,7 +260,8 @@ object ContactDetailsRepository {
             // Normal WhatsApp, Business'tan önce gelsin.
             whatsapp = whatsapp
                 .distinctBy { it.mimeType + "|" + it.waNumber }
-                .sortedBy { if (it.packageName == WA_PACKAGE) 0 else 1 }
+                .sortedBy { if (it.packageName == WA_PACKAGE) 0 else 1 },
+            hasWhatsAppAccount = hasWaAccount
         )
     }
 

@@ -238,6 +238,17 @@ fun SettingsScreen(
                 )
             }
 
+            SectionLabel("Kişi kartı")
+            SettingsCard {
+                SwitchRow(
+                    title = "WhatsApp'ta kayıtlı olmayanlarda WhatsApp bölümünü gizle",
+                    subtitle = "Açıkken WhatsApp hesabı bulunmayan kişilerde (sabit hat vb.) Mesaj gönder, " +
+                        "Sesli ara ve Görüntülü ara seçenekleri gösterilmez.",
+                    checked = settings.hideWhatsAppIfMissing,
+                    onCheckedChange = { onChange(settings.copy(hideWhatsAppIfMissing = it)) }
+                )
+            }
+
             SectionLabel("Tema")
             SettingsCard {
                 ThemeOption(

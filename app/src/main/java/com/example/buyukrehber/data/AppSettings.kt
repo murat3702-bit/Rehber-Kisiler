@@ -18,7 +18,9 @@ data class AppSettings(
     /** Kişi listesinde isim altında telefon numarası gösterilsin mi (BottomSheet'te her zaman görünür). */
     val showNumberInList: Boolean = true,
     /** Kişi satırının sağında yeşil doğrudan arama ikonu gösterilsin mi. */
-    val showCallIcon: Boolean = true
+    val showCallIcon: Boolean = true,
+    /** WhatsApp kaydı olmayan kişilerde (sabit hat vb.) BottomSheet'teki WhatsApp bölümü gizlensin mi. */
+    val hideWhatsAppIfMissing: Boolean = true
 ) {
     companion object {
         /** Kişi adı, telefon numarası ve arama kutusu için ortak aralık. */
@@ -43,6 +45,7 @@ class SettingsRepository(private val context: Context) {
         val DARK = booleanPreferencesKey("dark_theme")
         val SHOW_NUMBER = booleanPreferencesKey("show_number_in_list")
         val SHOW_CALL_ICON = booleanPreferencesKey("show_call_icon")
+        val HIDE_WA_IF_MISSING = booleanPreferencesKey("hide_whatsapp_if_missing")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -55,7 +58,8 @@ class SettingsRepository(private val context: Context) {
                 .coerceIn(AppSettings.SIZE_MIN, AppSettings.SIZE_MAX),
             darkTheme = p[Keys.DARK] ?: true,
             showNumberInList = p[Keys.SHOW_NUMBER] ?: true,
-            showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true
+            showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true,
+            hideWhatsAppIfMissing = p[Keys.HIDE_WA_IF_MISSING] ?: true
         )
     }
 
@@ -67,6 +71,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.DARK] = s.darkTheme
             p[Keys.SHOW_NUMBER] = s.showNumberInList
             p[Keys.SHOW_CALL_ICON] = s.showCallIcon
+            p[Keys.HIDE_WA_IF_MISSING] = s.hideWhatsAppIfMissing
         }
     }
 }
