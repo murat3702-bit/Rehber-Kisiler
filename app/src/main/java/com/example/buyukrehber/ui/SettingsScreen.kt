@@ -174,19 +174,25 @@ fun SettingsScreen(
                         SizeRow(
                             title = "Kişi adı",
                             value = settings.nameSp,
-                            onChange = { onChange(settings.copy(nameSp = it)) }
+                            min = AppSettings.NAME_MIN,
+                            max = AppSettings.NAME_MAX,
+                            onChange = { onChange(settings.copy(nameSp = AppSettings.clampName(it))) }
                         )
                         CardDivider()
                         SizeRow(
                             title = "Telefon numarası",
                             value = settings.phoneSp,
-                            onChange = { onChange(settings.copy(phoneSp = it)) }
+                            min = AppSettings.PHONE_MIN,
+                            max = AppSettings.PHONE_MAX,
+                            onChange = { onChange(settings.copy(phoneSp = AppSettings.clampPhone(it))) }
                         )
                         CardDivider()
                         SizeRow(
                             title = "Arama kutusu",
                             value = settings.searchSp,
-                            onChange = { onChange(settings.copy(searchSp = it)) }
+                            min = AppSettings.SEARCH_MIN,
+                            max = AppSettings.SEARCH_MAX,
+                            onChange = { onChange(settings.copy(searchSp = AppSettings.clampSearch(it))) }
                         )
                         CardDivider()
                         // Aralık ve varsayılanlar tek satırda; sıfırlama aynı satırın sağında.
@@ -197,8 +203,8 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "${AppSettings.SIZE_MIN}–${AppSettings.SIZE_MAX} sp · varsayılan " +
-                                    "${AppSettings.NAME_DEFAULT} / ${AppSettings.PHONE_DEFAULT} / ${AppSettings.SEARCH_DEFAULT}",
+                                "Varsayılan ${AppSettings.NAME_DEFAULT} / ${AppSettings.PHONE_DEFAULT} / " +
+                                    "${AppSettings.SEARCH_DEFAULT} sp",
                                 fontSize = 13.sp,
                                 color = colors.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -348,15 +354,19 @@ private fun ThemeOption(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Tek satır: solda ayar adı, sağda kompakt − değer + kontrolü (16–32 sp, 1'er adım). */
+/**
+ * Tek satır: solda ayar adı ve aralığı (ör. "14–24 sp"), sağda kompakt − değer + kontrolü (1'er adım).
+ * Değer her zaman [min]–[max] içinde tutulur.
+ */
 @Composable
 private fun SizeRow(
     title: String,
     value: Int,
+    min: Int,
+    max: Int,
     onChange: (Int) -> Unit
 ) {
-    val min = AppSettings.SIZE_MIN
-    val max = AppSettings.SIZE_MAX
+    val current = value.coerceIn(min, max)
 
     Row(
         modifier = Modifier
@@ -365,23 +375,30 @@ private fun SizeRow(
             .padding(start = 16.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "$min–$max sp",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        StepButton("−", "$title küçült", enabled = current > min) { onChange((current - 1).coerceIn(min, max)) }
         Text(
-            title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        StepButton("−", "$title küçült", enabled = value > min) { onChange((value - 1).coerceAtLeast(min)) }
-        Text(
-            "$value sp",
+            "$current sp",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.width(56.dp)
         )
-        StepButton("+", "$title büyüt", enabled = value < max) { onChange((value + 1).coerceAtMost(max)) }
+        StepButton("+", "$title büyüt", enabled = current < max) { onChange((current + 1).coerceIn(min, max)) }
     }
 }
 

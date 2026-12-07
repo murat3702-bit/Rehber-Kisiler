@@ -111,6 +111,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var groupsJob: Job? = null
     private var modelJob: Job? = null
     private var contactsReloadJob: Job? = null
+    private var detailsJob: Job? = null
     private var callsReloadJob: Job? = null
 
     // Rehber / çağrı kaydı dışarıdan değişirse (yalnızca o zaman) kısa bir gecikmeyle yeniden okunur.
@@ -155,7 +156,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSettings(new: AppSettings) {
-        _settings.value = new
+        _settings.value = new.clamped()
     }
 
     override fun onCleared() {
@@ -225,6 +226,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refreshContactsModel()
             refreshGroups()
             seedFavoritesIfNeeded()
+            preloadDetails()
+        }
+    }
+
+    /**
+     * Liste ekrana geldikten sonra, tüm kişilerin e-posta / adres / özel gün / şirket / not /
+     * WhatsApp bilgilerini TEK sorguyla arka planda (IO) okuyup önbelleğe koyar. Böylece kişi kartı
+     * (ve WhatsApp bölümünün görünürlüğü) ek sorgu beklemeden ilk karede hazır gelir.
+     */
+    private fun preloadDetails() {
+        detailsJob?.cancel()
+        val ids = contacts.map { it.id }
+        if (ids.isEmpty()) return
+        detailsJob = viewModelScope.launch {
+            // İlk çizim ve kaydırma önceliklidir: toplu okuma kısa bir an sonra başlar.
+            delay(300)
+            val all = ContactDetailsRepository.loadAll(getApplication(), ids)
+            // Bu arada tek tek açılıp okunmuş kişiler korunur (ikisi de aynı veriyi içerir).
+            for ((id, d) in all) if (!detailsCache.containsKey(id)) detailsCache[id] = d
         }
     }
 

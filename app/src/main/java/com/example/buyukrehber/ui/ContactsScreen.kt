@@ -56,7 +56,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -377,30 +376,17 @@ private fun TopActionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
+            CompactSearchField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focus),
-                textStyle = TextStyle(fontSize = searchSp.sp, lineHeight = (searchSp * 1.3f).sp),
-                placeholder = {
-                    Text(
-                        "İsim veya numara ara",
-                        fontSize = searchSp.sp,
-                        lineHeight = (searchSp * 1.3f).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                shape = RoundedCornerShape(16.dp)
+                textSp = searchSp,
+                placeholder = "İsim veya numara ara",
+                modifier = Modifier.weight(1f),
+                focusRequester = focus,
+                onSearch = { keyboard?.hide() }
             )
             IconButton(onClick = onSearchClose) {
                 Icon(Icons.Rounded.Close, contentDescription = "Aramayı temizle ve kapat")
@@ -462,6 +448,13 @@ private fun TopActionRow(
             }
         }
     }
+}
+
+private fun entryContentType(entry: ListEntry): Int = when (entry) {
+    TitleEntry -> 0
+    FavHeader -> 1
+    is LetterEntry -> 2
+    is ContactEntry -> 3
 }
 
 /** Arama sonucu: hangi sorgu için üretildiği ve hazır satırlar (arka planda hesaplanır). */
@@ -543,7 +536,12 @@ private fun ContactsList(
                     state = listState,
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    items(entries, key = { it.key }) { entry ->
+                    items(
+                        entries,
+                        key = { it.key },
+                        // Aynı türdeki satırlar birbirinin düzenini yeniden kullanır → daha akıcı kaydırma.
+                        contentType = { entryContentType(it) }
+                    ) { entry ->
                         when (entry) {
                             TitleEntry -> TitleBlock(personCount)
                             FavHeader -> FavoritesHeader(
@@ -676,27 +674,16 @@ private fun ContactRow(
                 .weight(1f)
                 .padding(end = 8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = contact.name,
-                    fontSize = nameSp.sp,
-                    lineHeight = (nameSp * 1.4f).sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (isFavorite) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Rounded.Star,
-                        contentDescription = "Favori",
-                        tint = FavoriteYellow,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            // Favoriler zaten üstte ayrı bölümde: satırda yıldız ikonu gösterilmez.
+            Text(
+                text = contact.name,
+                fontSize = nameSp.sp,
+                lineHeight = (nameSp * 1.4f).sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onBackground
+            )
             if (settings.showNumberInList) {
                 Spacer(Modifier.height(gap))
                 // Satırda ilk/varsayılan numara gösterilir.
@@ -1370,25 +1357,13 @@ private fun EditPickerSheet(
                 color = colors.onSurface,
                 modifier = Modifier.padding(start = 8.dp, bottom = 12.dp)
             )
-            OutlinedTextField(
+            CompactSearchField(
                 value = pickerQuery,
                 onValueChange = { pickerQuery = it },
+                textSp = searchSp,
+                placeholder = "İsim veya numara ara",
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(fontSize = searchSp.sp, lineHeight = (searchSp * 1.3f).sp),
-                placeholder = {
-                    Text(
-                        "İsim veya numara ara",
-                        fontSize = searchSp.sp,
-                        lineHeight = (searchSp * 1.3f).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                shape = RoundedCornerShape(16.dp)
+                onSearch = { keyboard?.hide() }
             )
             Spacer(Modifier.height(8.dp))
 

@@ -23,14 +23,33 @@ data class AppSettings(
     val hideWhatsAppIfMissing: Boolean = true
 ) {
     companion object {
-        /** Kişi adı, telefon numarası ve arama kutusu için ortak aralık. */
-        const val SIZE_MIN = 16
-        const val SIZE_MAX = 32
+        // Yalnızca bu üç metin ayarlanabilir; buton, sekme, etiket, tarih, adres ve özet metinleri standart boyuttadır.
+        /** Kişi adı: 14–24 sp. */
+        const val NAME_MIN = 14
+        const val NAME_MAX = 24
+        const val NAME_DEFAULT = 20
 
-        const val NAME_DEFAULT = 16
+        /** Telefon numarası: 12–22 sp. */
+        const val PHONE_MIN = 12
+        const val PHONE_MAX = 22
         const val PHONE_DEFAULT = 16
+
+        /** Arama kutusu: 14–16 sp. */
+        const val SEARCH_MIN = 14
+        const val SEARCH_MAX = 16
         const val SEARCH_DEFAULT = 16
+
+        fun clampName(v: Int): Int = v.coerceIn(NAME_MIN, NAME_MAX)
+        fun clampPhone(v: Int): Int = v.coerceIn(PHONE_MIN, PHONE_MAX)
+        fun clampSearch(v: Int): Int = v.coerceIn(SEARCH_MIN, SEARCH_MAX)
     }
+
+    /** Her değer kendi aralığına sabitlenmiş kopya (okurken ve kaydederken kullanılır). */
+    fun clamped(): AppSettings = copy(
+        nameSp = clampName(nameSp),
+        phoneSp = clampPhone(phoneSp),
+        searchSp = clampSearch(searchSp)
+    )
 }
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -50,12 +69,10 @@ class SettingsRepository(private val context: Context) {
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
-            nameSp = (p[Keys.NAME_SP] ?: AppSettings.NAME_DEFAULT)
-                .coerceIn(AppSettings.SIZE_MIN, AppSettings.SIZE_MAX),
-            phoneSp = (p[Keys.PHONE_SP] ?: AppSettings.PHONE_DEFAULT)
-                .coerceIn(AppSettings.SIZE_MIN, AppSettings.SIZE_MAX),
-            searchSp = (p[Keys.SEARCH_SP] ?: AppSettings.SEARCH_DEFAULT)
-                .coerceIn(AppSettings.SIZE_MIN, AppSettings.SIZE_MAX),
+            // Eski 16–32 sp sürümünden kalan değerler yeni aralıklara sabitlenir (clamp).
+            nameSp = AppSettings.clampName(p[Keys.NAME_SP] ?: AppSettings.NAME_DEFAULT),
+            phoneSp = AppSettings.clampPhone(p[Keys.PHONE_SP] ?: AppSettings.PHONE_DEFAULT),
+            searchSp = AppSettings.clampSearch(p[Keys.SEARCH_SP] ?: AppSettings.SEARCH_DEFAULT),
             darkTheme = p[Keys.DARK] ?: true,
             showNumberInList = p[Keys.SHOW_NUMBER] ?: true,
             showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true,
@@ -63,7 +80,8 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun save(s: AppSettings) {
+    suspend fun save(settings: AppSettings) {
+        val s = settings.clamped()
         context.dataStore.edit { p ->
             p[Keys.NAME_SP] = s.nameSp
             p[Keys.PHONE_SP] = s.phoneSp

@@ -157,51 +157,106 @@ private val WA_MIME_TYPES: Map<String, Pair<WaKind, String>> = mapOf(
     "vnd.android.cursor.item/vnd.com.whatsapp.w4b.video.call" to (WaKind.VIDEO to WA_BUSINESS_PACKAGE)
 )
 
+/** Okuma sırasında tek kişinin alanlarını biriktirir. */
+private class DetailsBuilder {
+    val emails = ArrayList<DetailItem>(1)
+    val addresses = ArrayList<DetailItem>(1)
+    val events = ArrayList<DetailItem>(1)
+    val orgs = ArrayList<DetailItem>(1)
+    val notes = ArrayList<String>(1)
+    val whatsapp = ArrayList<WhatsAppEntry>(1)
+    var hasWaAccount = false
+
+    // Birleştirilmiş kişilerde aynı bilgi birden çok ham kayıtta olabilir → tekilleştir.
+    fun build() = ContactDetails(
+        emails = emails.distinctBy { it.value.lowercase(TR) },
+        addresses = addresses.distinctBy { it.value },
+        events = events.distinctBy { it.label + "|" + it.value },
+        organizations = orgs.distinctBy { it.value },
+        notes = notes.distinct(),
+        // Normal WhatsApp, Business'tan önce gelsin.
+        whatsapp = whatsapp
+            .distinctBy { it.mimeType + "|" + it.waNumber }
+            .sortedBy { if (it.packageName == WA_PACKAGE) 0 else 1 },
+        hasWhatsAppAccount = hasWaAccount
+    )
+}
+
+/** Hiç ek bilgisi olmayan kişi (önbellekte "bilgi yok, WhatsApp yok" olarak tutulur). */
+val EmptyContactDetails = ContactDetails(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+
 object ContactDetailsRepository {
 
-    /** Tek kişinin e-posta, adres, özel gün, şirket, not ve WhatsApp bilgilerini okur (IO). */
-    suspend fun load(context: Context, contactId: Long): ContactDetails = withContext(Dispatchers.IO) {
-        val emails = ArrayList<DetailItem>()
-        val addresses = ArrayList<DetailItem>()
-        val events = ArrayList<DetailItem>()
-        val orgs = ArrayList<DetailItem>()
-        val notes = ArrayList<String>()
-        val whatsapp = ArrayList<WhatsAppEntry>()
-        var hasWaAccount = false
+    private val detailMimeTypes: Array<String> = arrayOf(
+        Email.CONTENT_ITEM_TYPE,
+        StructuredPostal.CONTENT_ITEM_TYPE,
+        Event.CONTENT_ITEM_TYPE,
+        Organization.CONTENT_ITEM_TYPE,
+        Note.CONTENT_ITEM_TYPE
+    ) + WA_MIME_TYPES.keys.toTypedArray()
 
-        val mimeTypes = arrayOf(
-            Email.CONTENT_ITEM_TYPE,
-            StructuredPostal.CONTENT_ITEM_TYPE,
-            Event.CONTENT_ITEM_TYPE,
-            Organization.CONTENT_ITEM_TYPE,
-            Note.CONTENT_ITEM_TYPE
-        ) + WA_MIME_TYPES.keys.toTypedArray()
-        val marks = mimeTypes.joinToString(",") { "?" }
+    private val projection = arrayOf(
+        ContactsContract.Data.MIMETYPE,
+        ContactsContract.Data.DATA1,
+        ContactsContract.Data.DATA2,
+        ContactsContract.Data.DATA3,
+        ContactsContract.Data.DATA4,
+        ContactsContract.Data._ID,
+        ContactsContract.RawContacts.ACCOUNT_TYPE,
+        ContactsContract.Data.CONTACT_ID
+    )
+
+    /** Bilgi satırları + WhatsApp MIME satırları + WhatsApp hesabına ait satırlar. */
+    private fun mimeOrWaAccountClause(): String {
+        val marks = detailMimeTypes.joinToString(",") { "?" }
         val accountMarks = WA_ACCOUNT_TYPES.joinToString(",") { "?" }
+        return "(${ContactsContract.Data.MIMETYPE} IN ($marks) OR " +
+            "${ContactsContract.RawContacts.ACCOUNT_TYPE} IN ($accountMarks))"
+    }
 
+    private fun mimeOrWaAccountArgs(): Array<String> = detailMimeTypes + WA_ACCOUNT_TYPES.toTypedArray()
+
+    /**
+     * TÜM rehberin e-posta, adres, özel gün, şirket, not ve WhatsApp bilgilerini TEK sorguyla okur
+     * ve kişi kimliğine göre indeksler (IO). Kişi başına ayrı sorgu atılmaz. Ek bilgisi olmayan
+     * kişiler [EmptyContactDetails] alır; böylece kişi kartı her zaman önbellekten anında açılır.
+     */
+    suspend fun loadAll(context: Context, contactIds: Collection<Long>): Map<Long, ContactDetails> =
+        withContext(Dispatchers.IO) {
+            val builders = queryInto(context, mimeOrWaAccountClause(), mimeOrWaAccountArgs())
+            val result = HashMap<Long, ContactDetails>(contactIds.size * 2)
+            for (id in contactIds) result[id] = builders[id]?.build() ?: EmptyContactDetails
+            result
+        }
+
+    /** Tek kişinin bilgilerini okur (IO). Toplu okuma henüz bitmediyse yedek olarak kullanılır. */
+    suspend fun load(context: Context, contactId: Long): ContactDetails = withContext(Dispatchers.IO) {
+        // CONTACT_ID, birleştirilmiş kişinin tüm RAW_CONTACT_ID kayıtlarını kapsar.
+        val builders = queryInto(
+            context,
+            "${ContactsContract.Data.CONTACT_ID} = ? AND " + mimeOrWaAccountClause(),
+            arrayOf(contactId.toString()) + mimeOrWaAccountArgs()
+        )
+        builders[contactId]?.build() ?: EmptyContactDetails
+    }
+
+    private fun queryInto(
+        context: Context,
+        selection: String,
+        args: Array<String>
+    ): HashMap<Long, DetailsBuilder> {
+        val builders = HashMap<Long, DetailsBuilder>()
+        val res = context.resources
+        // Aynı (tür, etiket) metni her satırda yeniden çözülmesin.
+        val labelCache = HashMap<String, String?>()
         try {
             context.contentResolver.query(
-                ContactsContract.Data.CONTENT_URI,
-                arrayOf(
-                    ContactsContract.Data.MIMETYPE,
-                    ContactsContract.Data.DATA1,
-                    ContactsContract.Data.DATA2,
-                    ContactsContract.Data.DATA3,
-                    ContactsContract.Data.DATA4,
-                    ContactsContract.Data._ID,
-                    ContactsContract.RawContacts.ACCOUNT_TYPE
-                ),
-                // Tek sorgu: bilgi satırları + WhatsApp MIME satırları + WhatsApp hesabına ait satırlar.
-                // CONTACT_ID, birleştirilmiş kişinin tüm RAW_CONTACT_ID kayıtlarını kapsar.
-                "${ContactsContract.Data.CONTACT_ID} = ? AND (" +
-                    "${ContactsContract.Data.MIMETYPE} IN ($marks) OR " +
-                    "${ContactsContract.RawContacts.ACCOUNT_TYPE} IN ($accountMarks))",
-                arrayOf(contactId.toString()) + mimeTypes + WA_ACCOUNT_TYPES.toTypedArray(),
-                null
+                ContactsContract.Data.CONTENT_URI, projection, selection, args, null
             )?.use { c ->
-                val res = context.resources
                 while (c.moveToNext()) {
-                    if (c.getString(6) in WA_ACCOUNT_TYPES) hasWaAccount = true
+                    val contactId = c.getLong(7)
+                    val b = builders.getOrPut(contactId) { DetailsBuilder() }
+                    if (c.getString(6) in WA_ACCOUNT_TYPES) b.hasWaAccount = true
                     val mime = c.getString(0) ?: continue
                     val d1 = c.getString(1)?.trim().orEmpty()
 
@@ -209,7 +264,7 @@ object ContactDetailsRepository {
                     val waInfo = WA_MIME_TYPES[mime]
                     if (waInfo != null) {
                         val waNumber = d1.substringBefore('@').filter { it.isDigit() }
-                        whatsapp += WhatsAppEntry(c.getLong(5), mime, waInfo.first, waNumber, waInfo.second)
+                        b.whatsapp += WhatsAppEntry(c.getLong(5), mime, waInfo.first, waNumber, waInfo.second)
                         continue
                     }
 
@@ -220,27 +275,34 @@ object ContactDetailsRepository {
 
                     when (mime) {
                         Email.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) {
-                            emails += DetailItem(d1, labelOf { Email.getTypeLabel(res, type, custom) })
+                            val label = labelCache.getOrPut("e|$type|$custom") {
+                                labelOf { Email.getTypeLabel(res, type, custom) }
+                            }
+                            b.emails += DetailItem(d1, label)
                         }
                         StructuredPostal.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) {
-                            addresses += DetailItem(d1, labelOf { StructuredPostal.getTypeLabel(res, type, custom) })
+                            val label = labelCache.getOrPut("a|$type|$custom") {
+                                labelOf { StructuredPostal.getTypeLabel(res, type, custom) }
+                            }
+                            b.addresses += DetailItem(d1, label)
                         }
                         Event.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) {
-                            // DATA1 = Event.START_DATE: ham değer asla gösterilmez, GG.AA.YYYY'ye çevrilir.
+                            // DATA1 = Event.START_DATE: ham değer asla gösterilmez; GG.AA.YYYY'ye
+                            // okuma sırasında (arka planda) bir kez çevrilir.
                             val label = when (type) {
                                 Event.TYPE_BIRTHDAY -> "Doğum günü"
                                 Event.TYPE_ANNIVERSARY -> "Yıldönümü"
                                 Event.TYPE_OTHER -> "Diğer"
                                 else -> custom?.takeIf { it.isNotBlank() } ?: "Özel gün"
                             }
-                            events += DetailItem(formatEventDate(d1), label)
+                            b.events += DetailItem(formatEventDate(d1), label)
                         }
                         Organization.CONTENT_ITEM_TYPE -> {
                             // DATA1 = şirket, DATA4 = unvan
                             val text = listOf(d1, d4).filter { it.isNotEmpty() }.joinToString(" · ")
-                            if (text.isNotEmpty()) orgs += DetailItem(text, null)
+                            if (text.isNotEmpty()) b.orgs += DetailItem(text, null)
                         }
-                        Note.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) notes += d1
+                        Note.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) b.notes += d1
                     }
                 }
             }
@@ -249,20 +311,7 @@ object ContactDetailsRepository {
         } catch (e: Exception) {
             // okunamayan alanlar sessizce atlanır
         }
-
-        // Birleştirilmiş kişilerde aynı bilgi birden çok ham kayıtta olabilir → tekilleştir.
-        ContactDetails(
-            emails = emails.distinctBy { it.value.lowercase(TR) },
-            addresses = addresses.distinctBy { it.value },
-            events = events.distinctBy { it.label + "|" + it.value },
-            organizations = orgs.distinctBy { it.value },
-            notes = notes.distinct(),
-            // Normal WhatsApp, Business'tan önce gelsin.
-            whatsapp = whatsapp
-                .distinctBy { it.mimeType + "|" + it.waNumber }
-                .sortedBy { if (it.packageName == WA_PACKAGE) 0 else 1 },
-            hasWhatsAppAccount = hasWaAccount
-        )
+        return builders
     }
 
     private inline fun labelOf(block: () -> CharSequence?): String? =

@@ -92,11 +92,11 @@ fun ButtonLabel(text: String) {
 }
 
 /**
- * Avatar önbelleği: aynı fotoğraf kaydırırken tekrar tekrar çözülmesin. Bitmap'ler en fazla 256 px'e
- * küçültülerek (inSampleSize) çözülür; çözülemeyen adresler de hatırlanır.
+ * Avatar önbelleği: aynı fotoğraf kaydırırken tekrar tekrar çözülmesin. Bitmap'ler en fazla ~192 px'e
+ * (liste avatarı 56 dp, kart avatarı 72 dp için yeterli) küçültülerek (inSampleSize) çözülür; çözülemeyen adresler de hatırlanır.
  */
 private object AvatarCache {
-    private const val TARGET_PX = 256
+    private const val TARGET_PX = 192
     private val cache = LruCache<String, ImageBitmap>(300)
     private val missing = HashSet<String>()
 
