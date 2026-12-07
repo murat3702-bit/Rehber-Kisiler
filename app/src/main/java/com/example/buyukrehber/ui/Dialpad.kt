@@ -54,13 +54,16 @@ import com.example.buyukrehber.data.PhoneNumber
 /** Dialpad FAB'ı ve arama düğmesi için yeşil. */
 val DialGreen = Color(0xFF34C759)
 
-private class DialKeyDef(val digit: String, val letters: String)
+private class DialKeyDef(val digit: String, val letters: String, val voicemail: Boolean = false)
+
+/** Arama düğmesi yeşili (referans tuş takımı). */
+private val DialpadCallGreen = Color(0xFF2EAA4F)
 
 private val DialKeys = listOf(
-    DialKeyDef("1", ""), DialKeyDef("2", "ABC"), DialKeyDef("3", "DEF"),
+    DialKeyDef("1", "", voicemail = true), DialKeyDef("2", "ABC"), DialKeyDef("3", "DEF"),
     DialKeyDef("4", "GHI"), DialKeyDef("5", "JKL"), DialKeyDef("6", "MNO"),
     DialKeyDef("7", "PQRS"), DialKeyDef("8", "TUV"), DialKeyDef("9", "WXYZ"),
-    DialKeyDef("*", ""), DialKeyDef("0", "+"), DialKeyDef("#", "")
+    DialKeyDef("*", ","), DialKeyDef("0", "+"), DialKeyDef("#", ";")
 )
 
 // ---------------------------------------------------------------------------------------------
@@ -153,6 +156,26 @@ fun DialpadSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp)
         ) {
+            // Yazılan numara (büyük, ince, ortalı)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = typed.ifEmpty { "Numara girin" },
+                    fontSize = (if (typed.isEmpty()) phoneSp else maxOf(phoneSp, 40)).sp,
+                    lineHeight = ((if (typed.isEmpty()) phoneSp else maxOf(phoneSp, 40)) * 1.3f).sp,
+                    fontWeight = if (typed.isEmpty()) FontWeight.Normal else FontWeight.Light,
+                    color = if (typed.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             // Eşleşen rehber kişileri (yazdıkça anlık güncellenir)
             if (typed.isNotEmpty()) {
                 if (matches.isEmpty()) {
@@ -180,53 +203,6 @@ fun DialpadSheet(
                 HorizontalDivider(color = colors.outlineVariant)
             }
 
-            // Yazılan numara + geri silme
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Spacer(Modifier.width(48.dp))
-                Text(
-                    text = typed.ifEmpty { "Numara girin" },
-                    fontSize = phoneSp.sp,
-                    lineHeight = (phoneSp * 1.3f).sp,
-                    fontWeight = if (typed.isEmpty()) FontWeight.Normal else FontWeight.Medium,
-                    color = if (typed.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .combinedClickable(
-                            enabled = typed.isNotEmpty(),
-                            role = Role.Button,
-                            onClickLabel = "Son rakamı sil",
-                            onLongClickLabel = "Tümünü sil",
-                            onClick = { typed = typed.dropLast(1) },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                typed = ""
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (typed.isNotEmpty()) {
-                        Icon(
-                            AppIcons.Backspace,
-                            contentDescription = "Sil",
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            }
-
             // 4×3 tuş takımı
             DialKeys.chunked(3).forEach { row ->
                 Row(
@@ -250,10 +226,9 @@ fun DialpadSheet(
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
             }
 
-            // Alt satır: tuş takımını kapat · yeşil arama düğmesi
+            // Alt satır: tuş takımını kapat · yeşil arama düğmesi · geri silme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -273,7 +248,7 @@ fun DialpadSheet(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(DialGreen)
+                        .background(DialpadCallGreen)
                         .clickable(role = Role.Button, onClickLabel = "Ara") {
                             if (typed.isEmpty()) {
                                 // Boşken son aranan numarayı getirir (stok çeviriciler gibi).
@@ -291,7 +266,33 @@ fun DialpadSheet(
                         modifier = Modifier.size(30.dp)
                     )
                 }
-                Box(Modifier.weight(1f))
+                // Geri silme: arama ikonunun sağında
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                enabled = typed.isNotEmpty(),
+                                role = Role.Button,
+                                onClickLabel = "Son rakamı sil",
+                                onLongClickLabel = "Tümünü sil",
+                                onClick = { typed = typed.dropLast(1) },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    typed = ""
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            AppIcons.Backspace,
+                            contentDescription = "Sil",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -308,7 +309,7 @@ private fun DialKey(
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier
-            .height(64.dp)
+            .height(76.dp)
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -316,17 +317,26 @@ private fun DialKey(
     ) {
         Text(
             def.digit,
-            fontSize = 28.sp,
-            lineHeight = 32.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 36.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Light,
             color = colors.onSurface
         )
-        Text(
-            def.letters,
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
-            color = colors.onSurfaceVariant
-        )
+        if (def.voicemail) {
+            Icon(
+                AppIcons.Voicemail,
+                contentDescription = "Sesli mesaj",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(width = 18.dp, height = 14.dp)
+            )
+        } else {
+            Text(
+                def.letters,
+                fontSize = 13.sp,
+                lineHeight = 14.sp,
+                color = colors.onSurfaceVariant
+            )
+        }
     }
 }
 
