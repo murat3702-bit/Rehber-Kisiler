@@ -20,7 +20,15 @@ data class AppSettings(
     /** Kişi satırının sağında yeşil doğrudan arama ikonu gösterilsin mi. */
     val showCallIcon: Boolean = true,
     /** WhatsApp kaydı olmayan kişilerde (sabit hat vb.) BottomSheet'teki WhatsApp bölümü gizlensin mi. */
-    val hideWhatsAppIfMissing: Boolean = true
+    val hideWhatsAppIfMissing: Boolean = true,
+    /** Kişi satırlarında profil resmi / avatar gösterilsin mi. */
+    val showPhoto: Boolean = true,
+    /** Listede yalnızca telefon numarası olan kişiler gösterilsin mi. */
+    val onlyWithPhone: Boolean = true,
+    /** Sıralama: false = ada göre, true = soyada göre. */
+    val sortByLastName: Boolean = false,
+    /** İsim biçimi: false = "Ad Soyad", true = "Soyad, Ad". */
+    val lastNameFirst: Boolean = false
 ) {
     companion object {
         // Yalnızca bu üç metin ayarlanabilir; buton, sekme, etiket, tarih, adres ve özet metinleri standart boyuttadır.
@@ -65,6 +73,10 @@ class SettingsRepository(private val context: Context) {
         val SHOW_NUMBER = booleanPreferencesKey("show_number_in_list")
         val SHOW_CALL_ICON = booleanPreferencesKey("show_call_icon")
         val HIDE_WA_IF_MISSING = booleanPreferencesKey("hide_whatsapp_if_missing")
+        val SHOW_PHOTO = booleanPreferencesKey("show_photo")
+        val ONLY_WITH_PHONE = booleanPreferencesKey("only_with_phone")
+        val SORT_BY_LAST = booleanPreferencesKey("sort_by_last_name")
+        val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -76,7 +88,11 @@ class SettingsRepository(private val context: Context) {
             darkTheme = p[Keys.DARK] ?: true,
             showNumberInList = p[Keys.SHOW_NUMBER] ?: true,
             showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true,
-            hideWhatsAppIfMissing = p[Keys.HIDE_WA_IF_MISSING] ?: true
+            hideWhatsAppIfMissing = p[Keys.HIDE_WA_IF_MISSING] ?: true,
+            showPhoto = p[Keys.SHOW_PHOTO] ?: true,
+            onlyWithPhone = p[Keys.ONLY_WITH_PHONE] ?: true,
+            sortByLastName = p[Keys.SORT_BY_LAST] ?: false,
+            lastNameFirst = p[Keys.LAST_NAME_FIRST] ?: false
         )
     }
 
@@ -90,6 +106,10 @@ class SettingsRepository(private val context: Context) {
             p[Keys.SHOW_NUMBER] = s.showNumberInList
             p[Keys.SHOW_CALL_ICON] = s.showCallIcon
             p[Keys.HIDE_WA_IF_MISSING] = s.hideWhatsAppIfMissing
+            p[Keys.SHOW_PHOTO] = s.showPhoto
+            p[Keys.ONLY_WITH_PHONE] = s.onlyWithPhone
+            p[Keys.SORT_BY_LAST] = s.sortByLastName
+            p[Keys.LAST_NAME_FIRST] = s.lastNameFirst
         }
     }
 }

@@ -3,10 +3,10 @@ package com.example.buyukrehber.data
 import android.content.Context
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.Collator
 import java.util.Locale
 
 /** Kişiye ait tek bir telefon numarası ve rehberdeki etiketi (Mobil, Ev, İş...). */
@@ -67,14 +67,24 @@ fun t9WordsOf(name: String): List<String> =
 data class Contact(
     val id: Long,
     val lookupKey: String?,
+    /** Ekranda gösterilen ad (seçili isim biçimine göre "Ad Soyad" veya "Soyad, Ad"). */
     val name: String,
-    /** Varsayılan (birincil) numara her zaman ilk sıradadır. Boş olmaz. */
+    /** Varsayılan (birincil) numara her zaman ilk sıradadır. Numarasız kişilerde boştur. */
     val phones: List<PhoneNumber>,
     val photoUri: String? = null,
-    val starred: Boolean = false
+    val starred: Boolean = false,
+    /** Rehberdeki ham görünen ad (DISPLAY_NAME). */
+    val displayName: String = name,
+    val givenName: String? = null,
+    val familyName: String? = null,
+    /** Sıralama ve harf başlığı için kullanılan metin (ada veya soyada göre). */
+    val sortName: String = name
 ) {
     /** Kişinin tüm telefon numaraları (sırasıyla, ilk eleman varsayılan numara). */
     val phoneNumbers: List<String> = phones.map { it.number }
+
+    /** Kişinin en az bir telefon numarası var mı. */
+    val hasPhone: Boolean get() = phones.isNotEmpty()
 
     /** İlk / varsayılan numara. */
     val number: String = phones.firstOrNull()?.number.orEmpty()
@@ -86,22 +96,22 @@ data class Contact(
     val key: String = "c$id"
 
     // Liste/arama/tuş takımında her seferinde hesaplanmasın diye okuma sırasında (arka plan) hazırlanır.
-    /** Arama için normalize edilmiş isim. */
-    val searchName: String = foldSearch(name)
+    /** Arama için normalize edilmiş isim (hem görünen hem ham ad aranır). */
+    val searchName: String = if (displayName == name) foldSearch(name) else foldSearch("$name $displayName")
 
-    /** Alfabe şeridi / harf başlığı. */
+    /** Alfabe şeridi / harf başlığı (sıralama metninden; ada/soyada göre sıralamayla uyumlu). */
     val letter: String = run {
-        val c = name.firstOrNull { it.isLetterOrDigit() }
+        val c = sortName.firstOrNull { it.isLetterOrDigit() }
         if (c == null || c.isDigit()) "#" else c.toString().uppercase(TrLocale)
     }
 
     /** Tuş takımı T9 isim eşleşmesi için kelime başına tuş dizisi. */
-    val t9Words: List<String> = t9WordsOf(name)
+    val t9Words: List<String> = t9WordsOf(displayName)
 }
 
 object ContactsRepository {
 
-    /** Okuma sırasında bir kişinin numaralarını biriktirmek için geçici yapı. */
+    /** Okuma sırasında bir kişinin bilgilerini biriktirmek için geçici yapı. */
     private class Builder(
         val id: Long,
         var lookupKey: String?,
@@ -111,6 +121,9 @@ object ContactsRepository {
     ) {
         val phones = ArrayList<PhoneNumber>()
         val seenDigits = HashSet<String>()
+        var given: String? = null
+        var family: String? = null
+        var middle: String? = null
     }
 
     /** Aynı numaranın farklı yazımlarını (0532..., +90532..., boşluklu) tek kabul etmek için. */
@@ -119,57 +132,59 @@ object ContactsRepository {
         return if (only.length > 10) only.takeLast(10) else only
     }
 
+    /**
+     * Rehberdeki TÜM kişileri (numarası olan/olmayan) üç toplu sorguyla okur:
+     * kişiler, telefon numaraları ve yapısal ad (ad/soyad). Ham ad sırasıyla (Türkçe A–Z) döner;
+     * görünüm ayarları (filtre, isim biçimi, sıralama) [applyContactsView] ile uygulanır.
+     */
     suspend fun load(context: Context): List<Contact> = withContext(Dispatchers.IO) {
         val builders = LinkedHashMap<Long, Builder>()
         val labelCache = HashMap<String, String?>()
+        val resolver = context.contentResolver
         try {
+            // 1) Tüm kişiler (numarası olmayanlar dahil).
+            resolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.Contacts._ID,
+                    ContactsContract.Contacts.LOOKUP_KEY,
+                    ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+                    ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
+                    ContactsContract.Contacts.STARRED
+                ),
+                null, null, null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(2)?.trim().orEmpty()
+                    if (name.isEmpty()) continue
+                    val id = c.getLong(0)
+                    builders[id] = Builder(
+                        id = id,
+                        lookupKey = c.getString(1),
+                        name = name,
+                        photoUri = c.getString(3),
+                        starred = c.getInt(4) == 1
+                    )
+                }
+            }
+
+            // 2) Telefon numaraları.
             val projection = arrayOf(
                 Phone.CONTACT_ID,
-                Phone.LOOKUP_KEY,
-                Phone.DISPLAY_NAME,
                 Phone.NUMBER,
                 Phone.TYPE,
                 Phone.LABEL,
                 Phone.IS_PRIMARY,
-                Phone.IS_SUPER_PRIMARY,
-                ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
-                ContactsContract.Contacts.STARRED
+                Phone.IS_SUPER_PRIMARY
             )
-            context.contentResolver
-                .query(Phone.CONTENT_URI, projection, null, null, "${Phone._ID} ASC")
+            resolver.query(Phone.CONTENT_URI, projection, null, null, "${Phone._ID} ASC")
                 ?.use { c ->
-                    val idIdx = c.getColumnIndexOrThrow(Phone.CONTACT_ID)
-                    val lookupIdx = c.getColumnIndexOrThrow(Phone.LOOKUP_KEY)
-                    val nameIdx = c.getColumnIndexOrThrow(Phone.DISPLAY_NAME)
-                    val numIdx = c.getColumnIndexOrThrow(Phone.NUMBER)
-                    val typeIdx = c.getColumnIndexOrThrow(Phone.TYPE)
-                    val labelIdx = c.getColumnIndexOrThrow(Phone.LABEL)
-                    val primaryIdx = c.getColumnIndexOrThrow(Phone.IS_PRIMARY)
-                    val superPrimaryIdx = c.getColumnIndexOrThrow(Phone.IS_SUPER_PRIMARY)
-                    val photoIdx = c.getColumnIndexOrThrow(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
-                    val starIdx = c.getColumnIndexOrThrow(ContactsContract.Contacts.STARRED)
-
                     while (c.moveToNext()) {
-                        val name = c.getString(nameIdx)?.trim().orEmpty()
-                        val number = c.getString(numIdx)?.trim().orEmpty()
-                        if (name.isEmpty() || number.none { it.isDigit() }) continue
-
-                        val id = c.getLong(idIdx)
-                        val builder = builders.getOrPut(id) {
-                            Builder(
-                                id = id,
-                                lookupKey = c.getString(lookupIdx),
-                                name = name,
-                                photoUri = c.getString(photoIdx),
-                                starred = c.getInt(starIdx) == 1
-                            )
-                        }
-                        if (builder.lookupKey.isNullOrEmpty()) builder.lookupKey = c.getString(lookupIdx)
-                        if (builder.photoUri == null) builder.photoUri = c.getString(photoIdx)
-                        if (c.getInt(starIdx) == 1) builder.starred = true
-
-                        val typeInt = c.getInt(typeIdx)
-                        val customLabel = c.getString(labelIdx)
+                        val builder = builders[c.getLong(0)] ?: continue
+                        val number = c.getString(1)?.trim().orEmpty()
+                        if (number.none { it.isDigit() }) continue
+                        val typeInt = c.getInt(2)
+                        val customLabel = c.getString(3)
                         // Aynı (tür, etiket) çiftinin metni her satırda yeniden çözülmesin.
                         val label = labelCache.getOrPut("$typeInt|$customLabel") {
                             try {
@@ -182,7 +197,7 @@ object ContactsRepository {
                         val phone = PhoneNumber(
                             number = number,
                             label = label,
-                            isPrimary = c.getInt(superPrimaryIdx) == 1 || c.getInt(primaryIdx) == 1
+                            isPrimary = c.getInt(5) == 1 || c.getInt(4) == 1
                         )
                         // Aynı numara birden fazla hesapta kayıtlıysa bir kez göster.
                         if (builder.seenDigits.add(dedupeKey(phone.digits))) {
@@ -190,39 +205,49 @@ object ContactsRepository {
                         }
                     }
                 }
+
+            // 3) Yapısal ad (ad / ikinci ad / soyad): isim biçimi ve soyada göre sıralama için.
+            resolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.Data.CONTACT_ID,
+                    StructuredName.GIVEN_NAME,
+                    StructuredName.MIDDLE_NAME,
+                    StructuredName.FAMILY_NAME
+                ),
+                "${ContactsContract.Data.MIMETYPE} = ?",
+                arrayOf(StructuredName.CONTENT_ITEM_TYPE),
+                null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val b = builders[c.getLong(0)] ?: continue
+                    if (b.given != null || b.family != null) continue
+                    b.given = c.getString(1)?.trim()?.takeIf { it.isNotEmpty() }
+                    b.middle = c.getString(2)?.trim()?.takeIf { it.isNotEmpty() }
+                    b.family = c.getString(3)?.trim()?.takeIf { it.isNotEmpty() }
+                }
+            }
         } catch (e: SecurityException) {
             return@withContext emptyList<Contact>()
         } catch (e: Exception) {
             return@withContext emptyList<Contact>()
         }
 
-        val contacts = builders.values
-            .filter { it.phones.isNotEmpty() }
-            .map { b ->
-                // Varsayılan (birincil) numara başa; diğerleri rehberdeki sırasını korur.
-                val ordered = b.phones.sortedByDescending { it.isPrimary }
-                Contact(
-                    id = b.id,
-                    lookupKey = b.lookupKey,
-                    name = b.name,
-                    phones = ordered,
-                    photoUri = b.photoUri,
-                    starred = b.starred
-                )
-            }
-
-        val collator = Collator.getInstance(Locale("tr", "TR")).apply {
-            strength = Collator.SECONDARY
+        builders.values.map { b ->
+            // Varsayılan (birincil) numara başa; diğerleri rehberdeki sırasını korur.
+            val ordered = b.phones.sortedByDescending { it.isPrimary }
+            val given = listOfNotNull(b.given, b.middle).joinToString(" ").takeIf { it.isNotEmpty() }
+            Contact(
+                id = b.id,
+                lookupKey = b.lookupKey,
+                name = b.name,
+                phones = ordered,
+                photoUri = b.photoUri,
+                starred = b.starred,
+                displayName = b.name,
+                givenName = given,
+                familyName = b.family
+            )
         }
-        // Baştaki nokta/boşluk gibi işaretler sıralamayı bozmasın (ör. ". AŞKIM" → A harfi altında).
-        // Sıralama anahtarları bir kez hesaplanır (karşılaştırma başına string üretilmez).
-        class Keyed(val contact: Contact, val key: String)
-        contacts
-            .map { Keyed(it, it.name.dropWhile { ch -> !ch.isLetterOrDigit() }) }
-            .sortedWith { a, b ->
-                val r = collator.compare(a.key, b.key)
-                if (r != 0) r else collator.compare(a.contact.name, b.contact.name)
-            }
-            .map { it.contact }
     }
 }

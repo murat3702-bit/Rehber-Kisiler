@@ -394,7 +394,7 @@ fun CallsScreen(
 
     if (dialpadOpen) {
         DialpadSheet(
-            contacts = vm.contacts,
+            contacts = vm.phoneContacts,
             settings = settings,
             lastDialed = vm.lastDialed,
             onCall = directCall,

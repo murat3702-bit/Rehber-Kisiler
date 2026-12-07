@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.ui.AppTheme
+import com.example.buyukrehber.ui.BlockedNumbersScreen
+import com.example.buyukrehber.ui.ManageContactsScreen
 import com.example.buyukrehber.ui.HomeScreen
 import com.example.buyukrehber.ui.SettingsScreen
 
@@ -37,24 +39,48 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot(vm: MainViewModel, settings: AppSettings) {
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    // Ekran yığını: "home" → "settings" | "manage" → "blocked"
+    var screen by rememberSaveable { mutableStateOf("home") }
     // 0 = Aramalar, 1 = Kişiler (varsayılan)
     var tab by rememberSaveable { mutableStateOf(1) }
 
-    if (showSettings) {
-        BackHandler { showSettings = false }
-        SettingsScreen(
-            settings = settings,
-            onChange = vm::setSettings,
-            onBack = { showSettings = false }
-        )
-    } else {
-        HomeScreen(
+    when (screen) {
+        "settings" -> {
+            BackHandler { screen = "home" }
+            SettingsScreen(
+                settings = settings,
+                onChange = vm::setSettings,
+                onBack = { screen = "home" }
+            )
+        }
+        "manage" -> {
+            // Alt görünümler (tekrarlananlar, numarasızlar) kendi geri tuşlarını önce işler.
+            BackHandler { screen = "home" }
+            ManageContactsScreen(
+                vm = vm,
+                settings = settings,
+                onChange = vm::setSettings,
+                onBack = { screen = "home" },
+                onOpenBlocked = { screen = "blocked" }
+            )
+        }
+        "blocked" -> {
+            BackHandler { screen = "manage" }
+            BlockedNumbersScreen(
+                vm = vm,
+                onBack = { screen = "manage" }
+            )
+        }
+        else -> HomeScreen(
             vm = vm,
             settings = settings,
             tab = tab,
             onTabChange = { tab = it },
-            onOpenSettings = { showSettings = true }
+            onOpenSettings = { screen = "settings" },
+            onOpenManage = {
+                tab = 1
+                screen = "manage"
+            }
         )
     }
 }

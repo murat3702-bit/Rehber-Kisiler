@@ -37,7 +37,8 @@ fun HomeScreen(
     settings: AppSettings,
     tab: Int,
     onTabChange: (Int) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenManage: () -> Unit
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -105,7 +106,8 @@ fun HomeScreen(
                         vm = vm,
                         settings = settings,
                         directCall = directCall,
-                        onOpenSettings = onOpenSettings
+                        onOpenSettings = onOpenSettings,
+                        onOpenManage = onOpenManage
                     )
                 } else {
                     CallsScreen(

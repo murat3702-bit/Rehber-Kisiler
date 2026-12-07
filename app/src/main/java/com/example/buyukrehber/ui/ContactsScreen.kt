@@ -131,7 +131,8 @@ fun ContactsTab(
     vm: MainViewModel,
     settings: AppSettings,
     directCall: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenManage: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -260,7 +261,8 @@ fun ContactsTab(
             },
             onEdit = { openEditFromMenu() },
             onSortFavorites = { startFavoriteSorting() },
-            onOpenSettings = onOpenSettings
+            onOpenSettings = onOpenSettings,
+            onOpenManage = onOpenManage
         )
 
         Box(
@@ -308,7 +310,7 @@ fun ContactsTab(
                     settings = settings,
                     favoriteIds = favoriteIds,
                     favEditMode = favEditMode,
-                    onCall = { directCall(it.digits) },
+                    onCall = { if (it.digits.isNotEmpty()) directCall(it.digits) },
                     onSelect = {
                         selectedId = it.id
                         selectedKey = it.key
@@ -398,7 +400,8 @@ private fun TopActionRow(
     onSearchClose: () -> Unit,
     onEdit: () -> Unit,
     onSortFavorites: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenManage: () -> Unit
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -469,7 +472,7 @@ private fun TopActionRow(
                         text = { Text("Kişileri yönetin", fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
-                            openManageContacts(context)
+                            onOpenManage()
                         }
                     )
                     DropdownMenuItem(
@@ -690,7 +693,8 @@ private fun ContactRow(
     val gap = remember(nameSp, phoneSp) { (maxOf(nameSp, phoneSp) * 0.08f).dp }
     // Kompakt liste: satırlar arasında avatarın sağından başlayan ince ayırıcı çizgi (tek draw çağrısı).
     val dividerColor = MaterialTheme.colorScheme.outlineVariant
-    val dividerStart = 16.dp + avatarSize + 16.dp
+    val showPhoto = settings.showPhoto
+    val dividerStart = if (showPhoto) 16.dp + avatarSize + 16.dp else 16.dp
 
     Row(
         modifier = Modifier
@@ -714,8 +718,11 @@ private fun ContactRow(
             .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Avatar(name = contact.name, photoUri = contact.photoUri, size = avatarSize)
-        Spacer(Modifier.width(16.dp))
+        // "Kişinin profil resmini göster" kapalıysa avatar hiç çizilmez (satır sola yaslanır).
+        if (showPhoto) {
+            Avatar(name = contact.name, photoUri = contact.photoUri, size = avatarSize)
+            Spacer(Modifier.width(16.dp))
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -730,7 +737,14 @@ private fun ContactRow(
                 // Uzun isimler kırpılmadan alt satıra sarar.
                 color = MaterialTheme.colorScheme.onBackground
             )
-            if (settings.showNumberInList) {
+            if (settings.showNumberInList && !contact.hasPhone) {
+                Spacer(Modifier.height(gap))
+                Text(
+                    text = "Telefon numarası yok",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (settings.showNumberInList) {
                 Spacer(Modifier.height(gap))
                 // Satırda ilk/varsayılan numara gösterilir.
                 Text(
@@ -750,7 +764,7 @@ private fun ContactRow(
                 }
             }
         }
-        if (settings.showCallIcon) {
+        if (settings.showCallIcon && contact.hasPhone) {
             // Yuvarlak arkaplansız, sade yeşil telefon ikonu: doğrudan arama başlatır.
             IconButton(
                 onClick = onCall,

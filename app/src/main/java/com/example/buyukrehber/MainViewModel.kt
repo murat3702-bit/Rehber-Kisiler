@@ -31,6 +31,19 @@ import com.example.buyukrehber.data.FavoritesRepository
 import com.example.buyukrehber.data.SettingsRepository
 import com.example.buyukrehber.data.SystemBlocklist
 import com.example.buyukrehber.data.normalizePhone
+import com.example.buyukrehber.data.ContactStats
+import com.example.buyukrehber.data.ContactsViewOptions
+import com.example.buyukrehber.data.DuplicateGroup
+import com.example.buyukrehber.data.VcfPreview
+import com.example.buyukrehber.data.applyContactsView
+import com.example.buyukrehber.data.computeStats
+import com.example.buyukrehber.data.exportVcf
+import com.example.buyukrehber.data.findDuplicates
+import com.example.buyukrehber.data.importVcf
+import com.example.buyukrehber.data.mergeContacts
+import com.example.buyukrehber.data.readVcfPreview
+import com.example.buyukrehber.data.viewOptions
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -61,7 +74,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Önbellek: veriler ViewModel'de tutulur; sekme/menü değişince yeniden okunmaz. ----
 
+    /** Rehberdeki TÜM kişiler (numarasız olanlar dahil), ham adlarıyla. İstatistik / bakım için. */
+    var allContacts by mutableStateOf<List<Contact>>(emptyList())
+        private set
+    /** Kişiler sekmesinde gösterilen liste: filtre, isim biçimi ve sıralama uygulanmış. */
     var contacts by mutableStateOf<List<Contact>>(emptyList())
+        private set
+    /** Görünüm listesinin yalnızca numarası olan kişileri (tuş takımı ve arama geçmişi eşleşmesi için). */
+    var phoneContacts by mutableStateOf<List<Contact>>(emptyList())
+        private set
+    /** Rehber yenileme (Kişileri Yönetin → Rehberi yenile) sürüyor mu. */
+    var refreshing by mutableStateOf(false)
         private set
     /** Rehber okundu VE liste modeli hazır (arka planda üretildi). */
     var contactsLoaded by mutableStateOf(false)
@@ -94,6 +117,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Engelli numaralar (normalize, son 10 hane): sistem listesi (okunabiliyorsa) + uygulama içi liste. */
     var blockedNumbers by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** Yalnızca uygulama içi (dahili) engelli numaralar. */
+    var appBlockedNumbers by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** Okunabildiyse sistem engel listesi. */
+    var systemBlockedNumbers by mutableStateOf<Set<String>>(emptySet())
         private set
 
     var permissionAsked by mutableStateOf(false)
@@ -138,6 +167,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             _settings.value = settingsRepo.settingsFlow.first()
+            // Rehber ayarlardan önce okunduysa görünüm kayıtlı ayarlarla yeniden üretilir.
+            refreshView()
             // Her değişiklik anında ekrana yansır, arka planda kalıcı olarak yazılır.
             _settings.filterNotNull().distinctUntilChanged().collectLatest {
                 settingsRepo.save(it)
@@ -156,7 +187,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSettings(new: AppSettings) {
+        val old = _settings.value
         _settings.value = new.clamped()
+        // Filtre / isim biçimi / sıralama değiştiyse liste anında (arka planda) yeniden üretilir.
+        if (old == null || old.viewOptions() != new.viewOptions()) refreshView()
+    }
+
+    private fun currentViewOptions(): ContactsViewOptions =
+        (_settings.value ?: AppSettings()).viewOptions()
+
+    private var viewJob: Job? = null
+
+    /** Ham listeden görünüm listesini Default dispatcher'da üretir; ardından liste modeli ve arama grupları. */
+    private fun refreshView(onDone: (() -> Unit)? = null) {
+        if (!contactsRead) return
+        viewJob?.cancel()
+        val all = allContacts
+        val options = currentViewOptions()
+        viewJob = viewModelScope.launch {
+            val (shown, withPhone) = withContext(Dispatchers.Default) {
+                val v = applyContactsView(all, options)
+                v to (if (options.onlyWithPhone) v else v.filter { it.hasPhone })
+            }
+            contacts = shown
+            phoneContacts = withPhone
+            refreshContactsModel()
+            refreshGroups()
+            onDone?.invoke()
+        }
     }
 
     override fun onCleared() {
@@ -219,7 +277,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadContacts() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            contacts = ContactsRepository.load(getApplication())
+            val loaded = ContactsRepository.load(getApplication())
+            val options = currentViewOptions()
+            val (shown, withPhone) = withContext(Dispatchers.Default) {
+                val v = applyContactsView(loaded, options)
+                v to (if (options.onlyWithPhone) v else v.filter { it.hasPhone })
+            }
+            allContacts = loaded
+            contacts = shown
+            phoneContacts = withPhone
             detailsCache.clear()
             detailsVersion++
             contactsRead = true
@@ -227,6 +293,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refreshGroups()
             seedFavoritesIfNeeded()
             preloadDetails()
+        }
+    }
+
+    /** "Rehberi yenile": rehberi ve engel listesini arka planda baştan okur; bitince [onDone]. */
+    fun refreshContacts(onDone: () -> Unit) {
+        if (refreshing) return
+        refreshing = true
+        loadBlocked()
+        loadContacts()
+        val job = loadJob
+        viewModelScope.launch {
+            job?.join()
+            modelJob?.join()
+            refreshing = false
+            onDone()
         }
     }
 
@@ -278,7 +359,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshGroups() {
         groupsJob?.cancel()
         val c = calls
-        val ct = contacts
+        val ct = phoneContacts
         groupsJob = viewModelScope.launch {
             val groups = withContext(Dispatchers.Default) { groupCalls(c, ct) }
             callGroups = groups
@@ -294,7 +375,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadBlocked() {
         viewModelScope.launch {
             val system = withContext(Dispatchers.IO) { SystemBlocklist.loadAll(getApplication()) }
-            blockedNumbers = callPrefs.blockedFlow.first() + system
+            val app = callPrefs.blockedFlow.first()
+            appBlockedNumbers = app
+            systemBlockedNumbers = system
+            blockedNumbers = app + system
         }
     }
 
@@ -329,7 +413,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { numbers.forEach { SystemBlocklist.unblock(app, it) } }
             callPrefs.removeBlocked(numbers)
             val system = withContext(Dispatchers.IO) { SystemBlocklist.loadAll(app) }
-            blockedNumbers = callPrefs.blockedFlow.first() + system
+            val inApp = callPrefs.blockedFlow.first()
+            appBlockedNumbers = inApp
+            systemBlockedNumbers = system
+            blockedNumbers = inApp + system
             onDone(numbers.any { isBlocked(it) })
         }
     }
@@ -416,5 +503,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val sorted = contacts.filter { it.id in favSet }.map { it.id }
         val hidden = favoriteIds.filter { it !in existing }
         updateFavorites(sorted + hidden)
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Kişileri Yönetin: istatistik, tekrarlananlar, .vcf aktarma
+    // ---------------------------------------------------------------------------------------------
+
+    fun stats(): ContactStats = computeStats(allContacts, favoriteIds, appBlockedNumbers)
+
+    /** Arka planda (Default) tekrarlanan kişi gruplarını bulur. */
+    suspend fun findDuplicateGroups(): List<DuplicateGroup> {
+        val all = allContacts
+        return withContext(Dispatchers.Default) { findDuplicates(all) }
+    }
+
+    /** Kişileri güvenli şekilde (veri silmeden) bağlar ve rehberi yeniden okur. */
+    fun mergeGroup(ids: List<Long>, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = mergeContacts(getApplication(), ids)
+            if (ok) {
+                loadContacts()
+                loadJob?.join()
+                modelJob?.join()
+            }
+            onDone(ok)
+        }
+    }
+
+    /** İşlem sürerken gösterilen ilerleme (null = işlem yok). */
+    var transferProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var transferLabel by mutableStateOf("")
+        private set
+    private var transferJob: Job? = null
+
+    val transferBusy: Boolean get() = transferJob?.isActive == true
+
+    fun exportContacts(target: Uri, onDone: (Result<Int>) -> Unit) {
+        if (transferBusy) return
+        val list = allContacts
+        transferLabel = "Dışa aktarılıyor"
+        transferProgress = 0 to list.size
+        transferJob = viewModelScope.launch {
+            val result = runCatching {
+                exportVcf(getApplication(), list, target) { d, t ->
+                    viewModelScope.launch { transferProgress = d to t }
+                }
+            }
+            transferProgress = null
+            onDone(result)
+        }
+    }
+
+    fun previewImport(source: Uri, onDone: (Result<VcfPreview>) -> Unit) {
+        if (transferBusy) return
+        transferLabel = "Dosya okunuyor"
+        transferProgress = 0 to 0
+        val existing = allContacts
+        transferJob = viewModelScope.launch {
+            val result = runCatching { readVcfPreview(getApplication(), source, existing) }
+            transferProgress = null
+            onDone(result)
+        }
+    }
+
+    fun runImport(preview: VcfPreview, skipExisting: Boolean, onDone: (Result<Int>) -> Unit) {
+        if (transferBusy) return
+        val entries = if (skipExisting) {
+            preview.entries.filterIndexed { i, _ -> i !in preview.existingIndexes }
+        } else preview.entries
+        transferLabel = "İçe aktarılıyor"
+        transferProgress = 0 to entries.size
+        transferJob = viewModelScope.launch {
+            val result = runCatching {
+                importVcf(getApplication(), entries) { d, t ->
+                    viewModelScope.launch { transferProgress = d to t }
+                }
+            }
+            transferProgress = null
+            if (result.getOrDefault(0) > 0) loadContacts()
+            onDone(result)
+        }
+    }
+
+    /** Numarayı dahili (uygulama içi) engel listesine ekler. */
+    fun addAppBlocked(number: String) {
+        viewModelScope.launch {
+            callPrefs.addBlocked(listOf(number))
+            loadBlocked()
+        }
     }
 }
