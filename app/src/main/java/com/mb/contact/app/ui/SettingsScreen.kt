@@ -66,7 +66,9 @@ fun SettingsScreen(
     onChange: (AppSettings) -> Unit,
     onBack: () -> Unit,
     onPreviewIncoming: () -> Unit = {},
-    onPreviewActive: () -> Unit = {}
+    onPreviewActive: () -> Unit = {},
+    isDefaultDialer: Boolean = false,
+    onRequestDialer: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
@@ -119,6 +121,38 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
+            SectionLabel("Telefon uygulaması")
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(
+                            enabled = !isDefaultDialer,
+                            role = Role.Button,
+                            onClickLabel = "Varsayılan telefon uygulaması yap",
+                            onClick = onRequestDialer
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Varsayılan telefon uygulaması", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            if (isDefaultDialer) "Açık: gelen ve giden aramalar bu uygulamada açılır."
+                            else "Kapalı: aramalar telefonun kendi ekranında açılıyor. Bu uygulamayı varsayılan yapmak için dokunun.",
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = if (isDefaultDialer) colors.primary else colors.onSurfaceVariant
+                        )
+                    }
+                    if (!isDefaultDialer) {
+                        Text("Yap", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                    }
+                }
+            }
+
             // Canlı önizleme: yalnızca bu üç metin ayarlanan boyutlarda gösterilir.
             SettingsCard {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -298,7 +332,7 @@ fun SettingsScreen(
                 )
             }
 
-            SectionLabel("Arama ekranları")
+            SectionLabel("Arama ekranları (önizleme)")
             SettingsCard {
                 ActionRow("Gelen arama ekranını göster", onPreviewIncoming)
                 CardDivider()

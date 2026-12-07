@@ -113,6 +113,22 @@ fun placeCall(context: Context, number: String) {
     val uri = telUri(number)
     val callIntent = Intent(Intent.ACTION_CALL, uri)
 
+    // Varsayılan telefon uygulaması biz isek: doğrudan Telecom'a ver; çağrı kendi InCallService'imize düşer.
+    if (com.mb.contact.app.call.DialerRole.isDefault(context) &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        try {
+            val telecom = context.getSystemService(TelecomManager::class.java)
+            if (telecom != null) {
+                telecom.placeCall(uri, Bundle())
+                return
+            }
+        } catch (e: Exception) {
+            // yedeklere düş
+        }
+    }
+
     if (startWithStockDialer(context, callIntent)) return
 
     val hasPermission = ContextCompat.checkSelfPermission(

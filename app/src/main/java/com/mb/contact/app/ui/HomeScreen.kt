@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,7 +39,9 @@ fun HomeScreen(
     tab: Int,
     onTabChange: (Int) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenManage: () -> Unit
+    onOpenManage: () -> Unit,
+    initialDial: String? = null,
+    onDialConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -47,6 +50,14 @@ fun HomeScreen(
     var dialpadOpen by rememberSaveable { mutableStateOf(false) }
     // Sekme değişince kaydırma konumu / arama metni gibi durumlar korunur.
     val stateHolder = rememberSaveableStateHolder()
+
+    // Harici DIAL / tel: / CALL_BUTTON isteği: Aramalar sekmesinde tuş takımını (numara yazılı) aç.
+    LaunchedEffect(initialDial) {
+        if (initialDial != null) {
+            onTabChange(0)
+            dialpadOpen = true
+        }
+    }
 
     Scaffold(
         containerColor = colors.background,
@@ -115,7 +126,11 @@ fun HomeScreen(
                         settings = settings,
                         directCall = directCall,
                         dialpadOpen = dialpadOpen,
-                        onDialpadClose = { dialpadOpen = false }
+                        onDialpadClose = {
+                            dialpadOpen = false
+                            onDialConsumed()
+                        },
+                        initialDial = initialDial.orEmpty()
                     )
                 }
             }

@@ -186,14 +186,15 @@ fun DialpadSheet(
     settings: AppSettings,
     lastDialed: String?,
     onCall: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    initialNumber: String = ""
 ) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     // Yazılan numara yalnızca bu state'te tutulur. DialpadSheet'in kendisi onu bileşim sırasında
     // OKUMAZ: yalnızca numara alanı, eşleşme listesi ve silme tuşu okur. Böylece her tuşta yalnızca
     // o küçük parçalar yeniden çizilir; tuş takımı, alt satır ve arkadaki liste yanıp sönmez.
-    val typedState = rememberSaveable { mutableStateOf("") }
+    val typedState = rememberSaveable { mutableStateOf(initialNumber) }
 
     // Tuş basımı anında ekrana yansır; rehber eşleşmesi Default dispatcher'da hesaplanır,
     // yeni tuş gelince önceki hesap iptal edilir (collectLatest). Sonuç gelene dek önceki liste kalır.

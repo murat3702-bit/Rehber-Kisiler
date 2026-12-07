@@ -127,7 +127,8 @@ fun CallsScreen(
     settings: AppSettings,
     directCall: (String) -> Unit,
     dialpadOpen: Boolean,
-    onDialpadClose: () -> Unit
+    onDialpadClose: () -> Unit,
+    initialDial: String = ""
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -398,7 +399,8 @@ fun CallsScreen(
             settings = settings,
             lastDialed = vm.lastDialed,
             onCall = directCall,
-            onDismiss = onDialpadClose
+            onDismiss = onDialpadClose,
+            initialNumber = initialDial
         )
     }
 }

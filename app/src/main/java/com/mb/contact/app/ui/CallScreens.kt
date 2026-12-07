@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -85,24 +87,33 @@ internal fun safeToast(context: Context, message: String) {
     safely { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
 }
 
-/** Numaraya ait en son kayıt için "Bugün" / "Dün" / "3 gün önce" / tarih metni. */
-fun lastCallLabel(calls: List<CallEntry>, number: String): String {
+/** "Bugün" / "Dün" / "3 gün önce" / tarih metni. */
+fun relativeDayLabel(date: Long): String {
     return try {
-        val key = normalizePhone(number)
-        val last = calls.firstOrNull { it.normalized == key } ?: return "Kayıt yok"
         fun dayStart(t: Long): Long = Calendar.getInstance().run {
             timeInMillis = t
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             timeInMillis
         }
-        val days = ((dayStart(System.currentTimeMillis()) - dayStart(last.date)) / 86_400_000L).toInt()
+        val days = ((dayStart(System.currentTimeMillis()) - dayStart(date)) / 86_400_000L).toInt()
         when {
             days <= 0 -> "Bugün"
             days == 1 -> "Dün"
             days in 2..6 -> "$days gün önce"
-            else -> last.longDateText
+            else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(date))
         }
+    } catch (e: Exception) {
+        "Kayıt yok"
+    }
+}
+
+/** Numaraya ait en son kayıt için göreli gün metni (önizleme için çağrı listesinden). */
+fun lastCallLabel(calls: List<CallEntry>, number: String): String {
+    return try {
+        val key = normalizePhone(number)
+        val last = calls.firstOrNull { it.normalized == key } ?: return "Kayıt yok"
+        relativeDayLabel(last.date)
     } catch (e: Exception) {
         "Kayıt yok"
     }
@@ -177,15 +188,17 @@ fun IncomingCallScreen(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
-            party.number,
-            fontSize = settings.phoneSp.sp,
-            lineHeight = (settings.phoneSp * 1.35f).sp,
-            color = Color(0xFFD0D0D0),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (party.number.isNotBlank()) {
+            Text(
+                party.number,
+                fontSize = settings.phoneSp.sp,
+                lineHeight = (settings.phoneSp * 1.35f).sp,
+                color = Color(0xFFD0D0D0),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         Spacer(Modifier.weight(1f))
 
@@ -258,31 +271,104 @@ private fun RoundCallButton(icon: ImageVector, tint: Color, label: String, onCli
 // Aktif konuşma
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Önizleme: ekran içi durumla çalışan (gerçek çağrıya bağlı olmayan) konuşma ekranı.
+ * Gerçek çağrılarda [ActiveCallScreen] doğrudan CallActivity'den Telecom durumuyla beslenir.
+ */
 @Composable
-fun ActiveCallScreen(
+fun PreviewActiveCallScreen(
     party: CallParty,
     settings: AppSettings,
     onHangUp: () -> Unit
 ) {
     val context = LocalContext.current
-
-    var seconds by rememberSaveable { mutableStateOf(0) }
+    val startedAt = rememberSaveable { System.currentTimeMillis() }
     var onHold by rememberSaveable { mutableStateOf(false) }
     var bluetooth by rememberSaveable { mutableStateOf(false) }
     var speaker by rememberSaveable { mutableStateOf(false) }
     var muted by rememberSaveable { mutableStateOf(false) }
+
+    ActiveCallScreen(
+        party = party,
+        settings = settings,
+        startedAt = startedAt,
+        statusLine = null,
+        onHold = onHold,
+        bluetooth = bluetooth,
+        speaker = speaker,
+        muted = muted,
+        onAddCall = { safeToast(context, "Çağrı ekle") },
+        onToggleHold = {
+            onHold = !onHold
+            safeToast(context, if (onHold) "Çağrı bekletildi" else "Bekletme kapatıldı")
+        },
+        onToggleBluetooth = {
+            bluetooth = !bluetooth
+            safeToast(context, if (bluetooth) "Bluetooth açık" else "Bluetooth kapalı")
+        },
+        onToggleSpeaker = {
+            speaker = !speaker
+            safeToast(context, if (speaker) "Hoparlör açık" else "Hoparlör kapalı")
+        },
+        onToggleMute = {
+            muted = !muted
+            safeToast(context, if (muted) "Mikrofon sessize alındı" else "Mikrofon açık")
+        },
+        onDtmfStart = {},
+        onDtmfStop = {},
+        onHangUp = onHangUp,
+        onKeypadChanged = { open -> safeToast(context, if (open) "Klavye açıldı" else "Klavye kapatıldı") }
+    )
+}
+
+/** Süre metni kendi küçük bileşeninde tiktaklar: yalnızca bu satır yeniden çizilir. */
+@Composable
+private fun ElapsedText(startedAt: Long) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAt) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(500L)
+        }
+    }
+    val seconds = if (startedAt > 0L) ((now - startedAt) / 1000L).toInt() else 0
+    val text = formatElapsed(seconds)
+    Text(
+        text,
+        fontSize = 20.sp,
+        color = Color.White,
+        modifier = Modifier.semantics { contentDescription = "Konuşma süresi $text" }
+    )
+}
+
+/**
+ * Aktif konuşma ekranı (durumsuz): tüm değerler ve eylemler dışarıdan gelir.
+ * [statusLine] doluysa sayaç yerine gösterilir (ör. "Aranıyor…").
+ */
+@Composable
+fun ActiveCallScreen(
+    party: CallParty,
+    settings: AppSettings,
+    startedAt: Long,
+    statusLine: String?,
+    onHold: Boolean,
+    bluetooth: Boolean,
+    speaker: Boolean,
+    muted: Boolean,
+    onAddCall: () -> Unit,
+    onToggleHold: () -> Unit,
+    onToggleBluetooth: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleMute: () -> Unit,
+    onDtmfStart: (Char) -> Unit,
+    onDtmfStop: () -> Unit,
+    onHangUp: () -> Unit,
+    onKeypadChanged: (Boolean) -> Unit = {}
+) {
     var keypad by rememberSaveable { mutableStateOf(false) }
     var dtmf by rememberSaveable { mutableStateOf("") }
 
-    // Canlı süre sayacı: 00:00 -> 00:01 -> 00:02 ... (ekrandan çıkınca coroutine iptal olur)
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000L)
-            seconds += 1
-        }
-    }
-
-    val statusText = remember(onHold, bluetooth, speaker, muted, party.number) {
+    val statusText = remember(onHold, bluetooth, speaker, muted) {
         val parts = buildList {
             if (onHold) add("Beklemede")
             if (muted) add("Sessiz")
@@ -304,19 +390,18 @@ fun ActiveCallScreen(
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Üst: ahize + canlı süre
+        // Üst: ahize + canlı süre (veya "Aranıyor…")
         Row(
             modifier = Modifier.padding(top = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(AppIcons.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
-            Text(
-                formatElapsed(seconds),
-                fontSize = 20.sp,
-                color = Color.White,
-                modifier = Modifier.semantics { contentDescription = "Konuşma süresi ${formatElapsed(seconds)}" }
-            )
+            if (statusLine != null) {
+                Text(statusLine, fontSize = 20.sp, color = Color.White)
+            } else {
+                ElapsedText(startedAt)
+            }
         }
 
         Spacer(Modifier.size(48.dp))
@@ -332,16 +417,18 @@ fun ActiveCallScreen(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 24.dp)
         )
-        Text(
-            party.number,
-            fontSize = settings.phoneSp.sp,
-            lineHeight = (settings.phoneSp * 1.35f).sp,
-            color = Color(0xFFD0D0D0),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
+        if (party.number.isNotBlank()) {
+            Text(
+                party.number,
+                fontSize = settings.phoneSp.sp,
+                lineHeight = (settings.phoneSp * 1.35f).sp,
+                color = Color(0xFFD0D0D0),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            )
+        }
         if (statusText != null) {
             Spacer(Modifier.size(6.dp))
             Text(statusText, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AccentGreen)
@@ -366,39 +453,29 @@ fun ActiveCallScreen(
                     InCallKeypad(
                         typed = dtmf,
                         phoneSp = settings.phoneSp,
-                        onKey = { dtmf = (dtmf + it).takeLast(24) },
+                        onKeyDown = { key ->
+                            dtmf = (dtmf + key).takeLast(24)
+                            safely { onDtmfStart(key[0]) }
+                        },
+                        onKeyUp = { safely(onDtmfStop) },
                         onClose = {
                             keypad = false
-                            safeToast(context, "Klavye kapatıldı")
+                            onKeypadChanged(false)
                         }
                     )
                 } else {
                     Row(Modifier.fillMaxWidth()) {
-                        ControlItem(Icons.Rounded.Add, "Çağrı ekle", false) {
-                            safeToast(context, "Çağrı ekle")
-                        }
-                        ControlItem(AppIcons.Pause, "Beklet", onHold) {
-                            onHold = !onHold
-                            safeToast(context, if (onHold) "Çağrı bekletildi" else "Bekletme kapatıldı")
-                        }
-                        ControlItem(AppIcons.Bluetooth, "Bluetooth", bluetooth) {
-                            bluetooth = !bluetooth
-                            safeToast(context, if (bluetooth) "Bluetooth açık" else "Bluetooth kapalı")
-                        }
+                        ControlItem(Icons.Rounded.Add, "Çağrı ekle", false, onAddCall)
+                        ControlItem(AppIcons.Pause, "Beklet", onHold, onToggleHold)
+                        ControlItem(AppIcons.Bluetooth, "Bluetooth", bluetooth, onToggleBluetooth)
                     }
                     Spacer(Modifier.size(20.dp))
                     Row(Modifier.fillMaxWidth()) {
-                        ControlItem(AppIcons.VolumeUp, "Hoparlör", speaker) {
-                            speaker = !speaker
-                            safeToast(context, if (speaker) "Hoparlör açık" else "Hoparlör kapalı")
-                        }
-                        ControlItem(if (muted) AppIcons.MicOff else AppIcons.Mic, "Sessiz", muted) {
-                            muted = !muted
-                            safeToast(context, if (muted) "Mikrofon sessize alındı" else "Mikrofon açık")
-                        }
+                        ControlItem(AppIcons.VolumeUp, "Hoparlör", speaker, onToggleSpeaker)
+                        ControlItem(if (muted) AppIcons.MicOff else AppIcons.Mic, "Sessiz", muted, onToggleMute)
                         ControlItem(AppIcons.Dialpad, "Klavye", keypad) {
                             keypad = true
-                            safeToast(context, "Klavye açıldı")
+                            onKeypadChanged(true)
                         }
                     }
                 }
@@ -469,12 +546,13 @@ private val KeypadRows = listOf(
     listOf("*", "0", "#")
 )
 
-/** Konuşma sırasında 3×4 tuş takımı; basılan rakamlar üstte görünür. */
+/** Konuşma sırasında 3×4 tuş takımı: basılı tutulan tuş boyunca DTMF tonu çalar. */
 @Composable
 private fun InCallKeypad(
     typed: String,
     phoneSp: Int,
-    onKey: (String) -> Unit,
+    onKeyDown: (String) -> Unit,
+    onKeyUp: () -> Unit,
     onClose: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -494,7 +572,17 @@ private fun InCallKeypad(
                         modifier = Modifier
                             .size(width = 76.dp, height = 52.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.Button, onClickLabel = key, onClick = { safely { onKey(key) } }),
+                            .semantics { contentDescription = "Tuş $key" }
+                            .pointerInput(key) {
+                                detectTapGestures(onPress = {
+                                    onKeyDown(key)
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        onKeyUp()
+                                    }
+                                })
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(key, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = Color.White)
