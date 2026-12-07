@@ -64,7 +64,9 @@ import com.mb.contact.app.data.AppSettings
 fun SettingsScreen(
     settings: AppSettings,
     onChange: (AppSettings) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onPreviewIncoming: () -> Unit = {},
+    onPreviewActive: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
@@ -296,6 +298,13 @@ fun SettingsScreen(
                 )
             }
 
+            SectionLabel("Arama ekranları")
+            SettingsCard {
+                ActionRow("Gelen arama ekranını göster", onPreviewIncoming)
+                CardDivider()
+                ActionRow("Konuşma ekranını göster", onPreviewActive)
+            }
+
             SectionLabel("Uygulama")
             SettingsCard {
                 Row(
@@ -314,6 +323,20 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActionRow(title: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClickLabel = title, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
