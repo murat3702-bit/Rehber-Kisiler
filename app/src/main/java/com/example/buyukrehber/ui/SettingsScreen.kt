@@ -1,5 +1,11 @@
 package com.example.buyukrehber.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,9 +41,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -113,53 +124,99 @@ fun SettingsScreen(
                 }
             }
 
-            // Boyutlar: tek kart, ince ayırıcılar, her satırda ad + değer ve kompakt − / +.
+            // Yazı boyutları: varsayılan KAPALI akordiyon; başlık satırı özet değeri gösterir.
+            var sizesOpen by rememberSaveable { mutableStateOf(false) }
+            val arrowRotation by animateFloatAsState(if (sizesOpen) 180f else 0f, label = "sizesArrow")
+
             SectionLabel("Yazı boyutları")
             SettingsCard {
-                SizeRow(
-                    title = "Kişi adı",
-                    value = settings.nameSp,
-                    onChange = { onChange(settings.copy(nameSp = it)) }
-                )
-                CardDivider()
-                SizeRow(
-                    title = "Telefon numarası",
-                    value = settings.phoneSp,
-                    onChange = { onChange(settings.copy(phoneSp = it)) }
-                )
-                CardDivider()
-                SizeRow(
-                    title = "Arama kutusu",
-                    value = settings.searchSp,
-                    onChange = { onChange(settings.copy(searchSp = it)) }
-                )
-                CardDivider()
-                // Aralık ve varsayılanlar tek satırda; sıfırlama aynı satırın sağında.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 4.dp),
+                        .heightIn(min = 56.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (sizesOpen) "Yazı boyutlarını kapat" else "Yazı boyutlarını aç",
+                            onClick = { sizesOpen = !sizesOpen }
+                        )
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${AppSettings.SIZE_MIN}–${AppSettings.SIZE_MAX} sp · varsayılan " +
-                            "${AppSettings.NAME_DEFAULT} / ${AppSettings.PHONE_DEFAULT} / ${AppSettings.SEARCH_DEFAULT}",
-                        fontSize = 13.sp,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        "Kişi adı · Telefon · Arama kutusu",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    TextButton(
-                        onClick = {
-                            onChange(
-                                settings.copy(
-                                    nameSp = AppSettings.NAME_DEFAULT,
-                                    phoneSp = AppSettings.PHONE_DEFAULT,
-                                    searchSp = AppSettings.SEARCH_DEFAULT
-                                )
+                    Text(
+                        "${settings.nameSp} / ${settings.phoneSp} / ${settings.searchSp} sp",
+                        fontSize = 14.sp,
+                        color = colors.onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        AppIcons.ExpandMore,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.rotate(arrowRotation)
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = sizesOpen,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        CardDivider()
+                        SizeRow(
+                            title = "Kişi adı",
+                            value = settings.nameSp,
+                            onChange = { onChange(settings.copy(nameSp = it)) }
+                        )
+                        CardDivider()
+                        SizeRow(
+                            title = "Telefon numarası",
+                            value = settings.phoneSp,
+                            onChange = { onChange(settings.copy(phoneSp = it)) }
+                        )
+                        CardDivider()
+                        SizeRow(
+                            title = "Arama kutusu",
+                            value = settings.searchSp,
+                            onChange = { onChange(settings.copy(searchSp = it)) }
+                        )
+                        CardDivider()
+                        // Aralık ve varsayılanlar tek satırda; sıfırlama aynı satırın sağında.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${AppSettings.SIZE_MIN}–${AppSettings.SIZE_MAX} sp · varsayılan " +
+                                    "${AppSettings.NAME_DEFAULT} / ${AppSettings.PHONE_DEFAULT} / ${AppSettings.SEARCH_DEFAULT}",
+                                fontSize = 13.sp,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
+                            TextButton(
+                                onClick = {
+                                    onChange(
+                                        settings.copy(
+                                            nameSp = AppSettings.NAME_DEFAULT,
+                                            phoneSp = AppSettings.PHONE_DEFAULT,
+                                            searchSp = AppSettings.SEARCH_DEFAULT
+                                        )
+                                    )
+                                }
+                            ) {
+                                Text("Sıfırla", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
-                    ) {
-                        Text("Sıfırla", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

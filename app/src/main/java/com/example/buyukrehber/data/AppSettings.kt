@@ -25,9 +25,9 @@ data class AppSettings(
         const val SIZE_MIN = 16
         const val SIZE_MAX = 32
 
-        const val NAME_DEFAULT = 28
-        const val PHONE_DEFAULT = 20
-        const val SEARCH_DEFAULT = 20
+        const val NAME_DEFAULT = 16
+        const val PHONE_DEFAULT = 16
+        const val SEARCH_DEFAULT = 16
     }
 }
 
