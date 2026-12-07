@@ -240,6 +240,8 @@ private fun startSafely(context: Context, intent: Intent): Boolean =
         false
     } catch (e: SecurityException) {
         false
+    } catch (e: RuntimeException) {
+        false
     }
 
 /** Yeni kişi ekleme ekranı. */
@@ -251,6 +253,38 @@ fun addContact(context: Context) {
 
 /** Sistem rehber uygulamasını açar. */
 fun openContactsApp(context: Context) {
+    if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))) {
+        toast(context, "Rehber uygulaması bulunamadı")
+    }
+}
+
+/**
+ * Menüdeki "Kişileri yönetin": ara sekmeye uğramadan sistem rehberinin yönetim / ayarlar sayfasını
+ * açmayı dener. Adaylar sırayla denenir; hiçbiri açılamazsa (cihaz / ColorOS bu alt sayfayı dışarıya
+ * açmıyorsa) sistem Kişiler ekranına düşülür. Hiçbir adım uygulamayı çökertmez; ayrı bir görev
+ * başlatılmadığı için geri tuşu doğrudan bu uygulamaya döndürür.
+ */
+fun openManageContacts(context: Context) {
+    val candidates = listOf(
+        // Ortak rehber (AOSP / ColorOS / Xiaomi vb.): kişi ayarları ve yönetim sayfaları.
+        Intent().setClassName("com.android.contacts", "com.android.contacts.activities.ContactsPreferenceActivity"),
+        Intent().setClassName("com.android.contacts", "com.android.contacts.preference.ContactsPreferenceActivity"),
+        Intent().setClassName("com.android.contacts", "com.android.contacts.activities.PeopleSettingsActivity"),
+        // Google Kişiler ve Samsung Kişiler ayarları.
+        Intent().setClassName("com.google.android.contacts", "com.google.android.apps.contacts.settings.SettingsActivity"),
+        Intent().setClassName("com.samsung.android.app.contacts", "com.samsung.android.contacts.settings.ContactsSettingsActivity"),
+        // Genel ayarlar eylemi: rehber uygulaması destekliyorsa ayarlar sayfası açılır.
+        Intent("android.intent.action.APPLICATION_PREFERENCES")
+            .addCategory(Intent.CATEGORY_DEFAULT)
+            .setPackage("com.android.contacts"),
+        Intent("android.intent.action.APPLICATION_PREFERENCES")
+            .addCategory(Intent.CATEGORY_DEFAULT)
+            .setPackage("com.google.android.contacts")
+    )
+    for (intent in candidates) {
+        if (startSafely(context, intent)) return
+    }
+    // Son çare: sistem Kişiler ekranı.
     if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))) {
         toast(context, "Rehber uygulaması bulunamadı")
     }

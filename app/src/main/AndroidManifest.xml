@@ -14,6 +14,10 @@
         <!-- WhatsApp kartı: paket görünürlüğü (Android 11+) -->
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
+        <!-- "Kişileri yönetin": sistem rehberi paketlerinin görünürlüğü -->
+        <package android:name="com.android.contacts" />
+        <package android:name="com.google.android.contacts" />
+        <package android:name="com.samsung.android.app.contacts" />
         <intent>
             <action android:name="android.intent.action.DIAL" />
             <data android:scheme="tel" />

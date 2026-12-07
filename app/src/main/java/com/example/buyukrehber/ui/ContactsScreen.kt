@@ -469,7 +469,7 @@ private fun TopActionRow(
                         text = { Text("Kişileri yönetin", fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
-                            openContactsApp(context)
+                            openManageContacts(context)
                         }
                     )
                     DropdownMenuItem(
