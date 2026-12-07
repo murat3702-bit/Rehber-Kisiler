@@ -16,13 +16,20 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.example.buyukrehber.MainViewModel
 import com.example.buyukrehber.data.AppSettings
 
-/** Ana ekran: alt sekme çubuğu (Aramalar / Kişiler) ve Kişiler sekmesindeki mavi + butonu. */
+/**
+ * Ana ekran: alt sekme çubuğu (Aramalar / Kişiler).
+ * Aramalar sekmesinde sağ altta yeşil tuş takımı düğmesi, Kişiler sekmesinde mavi + butonu.
+ */
 @Composable
 fun HomeScreen(
     vm: MainViewModel,
@@ -33,8 +40,9 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    // Aramalar ve kişi satırlarındaki doğrudan arama davranışı tek yerde, ortak.
+    // Aramalar, tuş takımı ve kişi satırlarındaki doğrudan arama davranışı tek yerde, ortak.
     val directCall = rememberDirectCall()
+    var dialpadOpen by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         containerColor = colors.background,
@@ -48,7 +56,10 @@ fun HomeScreen(
                 )
                 NavigationBarItem(
                     selected = tab == 1,
-                    onClick = { onTabChange(1) },
+                    onClick = {
+                        dialpadOpen = false
+                        onTabChange(1)
+                    },
                     icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                     label = { Text("Kişiler") }
                 )
@@ -63,6 +74,19 @@ fun HomeScreen(
                     contentColor = Color.White
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Yeni kişi ekle")
+                }
+            } else {
+                // Yeşil dairesel tuş takımı düğmesi: tuş takımını açar / kapatır.
+                FloatingActionButton(
+                    onClick = { dialpadOpen = !dialpadOpen },
+                    shape = CircleShape,
+                    containerColor = DialGreen,
+                    contentColor = Color.White
+                ) {
+                    Icon(
+                        AppIcons.Dialpad,
+                        contentDescription = if (dialpadOpen) "Tuş takımını kapat" else "Tuş takımını aç"
+                    )
                 }
             }
         }
@@ -80,7 +104,13 @@ fun HomeScreen(
                     onOpenSettings = onOpenSettings
                 )
             } else {
-                CallsScreen(vm = vm, settings = settings, directCall = directCall)
+                CallsScreen(
+                    vm = vm,
+                    settings = settings,
+                    directCall = directCall,
+                    dialpadOpen = dialpadOpen,
+                    onDialpadClose = { dialpadOpen = false }
+                )
             }
         }
     }
