@@ -44,6 +44,25 @@ private fun outlineIcon(name: String, pathData: String): ImageVector =
         strokeLineJoin = StrokeJoin.Round
     ).build()
 
+/**
+ * Gelen arama düğmelerindeki yuvarlak hatlı, dolgun ahize. Aynı yol; Reddet'te yatay (0°),
+ * Cevapla'da 225° döndürülmüş (kulaklık sol üstte, ağızlık sağ altta).
+ */
+private const val ROUNDED_HANDSET =
+    "M12,8.5C7.9,8.5 4.6,9.7 2.9,11.3C2.3,11.9 2.1,12.8 2.5,13.6L3.1,14.8C3.5,15.5 4.3,15.8 5.1,15.6L7.6,14.9C8.3,14.7 8.8,14.1 8.8,13.4L8.9,11.9C10.9,11.4 13.1,11.4 15.1,11.9L15.2,13.4C15.2,14.1 15.7,14.7 16.4,14.9L18.9,15.6C19.7,15.8 20.5,15.5 20.9,14.8L21.5,13.6C21.9,12.8 21.7,11.9 21.1,11.3C19.4,9.7 16.1,8.5 12,8.5Z"
+
+private fun handsetIcon(name: String, rotation: Float): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).addGroup(rotate = rotation, pivotX = 12f, pivotY = 12f)
+        .addPath(pathData = addPathNodes(ROUNDED_HANDSET), fill = SolidColor(Color.Black))
+        .clearGroup()
+        .build()
+
 object AppIcons {
 
     /** Çizgili mesaj balonu (WhatsApp "Mesaj gönder"). */
@@ -254,6 +273,12 @@ object AppIcons {
             "M12,9c-1.6,0 -3.15,0.25 -4.6,0.72v3.1c0,0.39 -0.23,0.74 -0.56,0.9 -0.98,0.49 -1.87,1.12 -2.66,1.85 -0.18,0.18 -0.43,0.28 -0.7,0.28 -0.28,0 -0.53,-0.11 -0.71,-0.29L0.29,13.08c-0.18,-0.17 -0.29,-0.42 -0.29,-0.7 0,-0.28 0.11,-0.53 0.29,-0.71C3.34,8.78 7.46,7 12,7s8.66,1.78 11.71,4.67c0.18,0.18 0.29,0.43 0.29,0.71 0,0.28 -0.11,0.53 -0.29,0.71l-2.48,2.48c-0.18,0.18 -0.43,0.29 -0.71,0.29 -0.27,0 -0.52,-0.11 -0.7,-0.28 -0.79,-0.74 -1.69,-1.36 -2.67,-1.85 -0.33,-0.16 -0.56,-0.5 -0.56,-0.9v-3.1C15.15,9.25 13.6,9 12,9z"
         )
     }
+
+    /** Gelen arama: Cevapla (yuvarlak hatlı, eğik ahize). */
+    val IncomingAnswer: ImageVector by lazy { handsetIcon("IncomingAnswer", 225f) }
+
+    /** Gelen arama: Reddet (yuvarlak hatlı, yatık ahize). */
+    val IncomingDecline: ImageVector by lazy { handsetIcon("IncomingDecline", 0f) }
 
     /** Beklet (iki dikey çubuk). */
     val Pause: ImageVector by lazy {

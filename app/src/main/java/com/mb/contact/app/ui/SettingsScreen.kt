@@ -332,6 +332,28 @@ fun SettingsScreen(
                 )
             }
 
+            SectionLabel("Çağrı cevaplama")
+            SettingsCard {
+                ThemeOption(
+                    label = "Dokunarak cevapla / reddet",
+                    selected = !settings.answerBySwipe,
+                    onClick = { onChange(settings.copy(answerBySwipe = false)) }
+                )
+                CardDivider()
+                ThemeOption(
+                    label = "Kaydırarak cevapla / reddet",
+                    selected = settings.answerBySwipe,
+                    onClick = { onChange(settings.copy(answerBySwipe = true)) }
+                )
+                CardDivider()
+                SwitchRow(
+                    title = "Titreşim",
+                    subtitle = "Görüşme cevaplandığında ve görüşme bittiğinde kısa titreşim verir.",
+                    checked = settings.vibrateOnCall,
+                    onCheckedChange = { onChange(settings.copy(vibrateOnCall = it)) }
+                )
+            }
+
             SectionLabel("Arama ekranları (önizleme)")
             SettingsCard {
                 ActionRow("Gelen arama ekranını göster", onPreviewIncoming)

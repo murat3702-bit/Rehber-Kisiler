@@ -3,9 +3,12 @@ package com.mb.contact.app.ui
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,6 +36,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Immutable
@@ -43,19 +49,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.CallEntry
 import com.mb.contact.app.data.normalizePhone
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 /**
  * Çağrı arayüzü (gelen arama + aktif konuşma). Uygulamanın içinde tam ekran görünümlerdir;
@@ -69,10 +80,13 @@ data class CallParty(
     val photoUri: String? = null
 )
 
-private val AnswerGreen = Color(0xFF34C759)
 private val DeclineRed = Color(0xFFE5342B)
 private val AccentGreen = Color(0xFF4ADE80)
-private val ButtonFace = Color(0xFFE9EAEC)
+
+// Gelen arama düğmeleri: dolu renkli daire + beyaz ahize + ince yarı saydam gri halka.
+private val IncomingAnswerGreen = Color(0xFF4FA96A)
+private val IncomingDeclineRed = Color(0xFFCB4B3E)
+private val IncomingButtonRing = Color(0x99A0A0A8)
 
 /** Hata durumunda uygulamayı düşürmeyen güvenli çalıştırıcı. */
 internal inline fun safely(block: () -> Unit) {
@@ -210,13 +224,23 @@ fun IncomingCallScreen(
 
         Spacer(Modifier.size(28.dp))
 
+        if (settings.answerBySwipe) {
+            Text(
+                "Cevaplamak veya reddetmek için düğmeyi yukarı kaydırın",
+                fontSize = 14.sp,
+                color = Color(0xFFD0D0D0),
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.size(12.dp))
+        }
+
         // Cevapla (yeşil) solda, Reddet (kırmızı) sağda
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            RoundCallButton(AppIcons.Phone, AnswerGreen, "Cevapla", onAnswer)
-            RoundCallButton(AppIcons.CallEnd, DeclineRed, "Reddet", onDecline)
+            RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, "Cevapla", settings.answerBySwipe, onAnswer)
+            RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, "Reddet", settings.answerBySwipe, onDecline)
         }
 
         Spacer(Modifier.size(20.dp))
@@ -243,27 +267,79 @@ fun IncomingCallScreen(
     }
 }
 
-/** Referanstaki gibi: yarı saydam hale + açık gri daire + renkli ahize. */
+/**
+ * Gelen arama düğmesi: dolu renkli daire, ince yarı saydam gri halka ve beyaz ahize.
+ * [swipe] kapalıyken dokunma; açıkken yukarı sürükleme: eşik geçilince [onTrigger] çalışır,
+ * eşik altında bırakılırsa düğme başlangıç konumuna döner.
+ */
 @Composable
-private fun RoundCallButton(icon: ImageVector, tint: Color, label: String, onClick: () -> Unit) {
+private fun RoundCallButton(
+    icon: ImageVector,
+    color: Color,
+    label: String,
+    swipe: Boolean,
+    onTrigger: () -> Unit
+) {
+    val density = LocalDensity.current
+    val thresholdPx = remember(density) { with(density) { 96.dp.toPx() } }
+    val maxPx = remember(density) { with(density) { 140.dp.toPx() } }
+    val offsetY = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    var triggered by remember(swipe) { mutableStateOf(false) }
+    // pointerInput(Unit) bir kez kurulur; en güncel lambda çağrılsın.
+    val currentTrigger by rememberUpdatedState(onTrigger)
+
+    val gestureModifier = if (swipe) {
+        // pointerInput, offset'ten ÖNCE: dokunma alanı sabit kalır, sürükleme farkları kayma yapmaz.
+        Modifier
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (!triggered) scope.launch { offsetY.animateTo(0f) }
+                    },
+                    onDragCancel = {
+                        if (!triggered) scope.launch { offsetY.animateTo(0f) }
+                    },
+                    onVerticalDrag = { change, dy ->
+                        change.consume()
+                        if (!triggered) {
+                            val next = (offsetY.value + dy).coerceIn(-maxPx, 0f)
+                            scope.launch { offsetY.snapTo(next) }
+                            if (-next >= thresholdPx) {
+                                triggered = true
+                                safely(currentTrigger)
+                            }
+                        }
+                    }
+                )
+            }
+            // Erişilebilirlik hizmetleri için kaydırmasız eşdeğer eylem
+            .semantics { onClick(label = label) { safely(currentTrigger); true } }
+    } else {
+        Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = { safely(currentTrigger) })
+    }
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 76 dp daire.
         Box(
-            modifier = Modifier
-                .size(100.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .clickable(role = Role.Button, onClickLabel = label, onClick = { safely(onClick) }),
+            modifier = gestureModifier
+                .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                .size(100.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
-                modifier = Modifier.size(72.dp).clip(CircleShape).background(ButtonFace),
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(3.dp, IncomingButtonRing, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(34.dp))
+                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(38.dp))
             }
         }
         Spacer(Modifier.size(6.dp))
-        Text(label, fontSize = 14.sp, color = Color.White)
+        Text(if (swipe) "$label ↑" else label, fontSize = 14.sp, color = Color.White)
     }
 }
 

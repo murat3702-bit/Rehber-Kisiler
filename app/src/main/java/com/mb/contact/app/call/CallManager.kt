@@ -17,12 +17,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.mb.contact.app.data.SettingsRepository
 import com.mb.contact.app.data.normalizePhone
 import com.mb.contact.app.ui.CallParty
 import com.mb.contact.app.ui.relativeDayLabel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -66,8 +69,17 @@ object CallManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private var vibrateEnabled = true
+    private var settingsJob: Job? = null
+
+    /** Cevaplanmış (bir kez ACTIVE olmuş) çağrılar: titreşim tekrarını ve "bitti" titreşimini yönetir. */
+    private val activated = HashSet<Call>()
+
     private val callback = object : Call.Callback() {
-        override fun onStateChanged(call: Call, state: Int) = refresh()
+        override fun onStateChanged(call: Call, state: Int) {
+            if (state == Call.STATE_ACTIVE && activated.add(call)) vibrate(answered = true)
+            refresh()
+        }
         override fun onDetailsChanged(call: Call, details: Call.Details) = refresh()
     }
 
@@ -77,6 +89,15 @@ object CallManager {
     fun attach(s: InCallService) {
         service = s
         appContext = s.applicationContext
+        // Titreşim tercihi ayarlardan canlı izlenir.
+        settingsJob?.cancel()
+        val repo = SettingsRepository(s.applicationContext)
+        settingsJob = scope.launch {
+            try {
+                repo.settingsFlow.collect { vibrateEnabled = it.vibrateOnCall }
+            } catch (e: Exception) {
+            }
+        }
         onAudioState(s.callAudioState)
     }
 
@@ -98,6 +119,7 @@ object CallManager {
     fun onCallAdded(call: Call) {
         if (call in calls) return
         calls.add(call)
+        if (call.details.state == Call.STATE_ACTIVE) activated.add(call)
         call.registerCallback(callback)
         parties[call] = partyFromDetails(call, null)
         refresh()
@@ -117,9 +139,16 @@ object CallManager {
         } catch (e: Exception) {
         }
         calls.remove(call)
+        if (activated.remove(call)) vibrate(answered = false)
         parties.remove(call)
         lastTexts.remove(call)
         refresh()
+    }
+
+    private fun vibrate(answered: Boolean) {
+        val ctx = appContext ?: return
+        if (!vibrateEnabled) return
+        if (answered) CallVibrator.answered(ctx) else CallVibrator.ended(ctx)
     }
 
     // ------------------------------------------------------------------ durum üretimi

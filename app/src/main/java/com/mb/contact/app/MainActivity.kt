@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.mb.contact.app.call.CallVibrator
 import com.mb.contact.app.call.DialerRole
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -211,7 +212,10 @@ private fun AppRoot(
                 party = callParty,
                 lastCallText = remember(callParty, vm.calls) { lastCallLabel(vm.calls, callParty.number) },
                 settings = settings,
-                onAnswer = { screen = "callActive" },
+                onAnswer = {
+                    if (settings.vibrateOnCall) CallVibrator.answered(context)
+                    screen = "callActive"
+                },
                 onDecline = { screen = "settings" },
                 onMessage = { sendSms(context, callParty.number) }
             )
@@ -221,7 +225,10 @@ private fun AppRoot(
             PreviewActiveCallScreen(
                 party = callParty,
                 settings = settings,
-                onHangUp = { screen = "settings" }
+                onHangUp = {
+                    if (settings.vibrateOnCall) CallVibrator.ended(context)
+                    screen = "settings"
+                }
             )
         }
         "manage" -> {

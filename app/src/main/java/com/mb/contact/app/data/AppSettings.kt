@@ -28,7 +28,11 @@ data class AppSettings(
     /** Sıralama: false = ada göre, true = soyada göre. */
     val sortByLastName: Boolean = false,
     /** İsim biçimi: false = "Ad Soyad", true = "Soyad, Ad". */
-    val lastNameFirst: Boolean = false
+    val lastNameFirst: Boolean = false,
+    /** Gelen çağrı: false = dokunarak cevapla/reddet, true = kaydırarak cevapla/reddet. */
+    val answerBySwipe: Boolean = false,
+    /** Görüşme cevaplandığında ve bittiğinde kısa titreşim. */
+    val vibrateOnCall: Boolean = true
 ) {
     companion object {
         // Yalnızca bu üç metin ayarlanabilir; buton, sekme, etiket, tarih, adres ve özet metinleri standart boyuttadır.
@@ -77,6 +81,8 @@ class SettingsRepository(private val context: Context) {
         val ONLY_WITH_PHONE = booleanPreferencesKey("only_with_phone")
         val SORT_BY_LAST = booleanPreferencesKey("sort_by_last_name")
         val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
+        val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
+        val VIBRATE_ON_CALL = booleanPreferencesKey("vibrate_on_call")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -92,7 +98,9 @@ class SettingsRepository(private val context: Context) {
             showPhoto = p[Keys.SHOW_PHOTO] ?: true,
             onlyWithPhone = p[Keys.ONLY_WITH_PHONE] ?: true,
             sortByLastName = p[Keys.SORT_BY_LAST] ?: false,
-            lastNameFirst = p[Keys.LAST_NAME_FIRST] ?: false
+            lastNameFirst = p[Keys.LAST_NAME_FIRST] ?: false,
+            answerBySwipe = p[Keys.ANSWER_BY_SWIPE] ?: false,
+            vibrateOnCall = p[Keys.VIBRATE_ON_CALL] ?: true
         )
     }
 
@@ -110,6 +118,8 @@ class SettingsRepository(private val context: Context) {
             p[Keys.ONLY_WITH_PHONE] = s.onlyWithPhone
             p[Keys.SORT_BY_LAST] = s.sortByLastName
             p[Keys.LAST_NAME_FIRST] = s.lastNameFirst
+            p[Keys.ANSWER_BY_SWIPE] = s.answerBySwipe
+            p[Keys.VIBRATE_ON_CALL] = s.vibrateOnCall
         }
     }
 }
