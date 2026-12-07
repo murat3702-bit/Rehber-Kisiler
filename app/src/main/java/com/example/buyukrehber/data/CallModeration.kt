@@ -3,6 +3,7 @@ package com.example.buyukrehber.data
 import android.content.ContentValues
 import android.content.Context
 import android.provider.BlockedNumberContract
+import android.telecom.TelecomManager
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -62,9 +63,19 @@ class CallPrefsRepository(private val context: Context) {
  */
 object SystemBlocklist {
 
-    /** Sistem listesine eklendiyse true; izin yok / cihaz engeli varsa false. */
+    /** Bu uygulama şu an varsayılan Telefon (arama) uygulaması mı? */
+    fun isDefaultDialer(context: Context): Boolean = try {
+        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == context.packageName
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * Sistem listesine eklendiyse true. Varsayılan telefon uygulaması değilse, izin yoksa veya
+     * cihaz (ColorOS vb.) engellerse sessizce false döner; çağıran uygulama içi listeye düşer.
+     */
     fun block(context: Context, number: String): Boolean = try {
-        if (!BlockedNumberContract.canCurrentUserBlockNumbers(context)) {
+        if (!isDefaultDialer(context) || !BlockedNumberContract.canCurrentUserBlockNumbers(context)) {
             false
         } else {
             val values = ContentValues().apply {
