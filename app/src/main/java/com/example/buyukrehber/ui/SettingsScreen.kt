@@ -1,5 +1,6 @@
 package com.example.buyukrehber.ui
 
+import com.mb.contact.app.BuildConfig
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
