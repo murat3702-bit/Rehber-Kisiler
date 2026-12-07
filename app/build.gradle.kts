@@ -3,9 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// GitHub Actions çalışma sayısına göre otomatik versiyon hesaplama
-val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-
 android {
     namespace = "com.example.buyukrehber"
     compileSdk = 34
@@ -14,8 +11,8 @@ android {
         applicationId = "com.example.buyukrehber"
         minSdk = 33
         targetSdk = 34
-        versionCode = runNumber
-        versionName = "1.0.$runNumber"
+        versionCode = 1
+        versionName = "1.01"
 
         // Çıktı dosyalarının ön adını "rehber" yapar (rehber-release.apk / rehber-debug.apk)
         base.archivesName.set("rehber")
