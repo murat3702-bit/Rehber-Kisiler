@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
+import android.telecom.VideoProfile
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +25,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.example.buyukrehber.data.Contact
+import com.example.buyukrehber.data.WA_BUSINESS_PACKAGE
+import com.example.buyukrehber.data.WA_PACKAGE
+import com.example.buyukrehber.data.WaKind
+import com.example.buyukrehber.data.WhatsAppEntry
 
 private fun toast(context: Context, message: String) {
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -260,5 +265,199 @@ fun openBlockedNumbers(context: Context) {
     }
     if (intent == null || !startSafely(context, intent)) {
         toast(context, "Engellenen numaralar ekranı açılamadı")
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Şebeke görüntülü arama (VoLTE / operatör video araması) — WhatsApp veya 3. parti uygulama DEĞİL
+// ---------------------------------------------------------------------------------------------
+
+private fun videoExtras(): Bundle = Bundle().apply {
+    putInt(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, VideoProfile.STATE_BIDIRECTIONAL)
+}
+
+/**
+ * Doğrudan şebeke görüntülü araması:
+ * 1) ACTION_CALL + EXTRA_START_CALL_WITH_VIDEO_STATE (STATE_BIDIRECTIONAL = 3) → stok çevirici / Telecom
+ * 2) TelecomManager.placeCall(uri, videoExtras) → uygulama seçimi olmadan sistem üzerinden
+ * 3) Genel ACTION_CALL (ACR Phone'a çözülmüyorsa)
+ * 4) ACTION_DIAL + aynı video extra'sı (çevirici numara yazılı açılır)
+ * Hiçbiri olmazsa kısa bilgi mesajı gösterilir. Operatör/cihaz VoLTE görüntülü aramayı
+ * desteklemiyorsa sistem aramayı sesli olarak başlatabilir; bu, telefonun kendi kararıdır.
+ */
+@SuppressLint("MissingPermission")
+fun placeVideoCall(context: Context, number: String) {
+    val uri = telUri(number)
+    val callIntent = Intent(Intent.ACTION_CALL, uri).apply {
+        putExtra(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, VideoProfile.STATE_BIDIRECTIONAL)
+    }
+
+    val hasPermission = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.CALL_PHONE
+    ) == PackageManager.PERMISSION_GRANTED
+
+    if (hasPermission) {
+        if (startWithStockDialer(context, callIntent)) return
+        try {
+            context.getSystemService(TelecomManager::class.java)?.let { telecom ->
+                telecom.placeCall(uri, videoExtras())
+                return
+            }
+        } catch (e: SecurityException) {
+            // izin geri alınmış olabilir → yedeğe düş
+        } catch (e: Exception) {
+            // cihaz/operatör kısıtlaması → yedeğe düş
+        }
+        if (startGenericExceptBlocked(context, callIntent)) return
+    }
+    dialVideo(context, number)
+}
+
+/** Görüntülü arama yedeği: çevirici numara yazılı ve video isteğiyle açılır. */
+private fun dialVideo(context: Context, number: String) {
+    val intent = Intent(Intent.ACTION_DIAL, telUri(number)).apply {
+        putExtra(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, VideoProfile.STATE_BIDIRECTIONAL)
+    }
+    if (startWithStockDialer(context, intent)) return
+    if (startGenericExceptBlocked(context, intent)) return
+    toast(context, "Görüntülü arama başlatılamadı")
+}
+
+/** "Görüntülü" kutucuğu için: CALL_PHONE varsa doğrudan şebeke görüntülü araması, yoksa izin ister. */
+@Composable
+fun rememberDirectVideoCall(): (String) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<String?>(null) }
+
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val number = pending
+        pending = null
+        if (number != null) {
+            if (granted) placeVideoCall(context, number) else dialVideo(context, number)
+        }
+    }
+
+    return remember(context, launcher) {
+        { number: String ->
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.CALL_PHONE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasPermission) {
+                placeVideoCall(context, number)
+            } else {
+                pending = number
+                launcher.launch(Manifest.permission.CALL_PHONE)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// WhatsApp: mesaj, sesli arama, görüntülü arama
+// ---------------------------------------------------------------------------------------------
+
+private fun isInstalled(context: Context, pkg: String): Boolean =
+    try {
+        context.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+/** Yüklü WhatsApp paketleri (önce normal WhatsApp, sonra Business). */
+private fun installedWhatsApps(context: Context): List<String> =
+    listOf(WA_PACKAGE, WA_BUSINESS_PACKAGE).filter { isInstalled(context, it) }
+
+/**
+ * wa.me için uluslararası, yalnızca rakam numara. Türkiye yerel biçimleri düzeltilir:
+ * "+90 532..." → "90532...", "0532..." → "90532...", "532..." (10 hane) → "90532...", "0090..." → "90...".
+ */
+fun whatsAppNumber(raw: String): String {
+    var d = raw.filter { it.isDigit() }
+    if (d.startsWith("00")) d = d.drop(2)
+    return when {
+        d.length == 11 && d.startsWith("0") -> "90" + d.drop(1)
+        d.length == 10 && d.startsWith("5") -> "90$d"
+        else -> d
+    }
+}
+
+/** Seçili numaraya ait WhatsApp satırı: önce son 10 hane eşleşmesi, kişinin tek numarası varsa ilk satır. */
+fun findWhatsAppEntry(
+    entries: List<WhatsAppEntry>,
+    kind: WaKind,
+    activeNumber: String,
+    singlePhone: Boolean
+): WhatsAppEntry? {
+    val ofKind = entries.filter { it.kind == kind }
+    if (ofKind.isEmpty()) return null
+    val tail = whatsAppNumber(activeNumber).takeLast(10)
+    return ofKind.firstOrNull { tail.length >= 7 && it.waNumber.takeLast(10) == tail }
+        ?: if (singlePhone) ofKind.first() else null
+}
+
+/** WhatsApp sohbetini doğrudan açar (wa.me bağlantısı WhatsApp paketine yönlendirilir). */
+fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry? = null): Boolean {
+    val apps = installedWhatsApps(context)
+    if (apps.isEmpty()) {
+        toast(context, "WhatsApp yüklü değil")
+        return false
+    }
+    // 1) Rehberdeki WhatsApp profil satırı varsa onu aç (doğrudan o kişinin sohbeti).
+    if (chatEntry != null && chatEntry.packageName in apps && startWhatsAppData(context, chatEntry)) {
+        return true
+    }
+    // 2) wa.me bağlantısı, WhatsApp paketiyle.
+    val clean = whatsAppNumber(number)
+    if (clean.isEmpty()) {
+        toast(context, "Geçerli bir numara yok")
+        return false
+    }
+    for (pkg in apps) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean")).setPackage(pkg)
+        if (startSafely(context, intent)) return true
+        val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).setPackage(pkg)
+        if (startSafely(context, sms)) return true
+    }
+    toast(context, "WhatsApp açılamadı")
+    return false
+}
+
+/** Rehberdeki WhatsApp veri satırını (Data._ID + MIME) WhatsApp'ta açar → doğrudan sohbet/arama. */
+private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean {
+    val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, entry.dataId)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, entry.mimeType)
+        setPackage(entry.packageName)
+    }
+    return startSafely(context, intent)
+}
+
+/**
+ * WhatsApp sesli ([WaKind.VOICE]) veya görüntülü ([WaKind.VIDEO]) arama.
+ * Rehberde ilgili kayıt varsa ACTION_VIEW + dataId ile doğrudan arama başlar; yoksa sohbet açılır
+ * ve kullanıcı bilgilendirilir.
+ */
+fun startWhatsAppCall(
+    context: Context,
+    kind: WaKind,
+    number: String,
+    entries: List<WhatsAppEntry>,
+    singlePhone: Boolean
+) {
+    val apps = installedWhatsApps(context)
+    if (apps.isEmpty()) {
+        toast(context, "WhatsApp yüklü değil")
+        return
+    }
+    val entry = findWhatsAppEntry(entries, kind, number, singlePhone)
+    if (entry != null && entry.packageName in apps && startWhatsAppData(context, entry)) return
+
+    val what = if (kind == WaKind.VIDEO) "görüntülü" else "sesli"
+    val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
+    if (openWhatsAppChat(context, number, chat)) {
+        toast(context, "Doğrudan $what arama kaydı yok; sohbet açıldı, aramayı oradan başlatın")
     }
 }

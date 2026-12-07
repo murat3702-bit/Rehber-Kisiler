@@ -108,6 +108,8 @@ import com.example.buyukrehber.data.ListModel
 import com.example.buyukrehber.data.TitleEntry
 import com.example.buyukrehber.data.filterContacts
 import com.example.buyukrehber.data.PhoneNumber
+import com.example.buyukrehber.data.WaKind
+import com.example.buyukrehber.data.WhatsAppEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -845,7 +847,7 @@ private fun FavoriteReorderRow(
 // Kişi detay alt sayfası: üstte avatar + ad + numara, altta yan yana ikon + yazı kutucukları
 // ---------------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ContactDetailSheet(
     contact: Contact,
@@ -859,6 +861,7 @@ private fun ContactDetailSheet(
     val tileColor = if (settings.darkTheme) colors.surfaceContainerHighest else colors.surface
     val iconTint = actionIconGreen(settings.darkTheme)
     val labelColor = actionLabelColor(settings.darkTheme)
+    val onVideoCall = rememberDirectVideoCall()
 
     // Seçili numara (varsayılan: ilk numara). Rehber yenilenip numara sayısı azalırsa sınırda tutulur.
     var selectedIndex by rememberSaveable(contact.key) { mutableStateOf(0) }
@@ -900,13 +903,20 @@ private fun ContactDetailSheet(
             )
             Spacer(Modifier.height(4.dp))
             // Seçili / aktif numara: liste ayarından bağımsız olarak burada her zaman görünür.
+            // "Kopyala" kutucuğu kaldırıldı: numaraya uzun basınca kopyalanır.
             Text(
                 text = active?.number.orEmpty(),
                 fontSize = settings.phoneSp.sp,
                 lineHeight = (settings.phoneSp * 1.35f).sp,
                 textAlign = TextAlign.Center,
                 color = colors.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { active?.let { copyNumber(context, it.number) } },
+                        onLongClickLabel = "Numarayı kopyala"
+                    )
             )
             active?.label?.let { label ->
                 Text(
@@ -942,21 +952,21 @@ private fun ContactDetailSheet(
                     modifier = Modifier.weight(1f)
                 )
                 ActionTile(
+                    label = "Görüntülü",
+                    icon = AppIcons.Videocam,
+                    tileColor = tileColor,
+                    iconTint = iconTint,
+                    labelColor = labelColor,
+                    onClick = { active?.let { onVideoCall(it.digits) } },
+                    modifier = Modifier.weight(1f)
+                )
+                ActionTile(
                     label = "Düzenle",
                     icon = Icons.Rounded.Edit,
                     tileColor = tileColor,
                     iconTint = iconTint,
                     labelColor = labelColor,
                     onClick = { editContact(context, contact) },
-                    modifier = Modifier.weight(1f)
-                )
-                ActionTile(
-                    label = "Kopyala",
-                    icon = AppIcons.ContentCopy,
-                    tileColor = tileColor,
-                    iconTint = iconTint,
-                    labelColor = labelColor,
-                    onClick = { active?.let { copyNumber(context, it.number) } },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -991,6 +1001,19 @@ private fun ContactDetailSheet(
                 }
             }
 
+            // WhatsApp kartı: numarası olan her kişide görünür; rehberdeki WhatsApp kayıtları
+            // (detaylar yüklenince) varsa doğrudan sohbet / sesli / görüntülü arama açılır.
+            if (active != null) {
+                WhatsAppCard(
+                    number = active.digits,
+                    entries = details?.whatsapp.orEmpty(),
+                    singlePhone = contact.phones.size == 1,
+                    tileColor = tileColor,
+                    iconTint = iconTint,
+                    labelColor = labelColor
+                )
+            }
+
             // Rehberde kayıtlı diğer bilgiler: yalnızca dolu olanlar gösterilir.
             details?.let { d ->
                 if (!d.isEmpty) {
@@ -1004,6 +1027,61 @@ private fun ContactDetailSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+/** WhatsApp bölümü: Mesaj gönder · Sesli ara · Görüntülü ara (üstteki 4 kutucuktan bağımsız). */
+@Composable
+private fun WhatsAppCard(
+    number: String,
+    entries: List<WhatsAppEntry>,
+    singlePhone: Boolean,
+    tileColor: Color,
+    iconTint: Color,
+    labelColor: Color
+) {
+    val context = LocalContext.current
+    DetailCard("WhatsApp", tileColor) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ActionTile(
+                label = "Mesaj gönder",
+                icon = AppIcons.MessageBubble,
+                tileColor = Color.Transparent,
+                iconTint = iconTint,
+                labelColor = labelColor,
+                onClick = {
+                    val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
+                    openWhatsAppChat(context, number, chat)
+                },
+                modifier = Modifier.weight(1f),
+                labelMaxLines = 2
+            )
+            ActionTile(
+                label = "Sesli ara",
+                icon = Icons.Rounded.Call,
+                tileColor = Color.Transparent,
+                iconTint = iconTint,
+                labelColor = labelColor,
+                onClick = { startWhatsAppCall(context, WaKind.VOICE, number, entries, singlePhone) },
+                modifier = Modifier.weight(1f),
+                labelMaxLines = 2
+            )
+            ActionTile(
+                label = "Görüntülü ara",
+                icon = AppIcons.Videocam,
+                tileColor = Color.Transparent,
+                iconTint = iconTint,
+                labelColor = labelColor,
+                onClick = { startWhatsAppCall(context, WaKind.VIDEO, number, entries, singlePhone) },
+                modifier = Modifier.weight(1f),
+                labelMaxLines = 2
+            )
         }
     }
 }
@@ -1216,7 +1294,8 @@ private fun ActionTile(
     iconTint: Color,
     labelColor: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    labelMaxLines: Int = 1
 ) {
     Column(
         modifier = modifier
@@ -1240,7 +1319,8 @@ private fun ActionTile(
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = labelColor,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = labelMaxLines,
             overflow = TextOverflow.Ellipsis
         )
     }
