@@ -154,13 +154,13 @@ fun DialpadSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 8.dp)
         ) {
             // Yazılan numara (büyük, ince, ortalı)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 96.dp)
+                    .heightIn(min = 64.dp)
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -189,7 +189,7 @@ fun DialpadSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 176.dp)
+                            .heightIn(max = 140.dp)
                     ) {
                         items(matches, key = { it.key }) { m ->
                             DialMatchRow(
@@ -246,7 +246,7 @@ fun DialpadSheet(
                 }
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(56.dp)
                         .clip(CircleShape)
                         .background(DialpadCallGreen)
                         .clickable(role = Role.Button, onClickLabel = "Ara") {
@@ -263,7 +263,7 @@ fun DialpadSheet(
                         Icons.Rounded.Call,
                         contentDescription = "Ara",
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
                 // Geri silme: arama ikonunun sağında
@@ -309,7 +309,7 @@ private fun DialKey(
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier
-            .height(76.dp)
+            .height(60.dp)
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -317,8 +317,8 @@ private fun DialKey(
     ) {
         Text(
             def.digit,
-            fontSize = 36.sp,
-            lineHeight = 40.sp,
+            fontSize = 32.sp,
+            lineHeight = 36.sp,
             fontWeight = FontWeight.Light,
             color = colors.onSurface
         )
@@ -332,8 +332,8 @@ private fun DialKey(
         } else {
             Text(
                 def.letters,
-                fontSize = 13.sp,
-                lineHeight = 14.sp,
+                fontSize = 12.sp,
+                lineHeight = 13.sp,
                 color = colors.onSurfaceVariant
             )
         }
