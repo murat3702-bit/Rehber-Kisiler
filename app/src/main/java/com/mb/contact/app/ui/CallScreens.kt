@@ -2,6 +2,7 @@ package com.mb.contact.app.ui
 
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -451,6 +452,12 @@ fun ActiveCallScreen(
     var keypad by rememberSaveable { mutableStateOf(false) }
     var dtmf by rememberSaveable { mutableStateOf("") }
 
+    // Klavye açıkken sistem geri tuşu/hareketi önce klavyeyi kapatır.
+    BackHandler(enabled = keypad) {
+        keypad = false
+        onKeypadChanged(false)
+    }
+
     val statusText = remember(onHold, bluetooth, speaker, muted) {
         val parts = buildList {
             if (onHold) add("Beklemede")
@@ -549,6 +556,8 @@ fun ActiveCallScreen(
                             safely { onDtmfStart(key[0]) }
                         },
                         onKeyUp = { safely(onDtmfStop) },
+                        onBackspace = { dtmf = dtmf.dropLast(1) },
+                        onClear = { dtmf = "" },
                         onClose = {
                             keypad = false
                             onKeypadChanged(false)
@@ -644,24 +653,60 @@ private fun InCallKeypad(
     phoneSp: Int,
     onKeyDown: (String) -> Unit,
     onKeyUp: () -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
     onClose: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            if (typed.isEmpty()) " " else typed,
-            fontSize = phoneSp.sp,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.heightIn(min = 28.dp)
-        )
+        // Girilen tuşlar ortada, geri (sil) tuşu sağda. Uzun basış tümünü siler.
+        // Not: Karşı tarafa gönderilmiş DTMF tonları geri alınamaz; silme yalnızca ekrandaki diziyi düzeltir.
+        Box(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (typed.isEmpty()) " " else typed,
+                fontSize = phoneSp.sp,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 56.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 4.dp)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .semantics {
+                        contentDescription = "Sil"
+                        onClick(label = "Sil") { safely(onBackspace); true }
+                    }
+                    .pointerInput(typed.isEmpty()) {
+                        if (typed.isNotEmpty()) {
+                            detectTapGestures(
+                                onTap = { safely(onBackspace) },
+                                onLongPress = { safely(onClear) }
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    AppIcons.Backspace,
+                    contentDescription = null,
+                    tint = if (typed.isEmpty()) Color(0xFF5A5A5E) else Color.White,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
         Spacer(Modifier.size(8.dp))
         KeypadRows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { key ->
                     Box(
                         modifier = Modifier
-                            .size(width = 76.dp, height = 52.dp)
+                            .size(width = 80.dp, height = 56.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .semantics { contentDescription = "Tuş $key" }
                             .pointerInput(key) {
@@ -676,7 +721,7 @@ private fun InCallKeypad(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(key, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                        Text(key, fontSize = 28.sp, fontWeight = FontWeight.Medium, color = Color.White)
                     }
                 }
             }
