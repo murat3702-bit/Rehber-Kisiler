@@ -68,6 +68,14 @@ fun callGreen(darkTheme: Boolean): Color =
 fun actionIconGreen(darkTheme: Boolean): Color =
     if (darkTheme) Color(0xFF34C759) else Color(0xFF2E7D32)
 
+/** Kişi detayındaki WhatsApp / e-posta / adres / özel gün ikonları: üstteki ana aksiyonlardan daha yumuşak yeşil. */
+fun detailSoftGreen(darkTheme: Boolean): Color =
+    if (darkTheme) Color(0xFF58B07C) else Color(0xFF3D8B5C)
+
+/** Satır sonundaki kopyala ikonları: göz yormayan nötr açık gri (koyu temada #A3A3A3). */
+fun copyIconGray(darkTheme: Boolean): Color =
+    if (darkTheme) Color(0xFFA3A3A3) else Color(0xFF757575)
+
 /**
  * BottomSheet aksiyon kutucuklarındaki etiket rengi: koyu (OLED) temada beyaz.
  * Açık temada kutucuklar beyaz olduğundan yazı okunabilsin diye siyah kullanılır.
@@ -242,9 +250,9 @@ fun AlphabetStrip(
             ) {
                 Text(
                     text = letter,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.outline
                 )
             }
         }

@@ -42,8 +42,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
@@ -79,6 +77,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -685,20 +685,32 @@ private fun ContactRow(
     val phoneSp = settings.phoneSp
     // Yalnızca satır boşlukları ve avatar yazı boyutuyla ölçeklenir; arama ikonu sabit/standart boyuttadır.
     // Büyük puntolarda ilk satırın üstü kırpılmasın diye dikey boşluk cömert tutulur.
-    val vPad = remember(nameSp) { maxOf(12f, nameSp * 0.5f).dp }
-    val avatarSize = remember(nameSp) { (nameSp * 1.5f).coerceIn(44f, 56f).dp }
-    val gap = remember(nameSp, phoneSp) { (maxOf(nameSp, phoneSp) * 0.1f).dp }
+    val vPad = remember(nameSp) { maxOf(10f, nameSp * 0.42f).dp }
+    val avatarSize = remember(nameSp) { (nameSp * 1.5f).coerceIn(44f, 52f).dp }
+    val gap = remember(nameSp, phoneSp) { (maxOf(nameSp, phoneSp) * 0.08f).dp }
+    // Kompakt liste: satırlar arasında avatarın sağından başlayan ince ayırıcı çizgi (tek draw çağrısı).
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
+    val dividerStart = 16.dp + avatarSize + 16.dp
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .drawBehind {
+                val y = size.height - 0.5.dp.toPx()
+                drawLine(
+                    color = dividerColor,
+                    start = Offset(dividerStart.toPx(), y),
+                    end = Offset(size.width - endPad.toPx(), y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
             // Tek dokunma: kişi kartı. Uzun basma: favoriye ekle / favoriden kaldır.
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 onLongClickLabel = if (isFavorite) "Favorilerden kaldır" else "Favorilere ekle"
             )
-            .heightIn(min = 64.dp)
+            .heightIn(min = 60.dp)
             .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -715,8 +727,7 @@ private fun ContactRow(
                 fontSize = nameSp.sp,
                 lineHeight = (nameSp * 1.4f).sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+                // Uzun isimler kırpılmadan alt satıra sarar.
                 color = MaterialTheme.colorScheme.onBackground
             )
             if (settings.showNumberInList) {
@@ -882,6 +893,8 @@ private fun ContactDetailSheet(
     val colors = MaterialTheme.colorScheme
     val tileColor = if (settings.darkTheme) colors.surfaceContainerHighest else colors.surface
     val iconTint = actionIconGreen(settings.darkTheme)
+    val softGreen = detailSoftGreen(settings.darkTheme)
+    val copyTint = copyIconGray(settings.darkTheme)
     val labelColor = actionLabelColor(settings.darkTheme)
     val onVideoCall = rememberDirectVideoCall()
 
@@ -1037,7 +1050,7 @@ private fun ContactDetailSheet(
                     entries = details?.whatsapp.orEmpty(),
                     singlePhone = contact.phones.size == 1,
                     tileColor = tileColor,
-                    iconTint = iconTint,
+                    iconTint = softGreen,
                     labelColor = labelColor
                 )
             }
@@ -1048,7 +1061,8 @@ private fun ContactDetailSheet(
                     ContactDetailSections(
                         details = d,
                         tileColor = tileColor,
-                        iconTint = iconTint,
+                        iconTint = softGreen,
+                        copyTint = copyTint,
                         onEmail = { sendEmail(context, it) },
                         onMap = { openMap(context, it) },
                         onCopy = { label, text -> copyText(context, label, text, "$label kopyalandı") }
@@ -1079,7 +1093,7 @@ private fun WhatsAppCard(
         ) {
             ActionTile(
                 label = "Mesaj gönder",
-                icon = AppIcons.MessageBubble,
+                icon = AppIcons.OutlinedMessage,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
                 labelColor = labelColor,
@@ -1092,7 +1106,7 @@ private fun WhatsAppCard(
             )
             ActionTile(
                 label = "Sesli ara",
-                icon = Icons.Rounded.Call,
+                icon = AppIcons.OutlinedCall,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
                 labelColor = labelColor,
@@ -1102,7 +1116,7 @@ private fun WhatsAppCard(
             )
             ActionTile(
                 label = "Görüntülü ara",
-                icon = AppIcons.Videocam,
+                icon = AppIcons.OutlinedVideocam,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
                 labelColor = labelColor,
@@ -1120,17 +1134,18 @@ private fun ContactDetailSections(
     details: ContactDetails,
     tileColor: Color,
     iconTint: Color,
+    copyTint: Color,
     onEmail: (String) -> Unit,
     onMap: (String) -> Unit,
     onCopy: (label: String, text: String) -> Unit
 ) {
     if (details.emails.isNotEmpty()) {
-        DetailCard("E-posta", tileColor, icon = Icons.Rounded.Email, iconTint = iconTint) {
+        DetailCard("E-posta", tileColor, icon = AppIcons.OutlinedMail, iconTint = iconTint) {
             details.emails.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(
                     item = item,
-                    iconTint = iconTint,
+                    copyTint = copyTint,
                     onClick = { onEmail(item.value) },
                     onCopy = { onCopy("E-posta adresi", item.value) }
                 )
@@ -1138,12 +1153,12 @@ private fun ContactDetailSections(
         }
     }
     if (details.addresses.isNotEmpty()) {
-        DetailCard("Adres", tileColor, icon = Icons.Rounded.LocationOn, iconTint = iconTint) {
+        DetailCard("Adres", tileColor, icon = AppIcons.OutlinedLocation, iconTint = iconTint) {
             details.addresses.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(
                     item = item,
-                    iconTint = iconTint,
+                    copyTint = copyTint,
                     onClick = { onMap(item.value) },
                     onCopy = { onCopy("Adres", item.value) }
                 )
@@ -1151,10 +1166,10 @@ private fun ContactDetailSections(
         }
     }
     if (details.events.isNotEmpty()) {
-        DetailCard("Doğum günü ve özel günler", tileColor) {
+        DetailCard("Doğum günü ve özel günler", tileColor, icon = AppIcons.OutlinedGift, iconTint = iconTint) {
             details.events.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
-                DetailRow(item = item, iconTint = iconTint)
+                DetailRow(item = item, copyTint = copyTint)
             }
         }
     }
@@ -1162,7 +1177,7 @@ private fun ContactDetailSections(
         DetailCard("Şirket / Unvan", tileColor) {
             details.organizations.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
-                DetailRow(item = item, iconTint = iconTint)
+                DetailRow(item = item, copyTint = copyTint)
             }
         }
     }
@@ -1170,7 +1185,7 @@ private fun ContactDetailSections(
         DetailCard("Not", tileColor) {
             details.notes.forEachIndexed { i, note ->
                 if (i > 0) DetailDivider()
-                DetailRow(item = DetailItem(note, null), iconTint = iconTint)
+                DetailRow(item = DetailItem(note, null), copyTint = copyTint)
             }
         }
     }
@@ -1240,7 +1255,7 @@ private fun DetailDivider() {
 @Composable
 private fun DetailRow(
     item: DetailItem,
-    iconTint: Color,
+    copyTint: Color,
     onClick: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null
 ) {
@@ -1278,9 +1293,9 @@ private fun DetailRow(
         if (onCopy != null) {
             IconButton(onClick = onCopy) {
                 Icon(
-                    AppIcons.ContentCopy,
+                    AppIcons.OutlinedCopy,
                     contentDescription = "Kopyala",
-                    tint = iconTint,
+                    tint = copyTint,
                     modifier = Modifier.size(20.dp)
                 )
             }

@@ -2,6 +2,8 @@ package com.example.buyukrehber.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
@@ -22,7 +24,90 @@ private fun simpleIcon(name: String, pathData: String): ImageVector =
         fill = SolidColor(Color.Black)
     ).build()
 
+/**
+ * İnce çizgili (outline) ikon: dolgu yok, 1.8 birimlik yuvarlak uçlu çizgi. Kişi detay ekranındaki
+ * WhatsApp / e-posta / adres / özel gün / kopyala ikonları için; renk Icon(tint = ...) ile verilir.
+ */
+private fun outlineIcon(name: String, pathData: String): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).addPath(
+        pathData = addPathNodes(pathData),
+        fill = null,
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.8f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round
+    ).build()
+
 object AppIcons {
+
+    /** Çizgili mesaj balonu (WhatsApp "Mesaj gönder"). */
+    val OutlinedMessage: ImageVector by lazy {
+        outlineIcon(
+            "OutlinedMessage",
+            "M5,3h14c1.1,0 2,0.9 2,2v10c0,1.1 -0.9,2 -2,2H8l-5,4V5c0,-1.1 0.9,-2 2,-2z" +
+                "M7.5,8h9M7.5,12h5.5"
+        )
+    }
+
+    /** Çizgili telefon ahizesi (WhatsApp "Sesli ara"). */
+    val OutlinedCall: ImageVector by lazy {
+        outlineIcon(
+            "OutlinedCall",
+            "M21,16.92v3a2,2 0 0 1 -2.18,2 19.79,19.79 0 0 1 -8.63,-3.07 19.5,19.5 0 0 1 -6,-6 19.79,19.79 0 0 1 -3.07,-8.67A2,2 0 0 1 3.11,2h3a2,2 0 0 1 2,1.72 12.84,12.84 0 0 0 0.7,2.81 2,2 0 0 1 -0.45,2.11L7.09,9.91a16,16 0 0 0 6,6l1.27,-1.27a2,2 0 0 1 2.11,-0.45 12.84,12.84 0 0 0 2.81,0.7A2,2 0 0 1 21,16.92z"
+        )
+    }
+
+    /** Çizgili video kamera (WhatsApp "Görüntülü ara"). */
+    val OutlinedVideocam: ImageVector by lazy {
+        outlineIcon(
+            "OutlinedVideocam",
+            "M3,6h11c1.1,0 2,0.9 2,2v8c0,1.1 -0.9,2 -2,2H3c-1.1,0 -2,-0.9 -2,-2V8c0,-1.1 0.9,-2 2,-2z" +
+                "M23,7.5l-7,4.5 7,4.5z"
+        )
+    }
+
+    /** Çizgili zarf (e-posta). */
+    val OutlinedMail: ImageVector by lazy {
+        outlineIcon(
+            "OutlinedMail",
+            "M4,4h16c1.1,0 2,0.9 2,2v12c0,1.1 -0.9,2 -2,2H4c-1.1,0 -2,-0.9 -2,-2V6c0,-1.1 0.9,-2 2,-2z" +
+                "M22,6l-10,7L2,6"
+        )
+    }
+
+    /** Çizgili konum iğnesi (adres). */
+    val OutlinedLocation: ImageVector by lazy {
+        outlineIcon(
+            "OutlinedLocation",
+            "M20,10c0,6.5 -8,12 -8,12s-8,-5.5 -8,-12a8,8 0 0 1 16,0z" +
+                "M12,7a3,3 0 1 0 0,6a3,3 0 1 0 0,-6z"
+        )
+    }
+
+    /** Çizgili hediye kutusu (doğum günü ve özel günler). */
+    val OutlinedGift: ImageVector by lazy {
+        outlineIcon(
+            "OutlinedGift",
+            "M20,12v10H4V12M2,7h20v5H2zM12,22V7" +
+                "M12,7H7.5a2.5,2.5 0 0 1 0,-5C11,2 12,7 12,7z" +
+                "M12,7h4.5a2.5,2.5 0 0 0 0,-5C13,2 12,7 12,7z"
+        )
+    }
+
+    /** Çizgili kopyala (iki sayfa). */
+    val OutlinedCopy: ImageVector by lazy {
+        outlineIcon(
+            "OutlinedCopy",
+            "M11,9h8c1.1,0 2,0.9 2,2v8c0,1.1 -0.9,2 -2,2h-8c-1.1,0 -2,-0.9 -2,-2v-8c0,-1.1 0.9,-2 2,-2z" +
+                "M5,15H4c-1.1,0 -2,-0.9 -2,-2V4c0,-1.1 0.9,-2 2,-2h9c1.1,0 2,0.9 2,2v1"
+        )
+    }
 
     /** Dolu mesaj balonu. */
     val MessageBubble: ImageVector by lazy {
