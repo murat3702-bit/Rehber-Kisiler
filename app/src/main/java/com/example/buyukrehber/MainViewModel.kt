@@ -19,6 +19,8 @@ import com.example.buyukrehber.data.CallEntry
 import com.example.buyukrehber.data.CallGroup
 import com.example.buyukrehber.data.CallLogRepository
 import com.example.buyukrehber.data.CallPrefsRepository
+import com.example.buyukrehber.data.ContactDetails
+import com.example.buyukrehber.data.ContactDetailsRepository
 import com.example.buyukrehber.data.Contact
 import com.example.buyukrehber.data.EmptyListModel
 import com.example.buyukrehber.data.ListModel
@@ -78,6 +80,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Tuş takımı "son aranan" için. */
     var lastDialed by mutableStateOf<String?>(null)
+        private set
+
+    // Kişi detayları (e-posta, adres...): kişiye ilk dokunulunca çekilir, sonra önbellekten gelir.
+    private val detailsCache = HashMap<Long, ContactDetails>()
+
+    /** Rehber yeniden okununca artar; açık detay sayfası bunu görünce bilgilerini tazeler. */
+    var detailsVersion by mutableStateOf(0)
         private set
 
     private var contactsRead = false
@@ -169,6 +178,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (granted(Manifest.permission.READ_CALL_LOG)) ensureCalls()
     }
 
+    /** Önbellekteki kişi detayı (varsa anında); yoksa null. */
+    fun cachedDetails(id: Long): ContactDetails? = detailsCache[id]
+
+    /** Kişi detaylarını (arka planda) okur ve önbelleğe alır. */
+    suspend fun loadDetails(id: Long): ContactDetails {
+        detailsCache[id]?.let { return it }
+        val details = ContactDetailsRepository.load(getApplication(), id)
+        detailsCache[id] = details
+        return details
+    }
+
     /** Rehber hiç okunmadıysa (ve okuma sürmüyorsa) okur; aksi halde önbellek kullanılır. */
     fun ensureContacts() {
         if (!contactsRead && loadJob?.isActive != true) loadContacts()
@@ -199,6 +219,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             contacts = ContactsRepository.load(getApplication())
+            detailsCache.clear()
+            detailsVersion++
             contactsRead = true
             refreshContactsModel()
             refreshGroups()

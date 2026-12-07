@@ -142,6 +142,30 @@ fun sendSms(context: Context, number: String) {
     }
 }
 
+fun sendEmail(context: Context, address: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", address, null)))
+    } catch (e: ActivityNotFoundException) {
+        toast(context, "E-posta uygulaması bulunamadı")
+    }
+}
+
+fun openMap(context: Context, address: String) {
+    val query = address.replace('\n', ' ').trim()
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))))
+    } catch (e: ActivityNotFoundException) {
+        toast(context, "Harita uygulaması bulunamadı")
+    }
+}
+
+/** Metni panoya kopyalar ve [message] ile bildirir. */
+fun copyText(context: Context, label: String, text: String, message: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    toast(context, message)
+}
+
 fun editContact(context: Context, contact: Contact) {
     val key = contact.lookupKey
     val uri: Uri = (if (!key.isNullOrEmpty()) {

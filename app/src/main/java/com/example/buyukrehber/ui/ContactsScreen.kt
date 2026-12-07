@@ -17,6 +17,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +52,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -64,6 +66,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,7 +98,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.example.buyukrehber.MainViewModel
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.Contact
+import com.example.buyukrehber.data.ContactDetails
 import com.example.buyukrehber.data.ContactEntry
+import com.example.buyukrehber.data.DetailItem
 import com.example.buyukrehber.data.FavHeader
 import com.example.buyukrehber.data.LetterEntry
 import com.example.buyukrehber.data.ListEntry
@@ -320,6 +325,7 @@ fun ContactsTab(
     selected?.let { c ->
         ContactDetailSheet(
             contact = c,
+            vm = vm,
             settings = settings,
             onCall = directCall,
             onDismiss = {
@@ -843,6 +849,7 @@ private fun FavoriteReorderRow(
 @Composable
 private fun ContactDetailSheet(
     contact: Contact,
+    vm: MainViewModel,
     settings: AppSettings,
     onCall: (String) -> Unit,
     onDismiss: () -> Unit
@@ -857,6 +864,15 @@ private fun ContactDetailSheet(
     var selectedIndex by rememberSaveable(contact.key) { mutableStateOf(0) }
     val safeIndex = selectedIndex.coerceIn(0, (contact.phones.size - 1).coerceAtLeast(0))
     val active: PhoneNumber? = contact.phones.getOrNull(safeIndex)
+
+    // Detaylar kişiye dokununca arka planda çekilir; önbellekteyse ilk karede hazırdır.
+    val details by produceState<ContactDetails?>(
+        initialValue = vm.cachedDetails(contact.id),
+        contact.id,
+        vm.detailsVersion
+    ) {
+        value = vm.loadDetails(contact.id)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -973,6 +989,173 @@ private fun ContactDetailSheet(
                         )
                     }
                 }
+            }
+
+            // Rehberde kayıtlı diğer bilgiler: yalnızca dolu olanlar gösterilir.
+            details?.let { d ->
+                if (!d.isEmpty) {
+                    ContactDetailSections(
+                        details = d,
+                        tileColor = tileColor,
+                        iconTint = iconTint,
+                        onEmail = { sendEmail(context, it) },
+                        onMap = { openMap(context, it) },
+                        onCopy = { label, text -> copyText(context, label, text, "$label kopyalandı") }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** E-posta, adres, özel günler, şirket/unvan ve notlar: dolu bölümler koyu kartlar halinde. */
+@Composable
+private fun ContactDetailSections(
+    details: ContactDetails,
+    tileColor: Color,
+    iconTint: Color,
+    onEmail: (String) -> Unit,
+    onMap: (String) -> Unit,
+    onCopy: (label: String, text: String) -> Unit
+) {
+    if (details.emails.isNotEmpty()) {
+        DetailCard("E-posta", tileColor) {
+            details.emails.forEachIndexed { i, item ->
+                if (i > 0) DetailDivider()
+                DetailRow(
+                    item = item,
+                    iconTint = iconTint,
+                    onClick = { onEmail(item.value) },
+                    onCopy = { onCopy("E-posta adresi", item.value) }
+                )
+            }
+        }
+    }
+    if (details.addresses.isNotEmpty()) {
+        DetailCard("Adres", tileColor) {
+            details.addresses.forEachIndexed { i, item ->
+                if (i > 0) DetailDivider()
+                DetailRow(
+                    item = item,
+                    iconTint = iconTint,
+                    onClick = { onMap(item.value) },
+                    onCopy = { onCopy("Adres", item.value) }
+                )
+            }
+        }
+    }
+    if (details.events.isNotEmpty()) {
+        DetailCard("Doğum günü ve özel günler", tileColor) {
+            details.events.forEachIndexed { i, item ->
+                if (i > 0) DetailDivider()
+                DetailRow(item = item, iconTint = iconTint)
+            }
+        }
+    }
+    if (details.organizations.isNotEmpty()) {
+        DetailCard("Şirket / Unvan", tileColor) {
+            details.organizations.forEachIndexed { i, item ->
+                if (i > 0) DetailDivider()
+                DetailRow(item = item, iconTint = iconTint)
+            }
+        }
+    }
+    if (details.notes.isNotEmpty()) {
+        DetailCard("Not", tileColor) {
+            details.notes.forEachIndexed { i, note ->
+                if (i > 0) DetailDivider()
+                DetailRow(item = DetailItem(note, null), iconTint = iconTint)
+            }
+        }
+    }
+}
+
+/** Başlık + koyu yuvarlak köşeli kart (aksiyon kutucuklarıyla aynı yüzey rengi). */
+@Composable
+private fun DetailCard(
+    title: String,
+    tileColor: Color,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Spacer(Modifier.height(20.dp))
+    Text(
+        text = title,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, bottom = 8.dp)
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(tileColor),
+        content = content
+    )
+}
+
+@Composable
+private fun DetailDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
+}
+
+/**
+ * Tek bilgi satırı (etiket üstte, değer altta). [onClick] varsa satır dokunulabilir (e-posta / harita),
+ * [onCopy] varsa sağda kopyala ikonu çıkar; satıra uzun basmak da kopyalar.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DetailRow(
+    item: DetailItem,
+    iconTint: Color,
+    onClick: (() -> Unit)? = null,
+    onCopy: (() -> Unit)? = null
+) {
+    val colors = MaterialTheme.colorScheme
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .let {
+            if (onClick != null || onCopy != null) {
+                it.combinedClickable(
+                    enabled = true,
+                    role = Role.Button,
+                    onClick = { onClick?.invoke() },
+                    onLongClick = onCopy,
+                    onLongClickLabel = if (onCopy != null) "Kopyala" else null
+                )
+            } else {
+                it
+            }
+        }
+        .padding(start = 16.dp, end = if (onCopy != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp)
+
+    Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            item.label?.let { label ->
+                Text(text = label, fontSize = 14.sp, color = colors.onSurfaceVariant)
+            }
+            Text(
+                text = item.value,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                color = colors.onSurface
+            )
+        }
+        if (onCopy != null) {
+            IconButton(onClick = onCopy) {
+                Icon(
+                    AppIcons.ContentCopy,
+                    contentDescription = "Kopyala",
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
