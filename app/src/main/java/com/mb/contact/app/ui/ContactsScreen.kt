@@ -1107,7 +1107,7 @@ private fun WhatsAppCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ActionTile(
-                label = "Mesaj gönder",
+                label = "Mesaj",
                 icon = AppIcons.OutlinedMessage,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
@@ -1116,8 +1116,7 @@ private fun WhatsAppCard(
                     val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
                     openWhatsAppChat(context, number, chat)
                 },
-                modifier = Modifier.weight(1f),
-                labelMaxLines = 2
+                modifier = Modifier.weight(1f)
             )
             ActionTile(
                 label = "Sesli ara",
@@ -1126,18 +1125,16 @@ private fun WhatsAppCard(
                 iconTint = iconTint,
                 labelColor = labelColor,
                 onClick = { startWhatsAppCall(context, WaKind.VOICE, number, entries, singlePhone) },
-                modifier = Modifier.weight(1f),
-                labelMaxLines = 2
+                modifier = Modifier.weight(1f)
             )
             ActionTile(
-                label = "Görüntülü ara",
+                label = "Görüntülü",
                 icon = AppIcons.OutlinedVideocam,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
                 labelColor = labelColor,
                 onClick = { startWhatsAppCall(context, WaKind.VIDEO, number, entries, singlePhone) },
-                modifier = Modifier.weight(1f),
-                labelMaxLines = 2
+                modifier = Modifier.weight(1f)
             )
         }
     }
