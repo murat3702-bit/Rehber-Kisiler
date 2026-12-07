@@ -9,10 +9,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.buyukrehber.data.AppSettings
 import com.example.buyukrehber.data.CallEntry
 import com.example.buyukrehber.data.CallLogRepository
+import com.example.buyukrehber.data.CallPrefsRepository
 import com.example.buyukrehber.data.Contact
 import com.example.buyukrehber.data.ContactsRepository
 import com.example.buyukrehber.data.FavoritesRepository
 import com.example.buyukrehber.data.SettingsRepository
+import com.example.buyukrehber.data.SystemBlocklist
+import com.example.buyukrehber.data.normalizePhone
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,11 +25,19 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Engelleme sonucu: sistem listesine mi, yalnızca uygulama içi listeye mi yazıldı. */
+enum class BlockResult { SYSTEM, APP, MIXED }
+
+/** Silme sonucu: çağrı kaydından mı silindi, yalnızca uygulama listesinden mi kaldırıldı. */
+enum class DeleteResult { SYSTEM, APP_ONLY }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val settingsRepo = SettingsRepository(app)
     private val favoritesRepo = FavoritesRepository(app)
+    private val callPrefs = CallPrefsRepository(app)
 
     private val _settings = MutableStateFlow<AppSettings?>(null)
     /** null = henüz diskten okunmadı. */
@@ -39,6 +51,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var calls by mutableStateOf<List<CallEntry>>(emptyList())
         private set
     var callsLoaded by mutableStateOf(false)
+        private set
+
+    /** Engelli numaralar (normalize, son 10 hane): sistem listesi (okunabiliyorsa) + uygulama içi liste. */
+    var blockedNumbers by mutableStateOf<Set<String>>(emptySet())
         private set
 
     var permissionAsked by mutableStateOf(false)
@@ -55,6 +71,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var callsJob: Job? = null
 
     init {
+        loadBlocked()
         viewModelScope.launch {
             _settings.value = settingsRepo.settingsFlow.first()
             // Her değişiklik anında ekrana yansır, arka planda kalıcı olarak yazılır.
@@ -91,8 +108,79 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadCalls() {
         callsJob?.cancel()
         callsJob = viewModelScope.launch {
-            calls = CallLogRepository.load(getApplication())
+            val hidden = callPrefs.hiddenFlow.first()
+            calls = CallLogRepository.load(getApplication()).filter { it.id !in hidden }
             callsLoaded = true
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Arama satırı menüsü: engelle / engeli kaldır / sil
+    // ---------------------------------------------------------------------------------------------
+
+    fun loadBlocked() {
+        viewModelScope.launch {
+            val system = withContext(Dispatchers.IO) { SystemBlocklist.loadAll(getApplication()) }
+            blockedNumbers = callPrefs.blockedFlow.first() + system
+        }
+    }
+
+    fun isBlocked(number: String): Boolean = normalizePhone(number) in blockedNumbers
+
+    /** Numaraları sistem engel listesine ekler; yazılamayanlar uygulama içi listeye kaydedilir. */
+    fun blockNumbers(numbers: List<String>, onDone: (BlockResult) -> Unit) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val inApp = ArrayList<String>()
+            var systemCount = 0
+            for (n in numbers.distinctBy { normalizePhone(it) }) {
+                val ok = withContext(Dispatchers.IO) { SystemBlocklist.block(app, n) }
+                if (ok) systemCount++ else inApp += n
+            }
+            callPrefs.addBlocked(inApp)
+            loadBlocked()
+            onDone(
+                when {
+                    inApp.isEmpty() -> BlockResult.SYSTEM
+                    systemCount == 0 -> BlockResult.APP
+                    else -> BlockResult.MIXED
+                }
+            )
+        }
+    }
+
+    /** Engeli kaldırır. Hâlâ engelli kalan (sistemden kaldırılamayan) numara varsa true döner. */
+    fun unblockNumbers(numbers: List<String>, onDone: (stillBlocked: Boolean) -> Unit) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            withContext(Dispatchers.IO) { numbers.forEach { SystemBlocklist.unblock(app, it) } }
+            callPrefs.removeBlocked(numbers)
+            val system = withContext(Dispatchers.IO) { SystemBlocklist.loadAll(app) }
+            blockedNumbers = callPrefs.blockedFlow.first() + system
+            onDone(numbers.any { isBlocked(it) })
+        }
+    }
+
+    /**
+     * Verilen arama kayıtlarını siler ve listeyi anında günceller. [hideOnly] true ise (izin yok)
+     * çağrı kaydına dokunulmaz; kayıtlar yalnızca uygulama listesinden kaldırılır. Sistem silemezse
+     * de aynı yedek uygulanır.
+     */
+    fun deleteCalls(entries: List<CallEntry>, hideOnly: Boolean, onDone: (DeleteResult) -> Unit) {
+        viewModelScope.launch {
+            val ids = entries.map { it.id }.toSet()
+            val numbers = entries.map { it.number }
+            val removed = if (hideOnly) -1 else CallLogRepository.delete(getApplication(), ids, numbers)
+            val result = if (removed >= ids.size) {
+                DeleteResult.SYSTEM
+            } else {
+                callPrefs.addHidden(ids)
+                DeleteResult.APP_ONLY
+            }
+            // Liste ve üstteki sayaç anında güncellensin, ardından kayıt defteri yeniden okunur.
+            calls = calls.filter { it.id !in ids }
+            loadCalls()
+            onDone(result)
         }
     }
 
