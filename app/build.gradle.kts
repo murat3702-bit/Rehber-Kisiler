@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.buyukrehber"
         minSdk = 33
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.01"
+        versionCode = 2
+        versionName = "1.02"
 
         // Çıktı dosyalarının ön adını "rehber" yapar (rehber-release.apk / rehber-debug.apk)
         base.archivesName.set("rehber")
