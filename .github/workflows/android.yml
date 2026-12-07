@@ -35,30 +35,25 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: rehber-debug-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/debug/rehber-debug.apk
 
-      # 2. İmzalı Release APK Derleme (Sadece main/master push ve manuel tetiklemede çalışır)
-      - name: Release APK derle
+      # 2. Keystore Oluşturma ve İmzalı Release APK Derleme (Gradle üzerinden)
+      - name: Imzali Release APK derle
         if: github.event_name != 'pull_request'
-        run: ./gradlew assembleRelease --stacktrace
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/app/release.jks
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.SIGNING_KEY }}" | base64 -d > $KEYSTORE_PATH
+          ./gradlew assembleRelease --stacktrace
 
-      # 3. Release APK'yı Keystore ile İmzalama
-      - name: Release APK imzala
-        if: github.event_name != 'pull_request'
-        uses: r0adkll/sign-android-release@v1
-        id: sign_app
-        with:
-          releaseDirectory: app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-
-      # 4. İmzalanmış Release APK'yı Artifact olarak yükleme
+      # 3. İmzalanmış Release APK'yı Artifact olarak yükleme
       - name: Imzali Release APK yukle
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: app-release-signed
-          path: ${{ steps.sign_app.outputs.signedReleaseFile }}
+          name: rehber-release-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/release/rehber-release.apk
