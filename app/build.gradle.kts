@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.example.buyukrehber"
+    namespace = "com.mb.contact.app"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.buyukrehber"
+        applicationId = "com.mb.contact.app"
         minSdk = 33
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.14"
+        versionCode = 13
+        versionName = "1.13"
 
         // Çıktı dosyalarının ön adını "rehber" yapar (rehber-release.apk / rehber-debug.apk)
         base.archivesName.set("rehber")
