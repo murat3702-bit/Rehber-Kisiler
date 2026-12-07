@@ -37,4 +37,7 @@ Kotlin + Jetpack Compose (Material 3), minSdk 33, tamamen çevrimdışı büyük
 ## Çağrı cevaplama ve titreşim
 - Ayarlar > Çağrı cevaplama: **Dokunarak** (varsayılan) veya **Kaydırarak** cevapla/reddet; seçim DataStore'da kalıcıdır. Kaydırmada düğme yukarı sürüklenir; eşik (96 dp) geçilince eylem çalışır, altında bırakılırsa başlangıca döner. Erişilebilirlik hizmetleri için kaydırmasız eşdeğer eylem de vardır.
 - **Titreşim** anahtarı: görüşme cevaplandığında (tek kısa) ve bittiğinde (iki kısa) `VibratorManager` ile titreşir; o alınamazsa `Vibrator` hizmetine düşer (`try/catch` korumalı).
+- **Aramalarda kişi resmini göster** (Ayarlar > Çağrı cevaplama, varsayılan açık): gelen arama ve konuşma ekranında rehberde kayıtlı resim 112 dp dairede, ekran çözünürlüğünde gösterilir. Resim yoksa veya ayar kapalıysa gelen aramada aynı boyutta kişi ikonu görünür; konuşma ekranında daire gösterilmez (klavye açıkken de gizlenir).
 - Gelen arama düğmeleri: dolu yeşil (Cevapla) / kırmızı (Reddet) daire, ince yarı saydam gri halka ve beyaz, yuvarlak hatlı ahize (`AppIcons.IncomingAnswer` / `AppIcons.IncomingDecline`).
+
+- Konuşma ekranı klavyesi: girilen dizinin sağında geri (sil) tuşu (uzun basış tümünü siler); sistem geri tuşu klavyeyi kapatır. Tuşlar 80×56 dp, rakamlar 28 sp.
