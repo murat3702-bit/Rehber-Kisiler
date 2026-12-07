@@ -352,6 +352,13 @@ fun SettingsScreen(
                     checked = settings.vibrateOnCall,
                     onCheckedChange = { onChange(settings.copy(vibrateOnCall = it)) }
                 )
+                CardDivider()
+                SwitchRow(
+                    title = "Aramalarda kişi resmini göster",
+                    subtitle = "Gelen arama ve konuşma ekranında rehberde kayıtlı resim gösterilir.",
+                    checked = settings.showPhotoInCalls,
+                    onCheckedChange = { onChange(settings.copy(showPhotoInCalls = it)) }
+                )
             }
 
             SectionLabel("Arama ekranları (önizleme)")

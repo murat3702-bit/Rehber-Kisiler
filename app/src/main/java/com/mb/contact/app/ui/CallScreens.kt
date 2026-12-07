@@ -83,6 +83,9 @@ data class CallParty(
 private val DeclineRed = Color(0xFFE5342B)
 private val AccentGreen = Color(0xFF4ADE80)
 
+/** Arama ekranlarındaki kişi resmi boyutu (gelen arama ve konuşma ekranı aynı). */
+private val CallAvatarSize = 112.dp
+
 // Gelen arama düğmeleri: dolu renkli daire + beyaz ahize + ince yarı saydam gri halka.
 private val IncomingAnswerGreen = Color(0xFF4FA96A)
 private val IncomingDeclineRed = Color(0xFFCB4B3E)
@@ -188,10 +191,14 @@ fun IncomingCallScreen(
 
         Spacer(Modifier.size(28.dp))
 
-        if (settings.showPhoto) {
-            Avatar(name = party.name, photoUri = party.photoUri, size = 112.dp)
-            Spacer(Modifier.size(16.dp))
-        }
+        // Kayıtlı resim varsa ve ayar açıksa resim; değilse aynı boyutta kişi ikonu.
+        Avatar(
+            name = party.name,
+            photoUri = if (settings.showPhotoInCalls) party.photoUri else null,
+            size = CallAvatarSize,
+            highRes = true
+        )
+        Spacer(Modifier.size(16.dp))
         Text(
             party.name,
             fontSize = settings.nameSp.sp,
@@ -480,7 +487,15 @@ fun ActiveCallScreen(
             }
         }
 
-        Spacer(Modifier.size(48.dp))
+        // Kayıtlı kişi resmi (ayar açıksa); klavye açıkken yer açmak için gizlenir.
+        val showCallPhoto = settings.showPhotoInCalls && !party.photoUri.isNullOrBlank() && !keypad
+        if (showCallPhoto) {
+            Spacer(Modifier.size(28.dp))
+            Avatar(name = party.name, photoUri = party.photoUri, size = CallAvatarSize, highRes = true)
+            Spacer(Modifier.size(16.dp))
+        } else {
+            Spacer(Modifier.size(48.dp))
+        }
 
         Text(
             party.name,

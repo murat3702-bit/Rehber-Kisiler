@@ -32,7 +32,9 @@ data class AppSettings(
     /** Gelen çağrı: false = dokunarak cevapla/reddet, true = kaydırarak cevapla/reddet. */
     val answerBySwipe: Boolean = false,
     /** Görüşme cevaplandığında ve bittiğinde kısa titreşim. */
-    val vibrateOnCall: Boolean = true
+    val vibrateOnCall: Boolean = true,
+    /** Gelen arama ve konuşma ekranında rehberde kayıtlı kişi resmi gösterilsin mi. */
+    val showPhotoInCalls: Boolean = true
 ) {
     companion object {
         // Yalnızca bu üç metin ayarlanabilir; buton, sekme, etiket, tarih, adres ve özet metinleri standart boyuttadır.
@@ -83,6 +85,7 @@ class SettingsRepository(private val context: Context) {
         val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
         val VIBRATE_ON_CALL = booleanPreferencesKey("vibrate_on_call")
+        val SHOW_PHOTO_IN_CALLS = booleanPreferencesKey("show_photo_in_calls")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -100,7 +103,8 @@ class SettingsRepository(private val context: Context) {
             sortByLastName = p[Keys.SORT_BY_LAST] ?: false,
             lastNameFirst = p[Keys.LAST_NAME_FIRST] ?: false,
             answerBySwipe = p[Keys.ANSWER_BY_SWIPE] ?: false,
-            vibrateOnCall = p[Keys.VIBRATE_ON_CALL] ?: true
+            vibrateOnCall = p[Keys.VIBRATE_ON_CALL] ?: true,
+            showPhotoInCalls = p[Keys.SHOW_PHOTO_IN_CALLS] ?: true
         )
     }
 
@@ -120,6 +124,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.LAST_NAME_FIRST] = s.lastNameFirst
             p[Keys.ANSWER_BY_SWIPE] = s.answerBySwipe
             p[Keys.VIBRATE_ON_CALL] = s.vibrateOnCall
+            p[Keys.SHOW_PHOTO_IN_CALLS] = s.showPhotoInCalls
         }
     }
 }

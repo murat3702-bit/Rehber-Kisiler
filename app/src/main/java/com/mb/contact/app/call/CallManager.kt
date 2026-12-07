@@ -237,10 +237,18 @@ object CallManager {
             )
             ctx.contentResolver.query(
                 uri,
-                arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_URI),
+                arrayOf(
+                    ContactsContract.PhoneLookup.DISPLAY_NAME,
+                    ContactsContract.PhoneLookup.PHOTO_URI,
+                    ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI
+                ),
                 null, null, null
             )?.use { c ->
-                if (c.moveToFirst()) c.getString(0) to c.getString(1) else null
+                if (c.moveToFirst()) {
+                    // Tam boy resim yoksa küçük resim kullanılır.
+                    val photo = c.getString(1)?.takeIf { it.isNotBlank() } ?: c.getString(2)?.takeIf { it.isNotBlank() }
+                    c.getString(0) to photo
+                } else null
             }
         } catch (e: Exception) {
             null

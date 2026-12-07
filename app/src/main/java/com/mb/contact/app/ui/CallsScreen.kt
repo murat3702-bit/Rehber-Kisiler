@@ -221,15 +221,17 @@ fun CallsScreen(
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp)) {
             Text(
                 "Aramalar",
-                fontSize = 38.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Bold,
+                // Kişiler sekmesindeki başlıkla aynı boyut/kalınlık
+                fontSize = 24.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground
             )
             if (hasPermission && vm.callsLoaded) {
                 Text(
                     "${groups.size} kişi/numara · ${vm.calls.size} arama",
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

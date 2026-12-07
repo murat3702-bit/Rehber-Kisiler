@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -108,20 +109,25 @@ private object AvatarCache {
     private val cache = LruCache<String, ImageBitmap>(300)
     private val missing = HashSet<String>()
 
-    fun get(uri: String): ImageBitmap? = cache.get(uri)
+    /** Büyük avatarlar (arama ekranı) ayrı anahtarla, kendi boyutlarına göre çözülür. */
+    private fun key(uri: String, targetPx: Int) = if (targetPx <= TARGET_PX) uri else "$uri#$targetPx"
+
+    fun get(uri: String, targetPx: Int = TARGET_PX): ImageBitmap? = cache.get(key(uri, targetPx))
 
     @Synchronized
     fun isMissing(uri: String): Boolean = uri in missing
 
-    fun load(context: Context, uri: String): ImageBitmap? {
-        cache.get(uri)?.let { return it }
+    fun load(context: Context, uri: String, targetPx: Int = TARGET_PX): ImageBitmap? {
+        val target = maxOf(targetPx, TARGET_PX)
+        val cacheKey = key(uri, target)
+        cache.get(cacheKey)?.let { return it }
         val parsed = Uri.parse(uri)
         val result = try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             var sample = 1
             val longest = maxOf(bounds.outWidth, bounds.outHeight)
-            while (longest / (sample * 2) >= TARGET_PX) sample *= 2
+            while (longest / (sample * 2) >= target) sample *= 2
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             context.contentResolver.openInputStream(parsed)?.use {
                 BitmapFactory.decodeStream(it, null, opts)?.asImageBitmap()
@@ -130,7 +136,7 @@ private object AvatarCache {
             null
         }
         if (result != null) {
-            cache.put(uri, result)
+            cache.put(cacheKey, result)
         } else {
             synchronized(this) { missing += uri }
         }
@@ -140,26 +146,29 @@ private object AvatarCache {
 
 /** Dairesel kişi avatarı: rehber fotoğrafı varsa (önbellekli, küçültülmüş) onu, yoksa renkli daire + kişi ikonu gösterir. */
 @Composable
-fun Avatar(name: String, photoUri: String?, size: Dp) {
+fun Avatar(name: String, photoUri: String?, size: Dp, highRes: Boolean = false) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    // highRes: avatar kendi piksel boyutunda çözülür (büyük dairede bulanıklık olmasın).
+    val targetPx = if (highRes) with(density) { size.roundToPx() } else 0
     // Önbellekte varsa ilk karede hazır gelir: kaydırırken yanıp sönme / yeniden çözme olmaz.
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = photoUri?.let { AvatarCache.get(it) },
-        photoUri
+        initialValue = photoUri?.let { AvatarCache.get(it, targetPx) },
+        photoUri, targetPx
     ) {
         val uri = photoUri
         if (uri == null) {
             value = null
             return@produceState
         }
-        val hit = AvatarCache.get(uri)
+        val hit = AvatarCache.get(uri, targetPx)
         if (hit != null) {
             value = hit
             return@produceState
         }
         value = null
         if (!AvatarCache.isMissing(uri)) {
-            value = withContext(Dispatchers.IO) { AvatarCache.load(context, uri) }
+            value = withContext(Dispatchers.IO) { AvatarCache.load(context, uri, targetPx) }
         }
     }
     val color = remember(name) { AvatarPalette[(name.hashCode() and 0x7fffffff) % AvatarPalette.size] }
