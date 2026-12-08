@@ -182,16 +182,14 @@ object CallManager {
             return@safe
         }
         if (ui.phase != CallPhase.ACTIVE) return@safe
-        val started = CallRecorder.startIfNeeded(
+        manualRecording = true
+        recordingActive = true
+        CallRecordingService.startRecordingService(
             context = ctx,
             enabled = true,
             partyNumber = ui.party.number
         )
-        if (started) {
-            manualRecording = true
-            recordingActive = true
-            updateUiState(primary())
-        }
+        updateUiState(primary())
     }
 
     private fun syncRecordingState() {
@@ -204,15 +202,13 @@ object CallManager {
             return
         }
         if (recordCallsEnabled && !recordingActive && !CallRecorder.isRecording()) {
-            val started = CallRecorder.startIfNeeded(
+            recordingActive = true
+            CallRecordingService.startRecordingService(
                 context = ctx,
                 enabled = true,
                 partyNumber = ui.party.number
             )
-            if (started) {
-                recordingActive = true
-                updateUiState(primary())
-            }
+            updateUiState(primary())
         }
     }
 
@@ -221,15 +217,9 @@ object CallManager {
         if (!recordingActive && !CallRecorder.isRecording()) return
         recordingActive = false
         val ctx = appContext ?: return
-        val repo = settingsRepo ?: SettingsRepository(ctx)
         val folderUri = recordFolderUri
         updateUiState(primary())
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                CallRecorder.stopAndSave(ctx, repo, folderUri)
-            }
-            updateUiState(primary())
-        }
+        CallRecordingService.stopRecordingService(ctx, folderUri)
     }
 
     // ------------------------------------------------------------------ durum üretimi
