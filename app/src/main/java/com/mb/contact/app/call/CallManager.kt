@@ -1,7 +1,6 @@
 package com.mb.contact.app.call
 
 import android.content.ContentResolver
-import android.content.ContentResolver.QUERY_SORT_DIRECTION
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -336,7 +335,7 @@ object CallManager {
                 putInt(ContentResolver.QUERY_ARG_LIMIT, 300)
                 putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(CallLog.Calls.DATE))
                 putInt(
-                    QUERY_SORT_DIRECTION,
+                    ContentResolver.QUERY_ARG_SORT_DIRECTION,
                     ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
                 )
             }
