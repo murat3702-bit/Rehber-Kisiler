@@ -1,0 +1,238 @@
+package com.mb.contact.app.call
+
+import android.Manifest
+import android.content.Intent
+import android.os.Bundle
+import android.telecom.CallAudioState
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.mb.contact.app.MainActivity
+import com.mb.contact.app.data.AppSettings
+import com.mb.contact.app.data.SettingsRepository
+import com.mb.contact.app.ui.ActiveCallScreen
+import com.mb.contact.app.ui.AppTheme
+import com.mb.contact.app.ui.IncomingCallScreen
+import com.mb.contact.app.ui.safeToast
+import kotlinx.coroutines.delay
+
+/**
+- Callin.ui çağrı ekranı: kilit ekranının üstünde açılır, ekranı uyandırır.
+- Tüm durum [CallManager.ui]'den gelir; eylemler gerçek Telecom çağrılarına gider.
+ */
+class CallActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } catch (_: Exception) {
+        }
+        val repo = SettingsRepository(applicationContext)
+        setContent {
+            val settings by repo.settingsFlow.collectAsState(initial = AppSettings())
+            AppTheme(darkTheme = settings.darkTheme) {
+                CallRoot(settings = settings, onClose = { finishAndRemoveTask() })
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        ProximityController.stop()
+        super.onDestroy()
+    }
+}
+
+private val QuickReplies = listOf(
+    "Şu an konuşamıyorum, sonra arayacağım.",
+    "Yoldayım, birazdan seni arayacağım.",
+    "Toplantıdayım, daha sonra arayabilir misin?"
+)
+
+@Composable
+private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
+    val ui = CallManager.ui
+    val context = LocalContext.current
+    var repliesOpen by rememberSaveable { mutableStateOf(false) }
+    val fallbackStart = remember { System.currentTimeMillis() }
+
+    // Mikrofon izni yoksa kayıt düğmesinde istenir; verilirse kayıt hemen başlar.
+    val recordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) CallManager.toggleRecording(context)
+        else safeToast(context, "Mikrofon izni verilmedi; görüşme kaydı yapılamaz")
+    }
+
+    // Çağrı fazı veya ses rotası değiştikçe yakınlık sensörü / WakeLock durumunu güncelle.
+    LaunchedEffect(ui.phase, ui.route) {
+        ProximityController.update(context, ui.phase, ui.route)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            ProximityController.stop()
+        }
+    }
+
+    // Tüm çağrılar bitince ekran kapanır (kısa bir bekleme ile "Görüşme bitti" görünür).
+    LaunchedEffect(ui.phase) {
+        if (ui.phase == CallPhase.NONE) {
+            delay(500L)
+            if (CallManager.ui.phase == CallPhase.NONE) onClose()
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        when (ui.phase) {
+            CallPhase.NONE -> Unit
+            CallPhase.RINGING -> IncomingCallScreen(
+                party = ui.party,
+                lastCallText = ui.lastCallText.ifBlank { "Kayıt yok" },
+                settings = settings,
+                onAnswer = { CallManager.answer() },
+                onDecline = { CallManager.decline() },
+                onMessage = { repliesOpen = true }
+            )
+            else -> ActiveCallScreen(
+                party = ui.party,
+                settings = settings,
+                startedAt = if (ui.phase == CallPhase.ACTIVE || ui.phase == CallPhase.HOLDING) {
+                    if (ui.connectTimeMillis > 0L) ui.connectTimeMillis else fallbackStart
+                } else 0L,
+                statusLine = when (ui.phase) {
+                    CallPhase.DIALING -> "Aranıyor…"
+                    CallPhase.SELECT_ACCOUNT -> "Hat seçin"
+                    CallPhase.ENDING -> "Görüşme bitti"
+                    else -> null
+                },
+                onHold = ui.phase == CallPhase.HOLDING,
+                bluetooth = ui.route == CallAudioState.ROUTE_BLUETOOTH,
+                speaker = ui.route == CallAudioState.ROUTE_SPEAKER,
+                muted = ui.muted,
+                onAddCall = {
+                    try {
+                        context.startActivity(
+                            Intent(context, MainActivity::class.java)
+                                .setAction(Intent.ACTION_DIAL)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        )
+                    } catch (_: Exception) {
+                        safeToast(context, "Tuş takımı açılamadı")
+                    }
+                },
+                onToggleHold = {
+                    if (ui.canHold || ui.phase == CallPhase.HOLDING) CallManager.toggleHold()
+                    else safeToast(context, "Bu çağrı bekletilemiyor")
+                },
+                onToggleBluetooth = {
+                    if (!CallManager.toggleBluetooth()) safeToast(context, "Bağlı Bluetooth cihazı yok")
+                },
+                onToggleSpeaker = { CallManager.toggleSpeaker() },
+                onToggleMute = { CallManager.toggleMute() },
+                onDtmfStart = { CallManager.dtmfStart(it) },
+                onDtmfStop = { CallManager.dtmfStop() },
+                onHangUp = { CallManager.hangUp() },
+                recordVisible = settings.callRecording &&
+                    (ui.phase == CallPhase.ACTIVE || ui.phase == CallPhase.HOLDING || CallRecorder.isRecording),
+                recording = CallRecorder.isRecording,
+                recordBusy = CallRecorder.busy,
+                recordStartedAt = CallRecorder.startedAt,
+                onToggleRecord = {
+                    if (CallRecorder.isRecording || CallRecorder.hasPermission(context)) {
+                        CallManager.toggleRecording(context)
+                    } else {
+                        try {
+                            recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        } catch (_: Exception) {
+                            safeToast(context, "Mikrofon izni istenemedi")
+                        }
+                    }
+                }
+            )
+        }
+
+        // Telefon kulaktayken (ekran bazı cihazlarda hemen sönmeyebilir) yanlışlıkla dokunmaları yut.
+        if (ProximityController.near && ui.phase == CallPhase.ACTIVE) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            )
+        }
+
+        if (ui.phase == CallPhase.SELECT_ACCOUNT) {
+            val colors = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { CallManager.hangUp() },
+                containerColor = colors.surfaceContainerLow,
+                title = { Text("Hat seçin", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Column {
+                        ui.accounts.forEach { a ->
+                            TextButton(onClick = { CallManager.selectAccount(a.handle) }) {
+                                Text(a.label, fontSize = 16.sp)
+                            }
+                        }
+                        if (ui.accounts.isEmpty()) Text("Kullanılabilir hat bulunamadı.", fontSize = 16.sp)
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { CallManager.hangUp() }) { Text("Vazgeç", fontSize = 16.sp) }
+                }
+            )
+        }
+
+        if (repliesOpen && ui.phase == CallPhase.RINGING) {
+            val colors = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { repliesOpen = false },
+                containerColor = colors.surfaceContainerLow,
+                title = { Text("Mesaj gönder", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Column {
+                        QuickReplies.forEach { msg ->
+                            TextButton(onClick = {
+                                repliesOpen = false
+                                CallManager.declineWithMessage(msg)
+                            }) { Text(msg, fontSize = 16.sp) }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { repliesOpen = false }) { Text("İptal", fontSize = 16.sp) }
+                }
+            )
+        }
+    }
+}
