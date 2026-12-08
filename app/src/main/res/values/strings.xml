@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Rehber</string>
-    <string name="call_a11y_label">Rehber görüşme kaydı</string>
-    <string name="call_a11y_summary">Çağrı sırasında görüşme kaydının sessiz (amp0) olmaması için gereklidir.</string>
-    <string name="call_a11y_description">Bu hizmet yalnızca Rehber uygulamasının konuşma ekranındaki Kaydet düğmesine basıldığında görüşmenin mikrofonla kaydedilebilmesini sağlar. Ekran içeriğini okumaz, dokunma veya başka bir işlem yapmaz ve hiçbir veriyi cihaz dışına göndermez.</string>
-</resources>
