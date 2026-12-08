@@ -5,6 +5,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +51,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -327,12 +334,30 @@ private fun RoundCallButton(
         Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = { safely(currentTrigger) })
     }
 
+    // Çağrı sırasında düğmenin etrafında genişleyip sönen yumuşak halka (dalga) animasyonu.
+    val pulse = rememberInfiniteTransition(label = "callPulse")
+    val wave by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "callPulseWave"
+    )
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 76 dp daire.
         Box(
             modifier = gestureModifier
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
-                .size(100.dp),
+                .size(100.dp)
+                .drawBehind {
+                    val base = 38.dp.toPx()
+                    val maxR = 54.dp.toPx()
+                    val r = base + (maxR - base) * wave
+                    drawCircle(color = Color.White.copy(alpha = 0.38f * (1f - wave)), radius = r)
+                },
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -455,6 +480,7 @@ fun ActiveCallScreen(
     // Klavye açıkken sistem geri tuşu/hareketi önce klavyeyi kapatır.
     BackHandler(enabled = keypad) {
         keypad = false
+        dtmf = ""
         onKeypadChanged(false)
     }
 
@@ -494,42 +520,69 @@ fun ActiveCallScreen(
             }
         }
 
-        // Kayıtlı kişi resmi (ayar açıksa); klavye açıkken yer açmak için gizlenir.
-        val showCallPhoto = settings.showPhotoInCalls && !party.photoUri.isNullOrBlank() && !keypad
-        if (showCallPhoto) {
-            Spacer(Modifier.size(28.dp))
-            Avatar(name = party.name, photoUri = party.photoUri, size = CallAvatarSize, highRes = true)
-            Spacer(Modifier.size(16.dp))
-        } else {
+        if (keypad) {
+            // Klavye açıkken isim/numara gizlenir; girilen tuşlar büyük yazılır, uzadıkça küçülür.
             Spacer(Modifier.size(48.dp))
-        }
+            Box(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val digitSp = when {
+                    dtmf.length <= 9 -> 40
+                    dtmf.length <= 12 -> 34
+                    dtmf.length <= 16 -> 28
+                    dtmf.length <= 20 -> 24
+                    else -> 20
+                }
+                Text(
+                    dtmf,
+                    fontSize = digitSp.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { contentDescription = "Girilen tuşlar $dtmf" }
+                )
+            }
+        } else {
+            // Kayıtlı kişi resmi (ayar açıksa); klavye açıkken yer açmak için gizlenir.
+            val showCallPhoto = settings.showPhotoInCalls && !party.photoUri.isNullOrBlank() && !keypad
+            if (showCallPhoto) {
+                Spacer(Modifier.size(28.dp))
+                Avatar(name = party.name, photoUri = party.photoUri, size = CallAvatarSize, highRes = true)
+                Spacer(Modifier.size(16.dp))
+            } else {
+                Spacer(Modifier.size(48.dp))
+            }
 
-        Text(
-            party.name,
-            fontSize = settings.nameSp.sp,
-            lineHeight = (settings.nameSp * 1.3f).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
-        if (party.number.isNotBlank()) {
             Text(
-                party.number,
-                fontSize = settings.phoneSp.sp,
-                lineHeight = (settings.phoneSp * 1.35f).sp,
-                color = Color(0xFFD0D0D0),
+                party.name,
+                fontSize = settings.nameSp.sp,
+                lineHeight = (settings.nameSp * 1.3f).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
-        }
-        if (statusText != null) {
-            Spacer(Modifier.size(6.dp))
-            Text(statusText, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AccentGreen)
+            if (party.number.isNotBlank()) {
+                Text(
+                    party.number,
+                    fontSize = settings.phoneSp.sp,
+                    lineHeight = (settings.phoneSp * 1.35f).sp,
+                    color = Color(0xFFD0D0D0),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
+            }
+            if (statusText != null) {
+                Spacer(Modifier.size(6.dp))
+                Text(statusText, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AccentGreen)
+            }
+
         }
 
         Spacer(Modifier.weight(1f))
@@ -549,17 +602,18 @@ fun ActiveCallScreen(
             ) {
                 if (keypad) {
                     InCallKeypad(
-                        typed = dtmf,
-                        phoneSp = settings.phoneSp,
+                        speaker = speaker,
+                        muted = muted,
                         onKeyDown = { key ->
-                            dtmf = (dtmf + key).takeLast(24)
+                            dtmf = (dtmf + key).takeLast(32)
                             safely { onDtmfStart(key[0]) }
                         },
                         onKeyUp = { safely(onDtmfStop) },
-                        onBackspace = { dtmf = dtmf.dropLast(1) },
-                        onClear = { dtmf = "" },
+                        onToggleSpeaker = onToggleSpeaker,
+                        onToggleMute = onToggleMute,
                         onClose = {
                             keypad = false
+                            dtmf = ""
                             onKeypadChanged(false)
                         }
                     )
@@ -640,94 +694,99 @@ private fun androidx.compose.foundation.layout.RowScope.ControlItem(
 }
 
 private val KeypadRows = listOf(
-    listOf("1", "2", "3"),
-    listOf("4", "5", "6"),
-    listOf("7", "8", "9"),
-    listOf("*", "0", "#")
+    listOf("1" to "", "2" to "ABC", "3" to "DEF"),
+    listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
+    listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
+    listOf("*" to "", "0" to "", "#" to "")
 )
 
 /** Konuşma sırasında 3×4 tuş takımı: basılı tutulan tuş boyunca DTMF tonu çalar. */
 @Composable
 private fun InCallKeypad(
-    typed: String,
-    phoneSp: Int,
+    speaker: Boolean,
+    muted: Boolean,
     onKeyDown: (String) -> Unit,
     onKeyUp: () -> Unit,
-    onBackspace: () -> Unit,
-    onClear: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleMute: () -> Unit,
     onClose: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // Girilen tuşlar ortada, geri (sil) tuşu sağda. Uzun basış tümünü siler.
-        // Not: Karşı tarafa gönderilmiş DTMF tonları geri alınamaz; silme yalnızca ekrandaki diziyi düzeltir.
-        Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                if (typed.isEmpty()) " " else typed,
-                fontSize = phoneSp.sp,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 56.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 4.dp)
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .semantics {
-                        contentDescription = "Sil"
-                        onClick(label = "Sil") { safely(onBackspace); true }
-                    }
-                    .pointerInput(typed.isEmpty()) {
-                        if (typed.isNotEmpty()) {
-                            detectTapGestures(
-                                onTap = { safely(onBackspace) },
-                                onLongPress = { safely(onClear) }
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    AppIcons.Backspace,
-                    contentDescription = null,
-                    tint = if (typed.isEmpty()) Color(0xFF5A5A5E) else Color.White,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-        }
-        Spacer(Modifier.size(8.dp))
+        // Not: Karşı tarafa gönderilmiş DTMF tonları geri alınamaz.
         KeypadRows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { key ->
+                row.forEach { (key, letters) ->
+                    var pressed by remember { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
-                            .size(width = 80.dp, height = 56.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .size(width = 96.dp, height = 68.dp)
                             .semantics { contentDescription = "Tuş $key" }
                             .pointerInput(key) {
                                 detectTapGestures(onPress = {
+                                    pressed = true
                                     onKeyDown(key)
                                     try {
                                         tryAwaitRelease()
                                     } finally {
+                                        pressed = false
                                         onKeyUp()
                                     }
                                 })
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(key, fontSize = 28.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                        // Basılan tuşun etrafında yuvarlak vurgu
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(if (pressed) Color(0x33FFFFFF) else Color.Transparent)
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(key, fontSize = 28.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                            Text(
+                                if (letters.isEmpty()) " " else letters,
+                                fontSize = 10.sp,
+                                color = Color(0xFFB0B0B5),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
         }
-        TextButton(onClick = { safely(onClose) }) {
-            Text("Klavyeyi gizle", fontSize = 16.sp, color = AccentGreen)
+        Spacer(Modifier.size(12.dp))
+        Row(Modifier.fillMaxWidth()) {
+            KeypadControl(AppIcons.VolumeUp, "Hoparlör", if (speaker) AccentGreen else Color.White, onToggleSpeaker)
+            KeypadControl(
+                if (muted) AppIcons.MicOff else AppIcons.Mic,
+                "Sessiz",
+                if (muted) AccentGreen else Color.White,
+                onToggleMute
+            )
+            KeypadControl(AppIcons.Dialpad, "Gizle", AccentGreen, onClose)
         }
+    }
+}
+
+/** Klavye panelindeki alt sıra hücresi: dairesiz ikon + etiket. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.KeypadControl(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = { safely(onClick) })
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.size(4.dp))
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
     }
 }
