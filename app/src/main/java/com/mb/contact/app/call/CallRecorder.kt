@@ -30,7 +30,8 @@ object CallRecorder {
     private const val SAMPLE_RATE = 44_100
     private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
     private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-    private const val PROBE_MS = 450L
+    private const val TEST_SOURCE_NAME = "VOICE_COMMUNICATION"
+    private const val TEST_SOURCE = MediaRecorder.AudioSource.VOICE_COMMUNICATION
 
     private val lock = Any()
 
@@ -81,91 +82,40 @@ object CallRecorder {
             if (minBuf <= 0) return false
             val bufferSize = minBuf * 2
 
-            val sources = listOf(
-                "MIC" to MediaRecorder.AudioSource.MIC,
-                "VOICE_RECOGNITION" to MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                "CAMCORDER" to MediaRecorder.AudioSource.CAMCORDER,
-                "VOICE_COMMUNICATION" to MediaRecorder.AudioSource.VOICE_COMMUNICATION
-            )
-
-            var fallbackRecord: AudioRecord? = null
-            var fallbackSourceName = "NONE"
-
-            for ((index, pair) in sources.withIndex()) {
-                val (sourceName, source) = pair
-                val record = createAudioRecord(source, bufferSize) ?: continue
-                if (record.state != AudioRecord.STATE_INITIALIZED) {
-                    releaseAudioRecord(record)
-                    continue
-                }
-
-                peakAmplitude.set(0)
-                val started = try {
-                    record.startRecording()
-                    record.recordingState == AudioRecord.RECORDSTATE_RECORDING
-                } catch (_: Exception) {
-                    false
-                }
-
-                if (!started) {
-                    releaseAudioRecord(record)
-                    continue
-                }
-
-                val isLastSource = index == sources.lastIndex
-                if (!isLastSource && hasZeroAmplitudeDuringProbe(record, bufferSize)) {
-                    releaseAudioRecord(record)
-                    continue
-                }
-
-                fallbackRecord = record
-                fallbackSourceName = sourceName
-                break
+            val record = createAudioRecord(TEST_SOURCE, bufferSize) ?: return false
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                releaseAudioRecord(record)
+                return false
             }
 
-            val chosenRecord = fallbackRecord
-            if (chosenRecord == null) {
-                safeDelete(outFile)
+            peakAmplitude.set(0)
+            val started = try {
+                record.startRecording()
+                record.recordingState == AudioRecord.RECORDSTATE_RECORDING
+            } catch (_: Exception) {
+                false
+            }
+
+            if (!started) {
+                releaseAudioRecord(record)
                 return false
             }
 
             recordingActive = true
             val worker = Thread({
-                readPcmLoop(chosenRecord, outFile, bufferSize)
+                readPcmLoop(record, outFile, bufferSize)
             }, "CallAudioRecordWorker").apply {
                 isDaemon = true
                 start()
             }
 
-            audioRecord = chosenRecord
+            audioRecord = record
             readThread = worker
             tempPcmFile = outFile
             activeNumber = sanitizedNumber
-            activeSourceName = fallbackSourceName
+            activeSourceName = TEST_SOURCE_NAME
             return true
         }
-    }
-
-    private fun hasZeroAmplitudeDuringProbe(record: AudioRecord, bufferSize: Int): Boolean {
-        val byteBuffer = ByteArray(bufferSize)
-        val shortBuffer = ShortArray(bufferSize / 2)
-        val deadline = System.currentTimeMillis() + PROBE_MS
-
-        while (System.currentTimeMillis() < deadline) {
-            val readBytes = try {
-                record.read(byteBuffer, 0, byteBuffer.size)
-            } catch (_: Exception) {
-                -1
-            }
-            if (readBytes < 0) return true
-            if (readBytes > 0) {
-                updatePeakAmplitude(byteBuffer, readBytes, shortBuffer)
-                if (peakAmplitude.get() > 0) {
-                    return false
-                }
-            }
-        }
-        return peakAmplitude.get() == 0
     }
 
     private fun createAudioRecord(audioSource: Int, bufferSize: Int): AudioRecord? {
