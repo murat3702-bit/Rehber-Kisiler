@@ -103,6 +103,9 @@ private fun directionIcon(type: Int): ImageVector = when {
     else -> AppIcons.CallReceived
 }
 
+/** Cevapsız arama rengi: koyu temada da açık pembe değil, belirgin kırmızı. */
+private val MissedRed = Color(0xFFE5342B)
+
 /**
  * Ok rengi: giden yeşil, cevapsız/reddedilen kırmızı (hata rengi); gelen ve diğer türler
  * [fallback] (gri) renginde kalır.
@@ -458,7 +461,7 @@ private fun CallGroupRow(
             Icon(
                 directionIcon(latest.type),
                 contentDescription = typeLabel(latest.type),
-                tint = directionTint(latest.type, colors.error, colors.onSurfaceVariant),
+                tint = directionTint(latest.type, MissedRed, colors.onSurfaceVariant),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -475,7 +478,7 @@ private fun CallGroupRow(
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = if (missed) colors.error else colors.onBackground
+                color = if (missed) MissedRed else colors.onBackground
             )
             // İsimli kayıtlarda altında son aranan numara görünür.
             if (group.hasName && latest.number.isNotBlank() && settings.showNumberInList) {
@@ -771,7 +774,7 @@ private fun CallHistoryRow(
             Icon(
                 directionIcon(entry.type),
                 contentDescription = typeLabel(entry.type),
-                tint = directionTint(entry.type, colors.error, colors.onSurfaceVariant),
+                tint = directionTint(entry.type, MissedRed, colors.onSurfaceVariant),
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -782,7 +785,7 @@ private fun CallHistoryRow(
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (missed) colors.error else colors.onSurface
+                color = if (missed) MissedRed else colors.onSurface
             )
             Text(
                 text = meta,
