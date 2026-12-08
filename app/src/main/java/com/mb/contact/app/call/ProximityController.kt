@@ -12,15 +12,15 @@ import androidx.compose.runtime.setValue
 
 /**
  * Yakınlık sensörü + [PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK] yönetimi.
- *
- * Aktif görüşmede ve hoparlör kapalıyken telefon kulağa yaklaşınca ekran söner (dokunma engellenir),
- * uzaklaşınca açılır. Sensör ya da WakeLock cihazda yoksa/alınamazsa sessizce devre dışı kalır;
- * hiçbir koşulda istisna dışarı sızmaz. Tüm çağrılar ana iş parçacığından yapılır.
  */
 internal object ProximityController {
 
-    /** Cihaz kulağa yakın mı? Arayüz, ekran sönmeyen cihazlarda dokunmaları yutmak için okur. */
+    /** Cihaz kulağa yakın mı? */
     var near by mutableStateOf(false)
+        private set
+
+    /** Test sırasında sensör/WakeLock durumunu anlamak için anlık özet. */
+    var statusText by mutableStateOf("Pasif")
         private set
 
     private var sensorManager: SensorManager? = null
@@ -35,23 +35,29 @@ internal object ProximityController {
                 if (e.values.isEmpty()) return
                 val distance = e.values[0]
                 val maxRange = sensor.maximumRange.takeIf { it > 0f } ?: NEAR_THRESHOLD_CM
-                near = distance < maxRange
-            } catch (_: Throwable) {
+                val isNear = distance < maxRange || distance == 0f
+                near = isNear
+                statusText = "d=$distance / max=$maxRange / near=$isNear / wl=${wakeLock?.isHeld == true}"
+            } catch (t: Throwable) {
+                statusText = "Sensör hatası: ${t.message}"
             }
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
 
-    /** Görüşme koşulları sağlanıyorsa başlatır, sağlanmıyorsa her şeyi serbest bırakır. */
     fun update(context: Context, phase: CallPhase, route: Int) {
         val shouldRun = phase == CallPhase.ACTIVE && route != android.telecom.CallAudioState.ROUTE_SPEAKER
-        if (shouldRun) start(context.applicationContext) else stop()
+        if (shouldRun) {
+            start(context.applicationContext, phase, route)
+        } else {
+            stop("Pasif (phase=$phase, route=$route)")
+        }
     }
 
-    private fun start(ctx: Context) {
+    private fun start(ctx: Context, phase: CallPhase, route: Int) {
         acquireWakeLock(ctx)
-        registerSensor(ctx)
+        registerSensor(ctx, phase, route)
     }
 
     private fun acquireWakeLock(ctx: Context) {
@@ -65,25 +71,38 @@ internal object ProximityController {
                 wakeLock = it
             }
             wl.acquire()
-        } catch (_: Throwable) {
-            // WakeLock alınamadı: ekran karartma olmadan devam et
+        } catch (t: Throwable) {
+            statusText = "WL alınamadı: ${t.message}"
         }
     }
 
-    private fun registerSensor(ctx: Context) {
+    private fun registerSensor(ctx: Context, phase: CallPhase, route: Int) {
         if (listening) return
         try {
-            val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
-            val sensor = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) ?: return
-            listening = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-            if (listening) sensorManager = sm
-        } catch (_: Throwable) {
+            val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            if (sm == null) {
+                statusText = "SensorManager yok"
+                return
+            }
+            val sensor = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+            if (sensor == null) {
+                statusText = "TYPE_PROXIMITY yok (phase=$phase, route=$route)"
+                return
+            }
+            listening = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+            if (listening) {
+                sensorManager = sm
+                statusText = "Dinleniyor (max=${sensor.maximumRange}, wl=${wakeLock?.isHeld == true})"
+            } else {
+                statusText = "registerListener false"
+            }
+        } catch (t: Throwable) {
             listening = false
+            statusText = "Kayıt hatası: ${t.message}"
         }
     }
 
-    /** WakeLock'u ve sensör dinleyicisini serbest bırakır; birden çok kez çağrılması güvenlidir. */
-    fun stop() {
+    fun stop(reason: String = "Durduruldu") {
         try {
             val wl = wakeLock
             if (wl != null && wl.isHeld) wl.release()
@@ -97,6 +116,7 @@ internal object ProximityController {
         sensorManager = null
         listening = false
         near = false
+        statusText = reason
     }
 
     private const val NEAR_THRESHOLD_CM = 5f
