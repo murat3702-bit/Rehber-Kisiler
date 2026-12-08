@@ -30,6 +30,7 @@ object CallRecorder {
     private const val SAMPLE_RATE = 44_100
     private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
     private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
+    private const val PROBE_MS = 450L
 
     private val lock = Any()
 
@@ -81,13 +82,17 @@ object CallRecorder {
             val bufferSize = minBuf * 2
 
             val sources = listOf(
-                "VOICE_COMMUNICATION" to MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                 "MIC" to MediaRecorder.AudioSource.MIC,
                 "VOICE_RECOGNITION" to MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                "CAMCORDER" to MediaRecorder.AudioSource.CAMCORDER
+                "CAMCORDER" to MediaRecorder.AudioSource.CAMCORDER,
+                "VOICE_COMMUNICATION" to MediaRecorder.AudioSource.VOICE_COMMUNICATION
             )
 
-            for ((sourceName, source) in sources) {
+            var fallbackRecord: AudioRecord? = null
+            var fallbackSourceName = "NONE"
+
+            for ((index, pair) in sources.withIndex()) {
+                val (sourceName, source) = pair
                 val record = createAudioRecord(source, bufferSize) ?: continue
                 if (record.state != AudioRecord.STATE_INITIALIZED) {
                     releaseAudioRecord(record)
@@ -107,25 +112,60 @@ object CallRecorder {
                     continue
                 }
 
-                val worker = Thread({
-                    readPcmLoop(record, outFile, bufferSize)
-                }, "CallAudioRecordWorker").apply {
-                    isDaemon = true
-                    start()
+                val isLastSource = index == sources.lastIndex
+                if (!isLastSource && hasZeroAmplitudeDuringProbe(record, bufferSize)) {
+                    releaseAudioRecord(record)
+                    continue
                 }
 
-                audioRecord = record
-                readThread = worker
-                tempPcmFile = outFile
-                activeNumber = sanitizedNumber
-                activeSourceName = sourceName
-                recordingActive = true
-                return true
+                fallbackRecord = record
+                fallbackSourceName = sourceName
+                break
             }
 
-            safeDelete(outFile)
-            return false
+            val chosenRecord = fallbackRecord
+            if (chosenRecord == null) {
+                safeDelete(outFile)
+                return false
+            }
+
+            recordingActive = true
+            val worker = Thread({
+                readPcmLoop(chosenRecord, outFile, bufferSize)
+            }, "CallAudioRecordWorker").apply {
+                isDaemon = true
+                start()
+            }
+
+            audioRecord = chosenRecord
+            readThread = worker
+            tempPcmFile = outFile
+            activeNumber = sanitizedNumber
+            activeSourceName = fallbackSourceName
+            return true
         }
+    }
+
+    private fun hasZeroAmplitudeDuringProbe(record: AudioRecord, bufferSize: Int): Boolean {
+        val byteBuffer = ByteArray(bufferSize)
+        val shortBuffer = ShortArray(bufferSize / 2)
+        val deadline = System.currentTimeMillis() + PROBE_MS
+
+        while (System.currentTimeMillis() < deadline) {
+            val readBytes = try {
+                record.read(byteBuffer, 0, byteBuffer.size)
+            } catch (_: Exception) {
+                -1
+            }
+            if (readBytes < 0) return true
+            if (readBytes > 0) {
+                updatePeakAmplitude(byteBuffer, readBytes, shortBuffer)
+                if (peakAmplitude.get() > 0) {
+                    return false
+                }
+            }
+        }
+        return peakAmplitude.get() == 0
     }
 
     private fun createAudioRecord(audioSource: Int, bufferSize: Int): AudioRecord? {
