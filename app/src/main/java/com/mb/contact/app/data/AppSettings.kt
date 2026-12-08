@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -34,7 +35,13 @@ data class AppSettings(
     /** Görüşme cevaplandığında ve bittiğinde kısa titreşim. */
     val vibrateOnCall: Boolean = true,
     /** Gelen arama ve konuşma ekranında rehberde kayıtlı kişi resmi gösterilsin mi. */
-    val showPhotoInCalls: Boolean = true
+    val showPhotoInCalls: Boolean = true,
+    /** Aktif görüşmeleri otomatik kaydetme açık mı. */
+    val recordCallsEnabled: Boolean = false,
+    /** OpenDocumentTree ile seçilen kalıcı kayıt klasörü URI'si. */
+    val recordFolderUri: String = "",
+    /** Kayıt / parça sayacı. */
+    val recordPartCount: Int = 0
 ) {
     companion object {
         // Yalnızca bu üç metin ayarlanabilir; buton, sekme, etiket, tarih, adres ve özet metinleri standart boyuttadır.
@@ -62,7 +69,8 @@ data class AppSettings(
     fun clamped(): AppSettings = copy(
         nameSp = clampName(nameSp),
         phoneSp = clampPhone(phoneSp),
-        searchSp = clampSearch(searchSp)
+        searchSp = clampSearch(searchSp),
+        recordPartCount = recordPartCount.coerceAtLeast(0)
     )
 }
 
@@ -86,6 +94,9 @@ class SettingsRepository(private val context: Context) {
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
         val VIBRATE_ON_CALL = booleanPreferencesKey("vibrate_on_call")
         val SHOW_PHOTO_IN_CALLS = booleanPreferencesKey("show_photo_in_calls")
+        val RECORD_CALLS_ENABLED = booleanPreferencesKey("record_calls_enabled")
+        val RECORD_FOLDER_URI = stringPreferencesKey("record_folder_uri")
+        val RECORD_PART_COUNT = intPreferencesKey("record_part_count")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -104,7 +115,10 @@ class SettingsRepository(private val context: Context) {
             lastNameFirst = p[Keys.LAST_NAME_FIRST] ?: false,
             answerBySwipe = p[Keys.ANSWER_BY_SWIPE] ?: false,
             vibrateOnCall = p[Keys.VIBRATE_ON_CALL] ?: true,
-            showPhotoInCalls = p[Keys.SHOW_PHOTO_IN_CALLS] ?: true
+            showPhotoInCalls = p[Keys.SHOW_PHOTO_IN_CALLS] ?: true,
+            recordCallsEnabled = p[Keys.RECORD_CALLS_ENABLED] ?: false,
+            recordFolderUri = p[Keys.RECORD_FOLDER_URI].orEmpty(),
+            recordPartCount = (p[Keys.RECORD_PART_COUNT] ?: 0).coerceAtLeast(0)
         )
     }
 
@@ -125,6 +139,9 @@ class SettingsRepository(private val context: Context) {
             p[Keys.ANSWER_BY_SWIPE] = s.answerBySwipe
             p[Keys.VIBRATE_ON_CALL] = s.vibrateOnCall
             p[Keys.SHOW_PHOTO_IN_CALLS] = s.showPhotoInCalls
+            p[Keys.RECORD_CALLS_ENABLED] = s.recordCallsEnabled
+            p[Keys.RECORD_FOLDER_URI] = s.recordFolderUri
+            p[Keys.RECORD_PART_COUNT] = s.recordPartCount
         }
     }
 }
