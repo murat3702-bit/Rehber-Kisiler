@@ -99,7 +99,7 @@ private fun callLogWriteGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, CALL_LOG_WRITE_PERMISSION) ==
         PackageManager.PERMISSION_GRANTED
 
-private fun contactsGranted(context: Context): Boolean =
+internal fun contactsGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
         PackageManager.PERMISSION_GRANTED
 
@@ -130,15 +130,12 @@ private fun isBlockedType(type: Int): Boolean = type == CallLog.Calls.BLOCKED_TY
 // Aramalar sekmesi
 // ---------------------------------------------------------------------------------------------
 
-/** Aramalar sekmesi: kişi/numara başına tek satır geçmiş + tuş takımı (READ_CALL_LOG izni gerekir). */
+/** Son aramalar sekmesi: kişi/numara başına tek satır geçmiş (READ_CALL_LOG izni gerekir). */
 @Composable
 fun CallsScreen(
     vm: MainViewModel,
     settings: AppSettings,
-    directCall: (String) -> Unit,
-    dialpadOpen: Boolean,
-    onDialpadClose: () -> Unit,
-    initialDial: String = ""
+    directCall: (String) -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -210,10 +207,6 @@ fun CallsScreen(
         }
         activity.lifecycle.addObserver(observer)
         onDispose { activity.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(dialpadOpen) {
-        if (dialpadOpen && contactsGranted(context)) vm.ensureContacts()
     }
 
     // ---- Arama (isim / numara) ----
@@ -379,7 +372,6 @@ fun CallsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                // Alt boşluk: sağ alttaki tuş takımı düğmesi son satırı kapatmasın.
                 shownGroups.isEmpty() -> Box(
                     Modifier
                         .fillMaxSize()
@@ -393,7 +385,8 @@ fun CallsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                // Alt boşluk: yüzen kapsül alt çubuk son satırı kapatmasın.
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 8.dp)) {
                     items(shownGroups, key = { it.key }) { group ->
                         CallGroupRow(
                             group = group,
@@ -498,7 +491,7 @@ fun CallsScreen(
         )
     }
 
-    // Tuş takımı artık tam ekran: HomeScreen üstte çizer (DialpadScreen).
+    // Tuş takımı artık ayrı bir sekme: HomeScreen kapsül çubuktan açar (DialpadScreen).
 }
 
 /**

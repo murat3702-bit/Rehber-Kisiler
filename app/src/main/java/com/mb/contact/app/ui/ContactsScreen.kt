@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
@@ -132,7 +133,9 @@ fun ContactsTab(
     settings: AppSettings,
     directCall: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenManage: () -> Unit
+    onOpenManage: () -> Unit,
+    openSearch: Boolean = false,
+    onOpenSearchConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -142,6 +145,14 @@ fun ContactsTab(
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Tuş takımındaki büyüteçten gelindiyse arama kutusu doğrudan açılır (tek seferlik istek).
+    LaunchedEffect(openSearch) {
+        if (openSearch) {
+            query = ""
+            searchActive = true
+            onOpenSearchConsumed()
+        }
+    }
     var editPickerOpen by rememberSaveable { mutableStateOf(false) }
     var favEditMode by rememberSaveable { mutableStateOf(false) }
     // Uzun basılan, favori onayı bekleyen kişi (tek, ekran seviyesinde onay diyaloğu için).
@@ -439,6 +450,10 @@ private fun TopActionRow(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Yeni kişi: eski mavi + FAB'ın yerine, referanstaki gibi üst sağda.
+            IconButton(onClick = { addContact(context) }) {
+                Icon(Icons.Rounded.Add, contentDescription = "Yeni kişi ekle")
+            }
             IconButton(onClick = onSearchOpen, enabled = canSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Ara")
             }
@@ -572,7 +587,8 @@ private fun ContactsList(
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(bottom = 96.dp)
+                    // Alt boşluk: yüzen kapsül alt çubuk son satırı kapatmasın.
+                    contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 8.dp)
                 ) {
                     items(
                         entries,
@@ -629,7 +645,7 @@ private fun ContactsList(
                         onPick = onPickLetter,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(top = 8.dp, bottom = 88.dp)
+                            .padding(top = 8.dp, bottom = LocalBottomBarInset.current)
                     )
                 }
             }
@@ -786,7 +802,6 @@ private fun ContactRow(
 // Favoriler bölümü: başlık ve sıralama modu satırı
 // ---------------------------------------------------------------------------------------------
 
-private val FavoriteYellow = Color(0xFFFFC107)
 
 @Composable
 private fun FavoritesHeader(
@@ -803,16 +818,10 @@ private fun FavoritesHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 40.dp)
-                .padding(start = 20.dp, end = endPad, top = 2.dp),
+                .padding(start = 24.dp, end = endPad, top = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                Icons.Rounded.Star,
-                contentDescription = null,
-                tint = FavoriteYellow,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(8.dp))
+            // Favoriler başlığında yıldız ikonu yok; yalnızca yazı.
             Text(
                 "Favoriler",
                 fontSize = 16.sp,

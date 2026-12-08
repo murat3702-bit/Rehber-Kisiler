@@ -33,6 +33,7 @@ import com.mb.contact.app.ui.sendSms
 import com.mb.contact.app.ui.BlockedNumbersScreen
 import com.mb.contact.app.ui.ManageContactsScreen
 import com.mb.contact.app.ui.HomeScreen
+import com.mb.contact.app.ui.HomeTabs
 import com.mb.contact.app.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -178,7 +179,7 @@ private fun AppRoot(
 ) {
     // Ekran yığını: "home" → "settings" | "manage" → "blocked"
     var screen by rememberSaveable { mutableStateOf("home") }
-    // 0 = Aramalar, 1 = Kişiler (varsayılan)
+    // HomeTabs: 0 = Son aramalar, 1 = Kişiler (varsayılan), 2 = Tuş takımı
     var tab by rememberSaveable { mutableStateOf(1) }
 
     val context = LocalContext.current
@@ -256,7 +257,7 @@ private fun AppRoot(
             onTabChange = { tab = it },
             onOpenSettings = { screen = "settings" },
             onOpenManage = {
-                tab = 1
+                tab = HomeTabs.CONTACTS
                 screen = "manage"
             },
             initialDial = pendingDial,

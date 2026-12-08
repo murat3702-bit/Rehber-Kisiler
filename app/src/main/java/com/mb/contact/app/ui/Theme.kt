@@ -69,7 +69,8 @@ fun AppTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
         SideEffect {
             val window = (view.context as Activity).window
             window.statusBarColor = colors.background.toArgb()
-            window.navigationBarColor = colors.surfaceContainerLow.toArgb()
+            // Yüzen kapsül çubuk kullanıldığından sistem gezinme çubuğu zeminle aynı (OLED: #000000).
+            window.navigationBarColor = colors.background.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme

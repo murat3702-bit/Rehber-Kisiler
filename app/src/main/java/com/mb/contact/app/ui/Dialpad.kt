@@ -40,6 +40,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +55,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -188,9 +193,10 @@ private fun dialpadMatches(contacts: List<Contact>, typed: String): List<DialMat
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Tam ekran tuş takımı (Samsung düzeni): yukarıda eşleşmeler + numara, ortada 4×3 tuşlar,
- * altında yeşil arama düğmesi ve [Tuş takımı · Aramalar · Kişiler] sekmeleri. Yükseklik sabittir;
- * yalnızca eşleşme listesi kendi alanında uzar/kısalır.
+ * Tuş takımı sekmesi (referans Samsung düzeni): üst sağda arama ve menü ikonları, yukarıda
+ * eşleşmeler + numara, ortada 4×3 tuşlar (harf / sesli mesaj detaylarıyla), altında yeşil arama
+ * düğmesi. En alttaki yüzen kapsül çubuk HomeScreen'dedir; bu ekran onun yüksekliği kadar
+ * ([LocalBottomBarInset]) alt boşluk bırakır. Yalnızca eşleşme listesi kendi alanında uzar/kısalır.
  */
 @Composable
 fun DialpadScreen(
@@ -198,17 +204,26 @@ fun DialpadScreen(
     settings: AppSettings,
     lastDialed: String?,
     onCall: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onOpenRecents: () -> Unit,
-    onOpenContacts: () -> Unit,
-    initialNumber: String = ""
+    onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenManage: () -> Unit,
+    initialNumber: String = "",
+    onInitialConsumed: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     // Yazılan numara yalnızca bu state'te tutulur. DialpadScreen'in kendisi onu bileşim sırasında
     // OKUMAZ: yalnızca numara alanı, eşleşme listesi ve silme tuşu okur. Böylece her tuşta yalnızca
-    // o küçük parçalar yeniden çizilir; tuş takımı, alt satır ve arkadaki liste yanıp sönmez.
+    // o küçük parçalar yeniden çizilir; tuş takımı, üst/alt satırlar yanıp sönmez.
     val typedState = rememberSaveable { mutableStateOf(initialNumber) }
+
+    // Harici DIAL / tel: isteği sekme zaten açıkken gelirse de numara yazılır, sonra tüketilir.
+    LaunchedEffect(initialNumber) {
+        if (initialNumber.isNotEmpty()) {
+            typedState.value = initialNumber
+            onInitialConsumed()
+        }
+    }
 
     // Tuş basımı anında ekrana yansır; rehber eşleşmesi Default dispatcher'da hesaplanır,
     // yeni tuş gelince önceki hesap iptal edilir (collectLatest). Sonuç gelene dek önceki liste kalır.
@@ -223,7 +238,7 @@ fun DialpadScreen(
         }
     }
 
-    // DTMF sesi: tek ToneGenerator; sayfa kapanınca veya uygulama durunca release() edilir,
+    // DTMF sesi: tek ToneGenerator; sekme kapanınca veya uygulama durunca release() edilir,
     // sonraki tuşta yeniden tembelce açılır.
     val context = LocalContext.current
     val tone = remember { DialTone() }
@@ -267,28 +282,34 @@ fun DialpadScreen(
             typedState.value = ""
         }
     }
-    val callAndClose: (String) -> Unit = remember(onCall, onDismiss) {
+    // Arama başlatılır (ACTION_CALL; izin yoksa izin istenir, reddedilirse ACTION_DIAL yedeği),
+    // ardından numara alanı temizlenir. Sekme açık kalır.
+    val callNumber: (String) -> Unit = remember(onCall) {
         { number: String ->
             if (number.isNotBlank()) {
                 onCall(number)
                 typedState.value = ""
-                onDismiss()
             }
         }
     }
 
-    // Sistem geri tuşu / hareketi tuş takımını kapatır.
-    BackHandler(onBack = onDismiss)
+    // Numara yazılıyken sistem geri tuşu önce numarayı temizler; boşken HomeScreen işler.
+    // derivedStateOf: ekran yalnızca "boş ↔ dolu" geçişinde yeniden değerlendirilir, her tuşta değil.
+    val hasTyped by remember { derivedStateOf { typedState.value.isNotEmpty() } }
+    BackHandler(enabled = hasTyped) { typedState.value = "" }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            // Arkadaki ekrana dokunuşlar geçmesin
-            .pointerInput(Unit) {}
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
+        // Üst sağ: arama (Kişiler'de arar) ve menü / ayarlar
+        DialpadTopBar(
+            onOpenSearch = onOpenSearch,
+            onOpenSettings = onOpenSettings,
+            onOpenManage = onOpenManage
+        )
+
         // Üst alan: esnek; eşleşmeler + numara alt kenara (tuşların hemen üstüne) hizalı
         Box(
             modifier = Modifier
@@ -302,7 +323,7 @@ fun DialpadScreen(
                     typedState = typedState,
                     matchesState = matchesState,
                     settings = settings,
-                    onCall = callAndClose
+                    onCall = callNumber
                 )
                 DialNumberDisplay(typedState = typedState, phoneSp = settings.phoneSp)
             }
@@ -315,7 +336,7 @@ fun DialpadScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 12.dp),
+                    .padding(top = 6.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Spacer(Modifier.weight(1f))
@@ -330,7 +351,7 @@ fun DialpadScreen(
                                 // Boşken son aranan numarayı getirir (stok çeviriciler gibi).
                                 typedState.value = lastDialed.orEmpty()
                             } else {
-                                callAndClose(typed)
+                                callNumber(typed)
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -349,48 +370,58 @@ fun DialpadScreen(
             }
         }
 
-        // Alt sekmeler: Tuş takımı (etkin) · Aramalar · Kişiler
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-        ) {
-            DialpadTab("Tuş takımı", selected = true, onClick = {})
-            DialpadTab("Aramalar", selected = false, onClick = onOpenRecents)
-            DialpadTab("Kişiler", selected = false, onClick = onOpenContacts)
-        }
+        // Yüzen kapsül alt çubuğun altında kalmamak için boşluk
+        Spacer(Modifier.height(LocalBottomBarInset.current))
     }
 }
 
-/** Alt sekme: seçiliyken kalın yazı ve altında çizgi (Samsung tuş takımı gibi). */
+/** Tuş takımı üst çubuğu: sağda arama (büyüteç) ve ⋮ menü (Ayarlar, Kişileri yönetin, Engelle). */
 @Composable
-private fun RowScope.DialpadTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(
+private fun DialpadTopBar(
+    onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenManage: () -> Unit
+) {
+    val context = LocalContext.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
         modifier = Modifier
-            .weight(1f)
-            .fillMaxHeight()
-            .clickable(role = Role.Tab, onClick = onClick),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(end = 4.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.width(IntrinsicSize.Max),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                label,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                maxLines = 1
-            )
-            Spacer(Modifier.height(3.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(if (selected) colors.onSurface else Color.Transparent)
-            )
+        IconButton(onClick = onOpenSearch) {
+            Icon(Icons.Rounded.Search, contentDescription = "Kişilerde ara")
+        }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Diğer seçenekler")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Engelle ve filtrele", fontSize = 16.sp) },
+                    onClick = {
+                        menuOpen = false
+                        openBlockedNumbers(context)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Kişileri yönetin", fontSize = 16.sp) },
+                    onClick = {
+                        menuOpen = false
+                        onOpenManage()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Ayarlar", fontSize = 16.sp) },
+                    onClick = {
+                        menuOpen = false
+                        onOpenSettings()
+                    }
+                )
+            }
         }
     }
 }
