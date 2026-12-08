@@ -33,8 +33,10 @@ internal object ProximityController {
                 val e = event ?: return
                 val sensor = e.sensor ?: return
                 if (e.values.isEmpty()) return
-                near = e.values[0] < sensor.maximumRange && e.values[0] < NEAR_THRESHOLD_CM
-            } catch (t: Throwable) {
+                val distance = e.values[0]
+                val maxRange = sensor.maximumRange.takeIf { it > 0f } ?: NEAR_THRESHOLD_CM
+                near = distance < maxRange
+            } catch (_: Throwable) {
             }
         }
 
@@ -56,7 +58,6 @@ internal object ProximityController {
         try {
             if (wakeLock?.isHeld == true) return
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            if (!pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
             val wl = wakeLock ?: pm.newWakeLock(
                 PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "BuyukRehber:ProximityCall"
             ).also {
@@ -64,7 +65,7 @@ internal object ProximityController {
                 wakeLock = it
             }
             wl.acquire()
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
             // WakeLock alınamadı: ekran karartma olmadan devam et
         }
     }
@@ -76,7 +77,7 @@ internal object ProximityController {
             val sensor = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) ?: return
             listening = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
             if (listening) sensorManager = sm
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
             listening = false
         }
     }
@@ -86,12 +87,12 @@ internal object ProximityController {
         try {
             val wl = wakeLock
             if (wl != null && wl.isHeld) wl.release()
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
         }
         wakeLock = null
         try {
             sensorManager?.unregisterListener(listener)
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
         }
         sensorManager = null
         listening = false
