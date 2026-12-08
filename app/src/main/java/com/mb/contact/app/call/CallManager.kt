@@ -43,7 +43,8 @@ data class CallUiState(
     val supportedRoutes: Int = 0,
     val lastCallText: String = "",
     val canHold: Boolean = true,
-    val accounts: List<AccountChoice> = emptyList()
+    val accounts: List<AccountChoice> = emptyList(),
+    val isRecording: Boolean = false
 )
 
 /**
@@ -161,24 +162,46 @@ object CallManager {
         if (answered) CallVibrator.answered(ctx) else CallVibrator.ended(ctx)
     }
 
+    fun toggleRecording() = safe {
+        val ctx = appContext ?: return@safe
+        if (recordingActive || CallRecorder.isRecording) {
+            stopRecordingAsync()
+            return@safe
+        }
+        if (ui.phase != CallPhase.ACTIVE) return@safe
+        val started = CallRecorder.startIfNeeded(
+            context = ctx,
+            enabled = true,
+            folderUriString = recordFolderUri,
+            partyNumber = ui.party.number
+        )
+        if (started) {
+            recordingActive = true
+            refresh()
+        }
+    }
+
     private fun syncRecordingState() {
         val ctx = appContext ?: return
         val shouldRecord = ui.phase == CallPhase.ACTIVE && recordCallsEnabled
         if (shouldRecord && !recordingActive) {
-            recordingActive = true
-            CallRecorder.startIfNeeded(
+            val started = CallRecorder.startIfNeeded(
                 context = ctx,
                 enabled = recordCallsEnabled,
                 folderUriString = recordFolderUri,
                 partyNumber = ui.party.number
             )
+            if (started) {
+                recordingActive = true
+                refresh()
+            }
         } else if (!shouldRecord && recordingActive) {
             stopRecordingAsync()
         }
     }
 
     private fun stopRecordingAsync() {
-        if (!recordingActive) return
+        if (!recordingActive && !CallRecorder.isRecording) return
         recordingActive = false
         val ctx = appContext ?: return
         val repo = settingsRepo ?: SettingsRepository(ctx)
@@ -187,6 +210,7 @@ object CallManager {
             withContext(Dispatchers.IO) {
                 CallRecorder.stopAndSave(ctx, repo, folderUri)
             }
+            refresh()
         }
     }
 
@@ -229,7 +253,8 @@ object CallManager {
                     supportedRoutes = supportedRoutes,
                     lastCallText = lastTexts[p].orEmpty(),
                     canHold = p.details.can(Call.Details.CAPABILITY_HOLD),
-                    accounts = if (phase == CallPhase.SELECT_ACCOUNT) accountChoices() else emptyList()
+                    accounts = if (phase == CallPhase.SELECT_ACCOUNT) accountChoices() else emptyList(),
+                    isRecording = recordingActive || CallRecorder.isRecording
                 )
             }
             appContext?.let { CallNotifier.update(it, ui) }
