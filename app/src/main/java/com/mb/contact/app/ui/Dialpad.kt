@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -16,7 +17,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -57,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -179,19 +187,25 @@ private fun dialpadMatches(contacts: List<Contact>, typed: String): List<DialMat
 // Tuş takımı alt sayfası
 // ---------------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Tam ekran tuş takımı (Samsung düzeni): yukarıda eşleşmeler + numara, ortada 4×3 tuşlar,
+ * altında yeşil arama düğmesi ve [Tuş takımı · Aramalar · Kişiler] sekmeleri. Yükseklik sabittir;
+ * yalnızca eşleşme listesi kendi alanında uzar/kısalır.
+ */
 @Composable
-fun DialpadSheet(
+fun DialpadScreen(
     contacts: List<Contact>,
     settings: AppSettings,
     lastDialed: String?,
     onCall: (String) -> Unit,
     onDismiss: () -> Unit,
+    onOpenRecents: () -> Unit,
+    onOpenContacts: () -> Unit,
     initialNumber: String = ""
 ) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    // Yazılan numara yalnızca bu state'te tutulur. DialpadSheet'in kendisi onu bileşim sırasında
+    // Yazılan numara yalnızca bu state'te tutulur. DialpadScreen'in kendisi onu bileşim sırasında
     // OKUMAZ: yalnızca numara alanı, eşleşme listesi ve silme tuşu okur. Böylece her tuşta yalnızca
     // o küçük parçalar yeniden çizilir; tuş takımı, alt satır ve arkadaki liste yanıp sönmez.
     val typedState = rememberSaveable { mutableStateOf(initialNumber) }
@@ -263,75 +277,120 @@ fun DialpadSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceContainerLow
-    ) {
-        // Panelin içeriği doğal yüksekliğinde (wrap) büyür; üst sınır: durum çubuğu + güvenli pay.
-        // Sabit height/fillMaxHeight YOK: eşleşme geldikçe sayfanın üst kenarı yukarı uzar,
-        // sınıra gelince yalnızca eşleşme listesi kendi içinde kayar.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val topSafety = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 24.dp
-            val maxContentHeight = (maxHeight - topSafety).coerceAtLeast(320.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxContentHeight)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 8.dp)
-            ) {
-                // Yazılan numara (büyük, ince, ortalı)
-                DialNumberDisplay(typedState = typedState, phoneSp = settings.phoneSp)
+    // Sistem geri tuşu / hareketi tuş takımını kapatır.
+    BackHandler(onBack = onDismiss)
 
-                // Eşleşen rehber kişileri (yazdıkça anlık güncellenir)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            // Arkadaki ekrana dokunuşlar geçmesin
+            .pointerInput(Unit) {}
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        // Üst alan: esnek; eşleşmeler + numara alt kenara (tuşların hemen üstüne) hizalı
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(Modifier.fillMaxWidth()) {
                 DialMatches(
                     typedState = typedState,
                     matchesState = matchesState,
                     settings = settings,
                     onCall = callAndClose
                 )
+                DialNumberDisplay(typedState = typedState, phoneSp = settings.phoneSp)
+            }
+        }
 
-                // 4×3 tuş takımı (yalnızca kararlı parametreler: rakam basışlarında yeniden çizilmez)
-                DialKeypad(onDigit = press, onZeroLongPress = pressPlus)
+        // 4×3 tuş takımı + arama satırı (sabit boyut)
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            DialKeypad(onDigit = press, onZeroLongPress = pressPlus)
 
-                // Alt satır: tuş takımını kapat · yeşil arama düğmesi · geri silme
-                Row(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.weight(1f))
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(DialpadCallGreen)
+                        .clickable(role = Role.Button, onClickLabel = "Ara") {
+                            val typed = typedState.value
+                            if (typed.isEmpty()) {
+                                // Boşken son aranan numarayı getirir (stok çeviriciler gibi).
+                                typedState.value = lastDialed.orEmpty()
+                            } else {
+                                callAndClose(typed)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(DialpadCallGreen)
-                            .clickable(role = Role.Button, onClickLabel = "Ara") {
-                                val typed = typedState.value
-                                if (typed.isEmpty()) {
-                                    // Boşken son aranan numarayı getirir (stok çeviriciler gibi).
-                                    typedState.value = lastDialed.orEmpty()
-                                } else {
-                                    callAndClose(typed)
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.Call,
-                            contentDescription = "Ara",
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                    // Geri silme: arama ikonunun sağında
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        BackspaceKey(typedState = typedState, onDelete = deleteOne, onClear = deleteAll)
-                    }
+                    Icon(
+                        Icons.Rounded.Call,
+                        contentDescription = "Ara",
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+                // Geri silme: arama ikonunun sağında (yalnızca numara yazılıyken görünür)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    BackspaceKey(typedState = typedState, onDelete = deleteOne, onClear = deleteAll)
                 }
             }
+        }
+
+        // Alt sekmeler: Tuş takımı (etkin) · Aramalar · Kişiler
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            DialpadTab("Tuş takımı", selected = true, onClick = {})
+            DialpadTab("Aramalar", selected = false, onClick = onOpenRecents)
+            DialpadTab("Kişiler", selected = false, onClick = onOpenContacts)
+        }
+    }
+}
+
+/** Alt sekme: seçiliyken kalın yazı ve altında çizgi (Samsung tuş takımı gibi). */
+@Composable
+private fun RowScope.DialpadTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clickable(role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.width(IntrinsicSize.Max),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                label,
+                fontSize = 16.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(3.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(if (selected) colors.onSurface else Color.Transparent)
+            )
         }
     }
 }

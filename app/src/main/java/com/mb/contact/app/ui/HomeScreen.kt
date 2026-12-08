@@ -59,81 +59,108 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
-        containerColor = colors.background,
-        bottomBar = {
-            NavigationBar(containerColor = colors.surfaceContainerLow) {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { onTabChange(0) },
-                    icon = { Icon(Icons.Rounded.Call, contentDescription = null) },
-                    label = { Text("Aramalar") }
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = {
-                        dialpadOpen = false
-                        onTabChange(1)
-                    },
-                    icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                    label = { Text("Kişiler") }
-                )
-            }
-        },
-        floatingActionButton = {
-            if (tab == 1) {
-                FloatingActionButton(
-                    onClick = { addContact(context) },
-                    shape = CircleShape,
-                    containerColor = Color(0xFF0A6CFF),
-                    contentColor = Color.White
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Yeni kişi ekle")
-                }
-            } else {
-                // Yeşil dairesel tuş takımı düğmesi: tuş takımını açar / kapatır.
-                FloatingActionButton(
-                    onClick = { dialpadOpen = !dialpadOpen },
-                    shape = CircleShape,
-                    containerColor = DialGreen,
-                    contentColor = Color.White
-                ) {
-                    Icon(
-                        AppIcons.Dialpad,
-                        contentDescription = if (dialpadOpen) "Tuş takımını kapat" else "Tuş takımını aç"
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = colors.background,
+            bottomBar = {
+                NavigationBar(containerColor = colors.surfaceContainerLow) {
+                    NavigationBarItem(
+                        selected = tab == 0,
+                        onClick = { onTabChange(0) },
+                        icon = { Icon(Icons.Rounded.Call, contentDescription = null) },
+                        label = { Text("Aramalar") }
                     )
+                    NavigationBarItem(
+                        selected = tab == 1,
+                        onClick = {
+                            dialpadOpen = false
+                            onTabChange(1)
+                        },
+                        icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                        label = { Text("Kişiler") }
+                    )
+                }
+            },
+            floatingActionButton = {
+                if (tab == 1) {
+                    FloatingActionButton(
+                        onClick = { addContact(context) },
+                        shape = CircleShape,
+                        containerColor = Color(0xFF0A6CFF),
+                        contentColor = Color.White
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Yeni kişi ekle")
+                    }
+                } else {
+                    // Yeşil dairesel tuş takımı düğmesi: tuş takımını açar / kapatır.
+                    FloatingActionButton(
+                        onClick = { dialpadOpen = !dialpadOpen },
+                        shape = CircleShape,
+                        containerColor = DialGreen,
+                        contentColor = Color.White
+                    ) {
+                        Icon(
+                            AppIcons.Dialpad,
+                            contentDescription = if (dialpadOpen) "Tuş takımını kapat" else "Tuş takımını aç"
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize()
+            ) {
+                stateHolder.SaveableStateProvider(tab) {
+                    if (tab == 1) {
+                        ContactsTab(
+                            vm = vm,
+                            settings = settings,
+                            directCall = directCall,
+                            onOpenSettings = onOpenSettings,
+                            onOpenManage = onOpenManage
+                        )
+                    } else {
+                        CallsScreen(
+                            vm = vm,
+                            settings = settings,
+                            directCall = directCall,
+                            dialpadOpen = dialpadOpen,
+                            onDialpadClose = {
+                                dialpadOpen = false
+                                onDialConsumed()
+                            },
+                            initialDial = initialDial.orEmpty()
+                        )
+                    }
                 }
             }
         }
-    ) { innerPadding ->
-        Box(
-            Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-        ) {
-            stateHolder.SaveableStateProvider(tab) {
-                if (tab == 1) {
-                    ContactsTab(
-                        vm = vm,
-                        settings = settings,
-                        directCall = directCall,
-                        onOpenSettings = onOpenSettings,
-                        onOpenManage = onOpenManage
-                    )
-                } else {
-                    CallsScreen(
-                        vm = vm,
-                        settings = settings,
-                        directCall = directCall,
-                        dialpadOpen = dialpadOpen,
-                        onDialpadClose = {
-                            dialpadOpen = false
-                            onDialConsumed()
-                        },
-                        initialDial = initialDial.orEmpty()
-                    )
-                }
-            }
+
+        // Tam ekran tuş takımı: alt sekmeler dahil tüm ekranı kaplar.
+        if (dialpadOpen) {
+            DialpadScreen(
+                contacts = vm.phoneContacts,
+                settings = settings,
+                lastDialed = vm.lastDialed,
+                onCall = directCall,
+                onDismiss = {
+                    dialpadOpen = false
+                    onDialConsumed()
+                },
+                onOpenRecents = {
+                    dialpadOpen = false
+                    onDialConsumed()
+                    onTabChange(0)
+                },
+                onOpenContacts = {
+                    dialpadOpen = false
+                    onDialConsumed()
+                    onTabChange(1)
+                },
+                initialNumber = initialDial.orEmpty()
+            )
         }
     }
 }
