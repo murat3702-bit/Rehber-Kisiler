@@ -144,4 +144,14 @@ class SettingsRepository(private val context: Context) {
             p[Keys.RECORD_PART_COUNT] = s.recordPartCount
         }
     }
+
+    suspend fun incrementRecordPartCount(): Int {
+        var next = 1
+        context.dataStore.edit { p ->
+            val current = (p[Keys.RECORD_PART_COUNT] ?: 0).coerceAtLeast(0)
+            next = current + 1
+            p[Keys.RECORD_PART_COUNT] = next
+        }
+        return next
+    }
 }
