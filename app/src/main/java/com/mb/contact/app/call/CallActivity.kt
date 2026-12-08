@@ -125,6 +125,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                 bluetooth = ui.route == CallAudioState.ROUTE_BLUETOOTH,
                 speaker = ui.route == CallAudioState.ROUTE_SPEAKER,
                 muted = ui.muted,
+                recording = ui.isRecording,
                 onAddCall = {
                     try {
                         context.startActivity(
@@ -145,6 +146,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                 },
                 onToggleSpeaker = { CallManager.toggleSpeaker() },
                 onToggleMute = { CallManager.toggleMute() },
+                onToggleRecording = { CallManager.toggleRecording() },
                 onDtmfStart = { CallManager.dtmfStart(it) },
                 onDtmfStop = { CallManager.dtmfStop() },
                 onHangUp = { CallManager.hangUp() }
