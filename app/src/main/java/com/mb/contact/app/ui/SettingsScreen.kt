@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -8,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,7 +68,8 @@ fun SettingsScreen(
     onPreviewIncoming: () -> Unit = {},
     onPreviewActive: () -> Unit = {},
     isDefaultDialer: Boolean = false,
-    onRequestDialer: () -> Unit = {}
+    onRequestDialer: () -> Unit = {},
+    onPickRecordFolder: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
@@ -361,6 +362,44 @@ fun SettingsScreen(
                 )
             }
 
+            SectionLabel("Görüşme kaydı")
+            SettingsCard {
+                SwitchRow(
+                    title = "Görüşmeleri otomatik kaydet",
+                    subtitle = "Aktif görüşmeler başladığında mikrofon üzerinden .m4a kaydı alır.",
+                    checked = settings.recordCallsEnabled,
+                    onCheckedChange = { onChange(settings.copy(recordCallsEnabled = it)) }
+                )
+                CardDivider()
+                val folderSummary = rememberFolderLabel(settings.recordFolderUri)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Kayıt klasörü seç",
+                            onClick = onPickRecordFolder
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Kayıt klasörü", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            folderSummary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (settings.recordFolderUri.isNotBlank()) colors.primary else colors.onSurfaceVariant
+                        )
+                    }
+                    Text("Seç", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
+                }
+            }
+
             SectionLabel("Arama ekranları (önizleme)")
             SettingsCard {
                 ActionRow("Gelen arama ekranını göster", onPreviewIncoming)
@@ -386,6 +425,17 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+private fun rememberFolderLabel(uriString: String): String {
+    if (uriString.isBlank()) return "Seçilmedi (uygulama içi yedek)"
+    return try {
+        val decoded = Uri.decode(uriString)
+        val lastSegment = decoded.substringAfterLast('/').substringAfterLast(':')
+        lastSegment.ifBlank { decoded }
+    } catch (_: Exception) {
+        uriString
     }
 }
 
@@ -485,8 +535,8 @@ private fun ThemeOption(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * Tek satır: solda ayar adı ve aralığı (ör. "14–24 sp"), sağda kompakt − değer + kontrolü (1'er adım).
- * Değer her zaman [min]–[max] içinde tutulur.
+- Tek satır: solda ayar adı ve aralığı (ör. "14–24 sp"), sağda kompakt − değer + kontrolü (1'er adım).
+- Değer her zaman [min]–[max] içinde tutulur.
  */
 @Composable
 private fun SizeRow(
