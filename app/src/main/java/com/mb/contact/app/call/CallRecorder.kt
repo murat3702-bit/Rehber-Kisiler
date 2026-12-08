@@ -9,6 +9,8 @@ import android.os.Build
 import android.provider.DocumentsContract
 import androidx.core.content.ContextCompat
 import com.mb.contact.app.data.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.text.SimpleDateFormat
@@ -17,10 +19,21 @@ import java.util.Locale
 
 object CallRecorder {
 
+    private val lock = Any()
+
+    @Volatile
     private var recorder: MediaRecorder? = null
+
+    @Volatile
     private var tempFile: File? = null
+
+    @Volatile
     private var activeNumber: String = ""
-    private var isRecording: Boolean = false
+
+    @Volatile
+    private var recordingActive: Boolean = false
+
+    fun isRecording(): Boolean = recordingActive
 
     fun hasAudioPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -29,38 +42,43 @@ object CallRecorder {
     fun startIfNeeded(
         context: Context,
         enabled: Boolean,
-        folderUriString: String,
         partyNumber: String
-    ) {
-        if (!enabled) return
-        if (!hasAudioPermission(context)) return
-        if (isRecording) return
+    ): Boolean {
+        if (!enabled) return false
+        if (!hasAudioPermission(context)) return false
 
-        activeNumber = partyNumber.filter { it.isDigit() || it == '+' }.ifBlank { "bilinmeyen" }
-        val tempDir = File(context.cacheDir, "call_recordings").apply { mkdirs() }
-        val outFile = File(tempDir, "tmp_${System.currentTimeMillis()}.m4a")
+        synchronized(lock) {
+            if (recordingActive) return true
 
-        val mr = createMediaRecorder(context)
-        try {
-            mr.setAudioSource(MediaRecorder.AudioSource.MIC)
-            mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            mr.setAudioEncodingBitRate(64_000)
-            mr.setAudioSamplingRate(22_050)
-            mr.setOutputFile(outFile.absolutePath)
-            mr.prepare()
-            mr.start()
+            val sanitizedNumber = partyNumber.filter { it.isDigit() || it == '+' }.ifBlank { "bilinmeyen" }
+            val tempDir = File(context.cacheDir, "call_recordings").apply { mkdirs() }
+            val outFile = File(tempDir, "tmp_${System.currentTimeMillis()}.m4a")
 
-            recorder = mr
-            tempFile = outFile
-            isRecording = true
-        } catch (_: Exception) {
-            releaseRecorder(mr)
-            safeDelete(outFile)
-            tempFile = null
-            isRecording = false
-            // Seçili klasör URI'si geçersizse fallback klasör bilgisini korumak için yalnızca geçici dosyayı temizler.
-            val _unused = folderUriString
+            val mr = createMediaRecorder(context)
+            return try {
+                mr.setAudioSource(MediaRecorder.AudioSource.MIC)
+                mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                mr.setAudioEncodingBitRate(64_000)
+                mr.setAudioSamplingRate(22_050)
+                mr.setOutputFile(outFile.absolutePath)
+                mr.prepare()
+                mr.start()
+
+                recorder = mr
+                tempFile = outFile
+                activeNumber = sanitizedNumber
+                recordingActive = true
+                true
+            } catch (_: Exception) {
+                releaseRecorder(mr)
+                safeDelete(outFile)
+                recorder = null
+                tempFile = null
+                activeNumber = ""
+                recordingActive = false
+                false
+            }
         }
     }
 
@@ -68,33 +86,37 @@ object CallRecorder {
         context: Context,
         settingsRepo: SettingsRepository,
         folderUriString: String
-    ): Uri? {
-        if (!isRecording && recorder == null) return null
+    ): Uri? = withContext(Dispatchers.IO) {
+        val mr: MediaRecorder?
+        val srcFile: File?
+        val numberTag: String
 
-        val mr = recorder
-        val srcFile = tempFile
-        val numberTag = activeNumber.ifBlank { "bilinmeyen" }
+        synchronized(lock) {
+            if (!recordingActive && recorder == null) return@withContext null
+            mr = recorder
+            srcFile = tempFile
+            numberTag = activeNumber.ifBlank { "bilinmeyen" }
 
-        recorder = null
-        tempFile = null
-        activeNumber = ""
-        isRecording = false
+            recorder = null
+            tempFile = null
+            activeNumber = ""
+            recordingActive = false
+        }
 
         try {
             mr?.stop()
         } catch (_: Exception) {
-            // Çok kısa çağrılarda stop() hata verebilir; dosyayı temizleyelim.
             safeDelete(srcFile)
             releaseRecorder(mr)
-            return null
+            return@withContext null
         } finally {
             releaseRecorder(mr)
         }
 
-        val file = srcFile ?: return null
+        val file = srcFile ?: return@withContext null
         if (!file.exists() || file.length() <= 0L) {
             safeDelete(file)
-            return null
+            return@withContext null
         }
 
         val partIndex = try {
@@ -104,18 +126,18 @@ object CallRecorder {
         }
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val displayName = "Goruse_${timestamp}_${numberTag}_p$partIndex.m4a"
+        val baseName = "Goruse_${timestamp}_${numberTag}_p$partIndex"
 
-        val savedUri = persistRecording(context, file, folderUriString, displayName)
+        val savedUri = persistRecording(context, file, folderUriString, baseName)
         safeDelete(file)
-        return savedUri
+        savedUri
     }
 
     private fun persistRecording(
         context: Context,
         srcFile: File,
         folderUriString: String,
-        displayName: String
+        baseName: String
     ): Uri? {
         if (folderUriString.isNotBlank()) {
             try {
@@ -126,7 +148,7 @@ object CallRecorder {
                     context.contentResolver,
                     parentUri,
                     "audio/mp4",
-                    displayName
+                    baseName
                 )
                 if (docUri != null) {
                     context.contentResolver.openOutputStream(docUri)?.use { out ->
@@ -143,7 +165,7 @@ object CallRecorder {
 
         return try {
             val fallbackDir = File(context.filesDir, "call_recordings").apply { mkdirs() }
-            val destFile = File(fallbackDir, displayName)
+            val destFile = File(fallbackDir, "$baseName.m4a")
             FileInputStream(srcFile).use { input ->
                 destFile.outputStream().use { out ->
                     input.copyTo(out)
