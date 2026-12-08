@@ -379,7 +379,7 @@ private fun RowScope.DialpadTab(label: String, selected: Boolean, onClick: () ->
         ) {
             Text(
                 label,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (selected) colors.onSurface else colors.onSurfaceVariant,
                 maxLines = 1
