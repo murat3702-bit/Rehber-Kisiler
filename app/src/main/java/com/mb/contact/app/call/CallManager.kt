@@ -2,7 +2,6 @@ package com.mb.contact.app.call
 
 import android.content.ContentResolver
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.CallLog
@@ -22,10 +21,9 @@ import com.mb.contact.app.data.normalizePhone
 import com.mb.contact.app.ui.CallParty
 import com.mb.contact.app.ui.relativeDayLabel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -49,8 +47,8 @@ data class CallUiState(
 )
 
 /**
- * Telecom [Call] nesnelerini tutar, [CallUiState]'e çevirir ve Callin.ui kontrollerini gerçek
- * Android çağrı API'lerine bağlar. Tüm Telecom geri çağrıları ana iş parçacığında gelir.
+- Telecom [Call] nesnelerini tutar, [CallUiState]'e çevirir ve Callin.ui kontrollerini gerçek
+- Android çağrı API'lerine bağlar. Tüm Telecom geri çağrıları ana iş parçacığında gelir.
  */
 object CallManager {
 
@@ -63,6 +61,7 @@ object CallManager {
 
     private var service: InCallService? = null
     private var appContext: Context? = null
+    private var settingsRepo: SettingsRepository? = null
     private var muted = false
     private var route = 0
     private var supportedRoutes = 0
@@ -70,6 +69,9 @@ object CallManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var vibrateEnabled = true
+    private var recordCallsEnabled = false
+    private var recordFolderUri = ""
+    private var recordingActive = false
     private var settingsJob: Job? = null
 
     /** Cevaplanmış (bir kez ACTIVE olmuş) çağrılar: titreşim tekrarını ve "bitti" titreşimini yönetir. */
@@ -89,12 +91,18 @@ object CallManager {
     fun attach(s: InCallService) {
         service = s
         appContext = s.applicationContext
-        // Titreşim tercihi ayarlardan canlı izlenir.
-        settingsJob?.cancel()
         val repo = SettingsRepository(s.applicationContext)
+        settingsRepo = repo
+        // Çağrı ayarları ayarlardan canlı izlenir.
+        settingsJob?.cancel()
         settingsJob = scope.launch {
             try {
-                repo.settingsFlow.collect { vibrateEnabled = it.vibrateOnCall }
+                repo.settingsFlow.collect { settings ->
+                    vibrateEnabled = settings.vibrateOnCall
+                    recordCallsEnabled = settings.recordCallsEnabled
+                    recordFolderUri = settings.recordFolderUri
+                    syncRecordingState()
+                }
             } catch (e: Exception) {
             }
         }
@@ -104,6 +112,7 @@ object CallManager {
     fun detach(s: InCallService) {
         if (service === s) {
             service = null
+            stopRecordingAsync()
             ProximityController.stop()
         }
     }
@@ -152,6 +161,35 @@ object CallManager {
         if (answered) CallVibrator.answered(ctx) else CallVibrator.ended(ctx)
     }
 
+    private fun syncRecordingState() {
+        val ctx = appContext ?: return
+        val shouldRecord = ui.phase == CallPhase.ACTIVE && recordCallsEnabled
+        if (shouldRecord && !recordingActive) {
+            recordingActive = true
+            CallRecorder.startIfNeeded(
+                context = ctx,
+                enabled = recordCallsEnabled,
+                folderUriString = recordFolderUri,
+                partyNumber = ui.party.number
+            )
+        } else if (!shouldRecord && recordingActive) {
+            stopRecordingAsync()
+        }
+    }
+
+    private fun stopRecordingAsync() {
+        if (!recordingActive) return
+        recordingActive = false
+        val ctx = appContext ?: return
+        val repo = settingsRepo ?: SettingsRepository(ctx)
+        val folderUri = recordFolderUri
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                CallRecorder.stopAndSave(ctx, repo, folderUri)
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ durum üretimi
 
     private fun primary(): Call? {
@@ -197,6 +235,10 @@ object CallManager {
             appContext?.let { CallNotifier.update(it, ui) }
         } catch (e: Exception) {
             // arayüz güncellemesi hiçbir koşulda servisi düşürmemeli
+        }
+        try {
+            syncRecordingState()
+        } catch (e: Exception) {
         }
         // Yakınlık sensörü: yalnızca aktif görüşme + hoparlör kapalıyken; aksi halde serbest bırakılır.
         try {
@@ -270,7 +312,7 @@ object CallManager {
                 putInt(ContentResolver.QUERY_ARG_LIMIT, 300)
                 putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(CallLog.Calls.DATE))
                 putInt(
-                    ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                    ContentResolver.QUERY_SORT_DIRECTION,
                     ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
                 )
             }
