@@ -3,6 +3,7 @@ package com.mb.contact.app.call
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -54,32 +55,44 @@ object CallRecorder {
             val tempDir = File(context.cacheDir, "call_recordings").apply { mkdirs() }
             val outFile = File(tempDir, "tmp_${System.currentTimeMillis()}.m4a")
 
-            val mr = createMediaRecorder(context)
-            return try {
-                mr.setAudioSource(MediaRecorder.AudioSource.MIC)
-                mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                mr.setAudioEncodingBitRate(64_000)
-                mr.setAudioSamplingRate(22_050)
-                mr.setOutputFile(outFile.absolutePath)
-                mr.prepare()
-                mr.start()
+            val sources = listOf(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.MIC
+            )
 
-                recorder = mr
-                tempFile = outFile
-                activeNumber = sanitizedNumber
-                recordingActive = true
-                true
-            } catch (_: Exception) {
-                releaseRecorder(mr)
-                safeDelete(outFile)
-                recorder = null
-                tempFile = null
-                activeNumber = ""
-                recordingActive = false
-                false
+            for (source in sources) {
+                val mr = createMediaRecorder(context)
+                try {
+                    configureAndStart(mr, source, outFile)
+                    recorder = mr
+                    tempFile = outFile
+                    activeNumber = sanitizedNumber
+                    recordingActive = true
+                    return true
+                } catch (_: Exception) {
+                    releaseRecorder(mr)
+                    safeDelete(outFile)
+                }
             }
+
+            recorder = null
+            tempFile = null
+            activeNumber = ""
+            recordingActive = false
+            return false
         }
+    }
+
+    private fun configureAndStart(mr: MediaRecorder, audioSource: Int, outFile: File) {
+        mr.setAudioSource(audioSource)
+        mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        mr.setAudioChannels(1)
+        mr.setAudioEncodingBitRate(128_000)
+        mr.setAudioSamplingRate(44_100)
+        mr.setOutputFile(outFile.absolutePath)
+        mr.prepare()
+        mr.start()
     }
 
     suspend fun stopAndSave(
@@ -177,6 +190,7 @@ object CallRecorder {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private fun createMediaRecorder(context: Context): MediaRecorder {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaRecorder(context)
@@ -204,5 +218,10 @@ object CallRecorder {
             }
         } catch (_: Exception) {
         }
+    }
+
+    fun isInCallAudioMode(context: Context): Boolean {
+        val am = context.getSystemService(AudioManager::class.java) ?: return false
+        return am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION
     }
 }
