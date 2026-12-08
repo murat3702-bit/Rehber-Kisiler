@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -39,8 +40,8 @@ import com.mb.contact.app.ui.safeToast
 import kotlinx.coroutines.delay
 
 /**
- * Callin.ui çağrı ekranı: kilit ekranının üstünde açılır, ekranı uyandırır.
- * Tüm durum [CallManager.ui]'den gelir; eylemler gerçek Telecom çağrılarına gider.
+- Callin.ui çağrı ekranı: kilit ekranının üstünde açılır, ekranı uyandırır.
+- Tüm durum [CallManager.ui]'den gelir; eylemler gerçek Telecom çağrılarına gider.
  */
 class CallActivity : ComponentActivity() {
 
@@ -161,6 +162,17 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                         }
                     }
                 }
+            )
+        }
+
+        if (ui.phase != CallPhase.NONE && ui.phase != CallPhase.RINGING) {
+            Text(
+                text = "P:${ui.phase.name} R:${ui.route} | ${ProximityController.statusText}",
+                color = Color.Yellow,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .background(Color.Black.copy(alpha = 0.8f))
             )
         }
 
