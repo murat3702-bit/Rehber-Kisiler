@@ -16,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -111,7 +110,6 @@ class MainActivity : ComponentActivity() {
                         onDialConsumed = { pendingDial = null },
                         isDefaultDialer = isDefaultDialer,
                         onRequestDialer = { requestDialerRole(manual = true) },
-                        hasRecordAudioPermission = hasRecordAudioPermission,
                         onApplySettings = { next -> applySettingsWithRecordingCheck(next) },
                         onPickRecordFolder = { openRecordFolderPicker() }
                     )
@@ -237,7 +235,6 @@ private fun AppRoot(
     onDialConsumed: () -> Unit,
     isDefaultDialer: Boolean,
     onRequestDialer: () -> Unit,
-    hasRecordAudioPermission: Boolean,
     onApplySettings: (AppSettings) -> Unit,
     onPickRecordFolder: () -> Unit
 ) {
@@ -252,15 +249,11 @@ private fun AppRoot(
         if (pendingDial != null) screen = "home"
     }
     // Önizleme/test kişisi: rehberdeki ilk numaralı kişi; rehber boşsa örnek kişi.
-    val callParty = remember(screen, vm.contacts) {
+    val callParty = androidx.compose.runtime.remember(screen, vm.contacts) {
         val c = vm.contacts.firstOrNull { it.phones.isNotEmpty() }
         if (c != null) CallParty(c.name, c.phones.first().number, c.photoUri)
         else CallParty("Ayşe Yılmaz", "0532 123 45 67")
     }
-
-    // Klasör seçici ve mikrofon izni tetikleyicileri SettingsScreen ile paylaşılabilir.
-    val _recordFolderTrigger = onPickRecordFolder
-    val _recordAudioState = hasRecordAudioPermission
 
     when (screen) {
         "settings" -> {
@@ -272,14 +265,17 @@ private fun AppRoot(
                 onPreviewIncoming = { screen = "callIncoming" },
                 onPreviewActive = { screen = "callActive" },
                 isDefaultDialer = isDefaultDialer,
-                onRequestDialer = onRequestDialer
+                onRequestDialer = onRequestDialer,
+                onPickRecordFolder = onPickRecordFolder
             )
         }
         "callIncoming" -> {
             BackHandler { screen = "settings" }
             IncomingCallScreen(
                 party = callParty,
-                lastCallText = remember(callParty, vm.calls) { lastCallLabel(vm.calls, callParty.number) },
+                lastCallText = androidx.compose.runtime.remember(callParty, vm.calls) {
+                    lastCallLabel(vm.calls, callParty.number)
+                },
                 settings = settings,
                 onAnswer = {
                     if (settings.vibrateOnCall) CallVibrator.answered(context)
