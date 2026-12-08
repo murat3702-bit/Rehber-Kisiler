@@ -1,6 +1,7 @@
 package com.mb.contact.app.call
 
 import android.content.ContentResolver
+import android.content.ContentResolver.QUERY_SORT_DIRECTION
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -164,7 +165,7 @@ object CallManager {
 
     fun toggleRecording() = safe {
         val ctx = appContext ?: return@safe
-        if (recordingActive || CallRecorder.isRecording) {
+        if (recordingActive || CallRecorder.isRecording()) {
             stopRecordingAsync()
             return@safe
         }
@@ -172,7 +173,6 @@ object CallManager {
         val started = CallRecorder.startIfNeeded(
             context = ctx,
             enabled = true,
-            folderUriString = recordFolderUri,
             partyNumber = ui.party.number
         )
         if (started) {
@@ -188,7 +188,6 @@ object CallManager {
             val started = CallRecorder.startIfNeeded(
                 context = ctx,
                 enabled = recordCallsEnabled,
-                folderUriString = recordFolderUri,
                 partyNumber = ui.party.number
             )
             if (started) {
@@ -201,7 +200,7 @@ object CallManager {
     }
 
     private fun stopRecordingAsync() {
-        if (!recordingActive && !CallRecorder.isRecording) return
+        if (!recordingActive && !CallRecorder.isRecording()) return
         recordingActive = false
         val ctx = appContext ?: return
         val repo = settingsRepo ?: SettingsRepository(ctx)
@@ -254,7 +253,7 @@ object CallManager {
                     lastCallText = lastTexts[p].orEmpty(),
                     canHold = p.details.can(Call.Details.CAPABILITY_HOLD),
                     accounts = if (phase == CallPhase.SELECT_ACCOUNT) accountChoices() else emptyList(),
-                    isRecording = recordingActive || CallRecorder.isRecording
+                    isRecording = recordingActive || CallRecorder.isRecording()
                 )
             }
             appContext?.let { CallNotifier.update(it, ui) }
@@ -337,7 +336,7 @@ object CallManager {
                 putInt(ContentResolver.QUERY_ARG_LIMIT, 300)
                 putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(CallLog.Calls.DATE))
                 putInt(
-                    ContentResolver.QUERY_SORT_DIRECTION,
+                    QUERY_SORT_DIRECTION,
                     ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
                 )
             }
