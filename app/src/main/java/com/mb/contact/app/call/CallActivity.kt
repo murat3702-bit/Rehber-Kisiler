@@ -6,14 +6,15 @@ import android.telecom.CallAudioState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,7 +49,7 @@ class CallActivity : ComponentActivity() {
         try {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
         }
         val repo = SettingsRepository(applicationContext)
         setContent {
@@ -57,6 +58,11 @@ class CallActivity : ComponentActivity() {
                 CallRoot(settings = settings, onClose = { finishAndRemoveTask() })
             }
         }
+    }
+
+    override fun onDestroy() {
+        ProximityController.stop()
+        super.onDestroy()
     }
 }
 
@@ -72,6 +78,17 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
     val context = LocalContext.current
     var repliesOpen by rememberSaveable { mutableStateOf(false) }
     val fallbackStart = remember { System.currentTimeMillis() }
+
+    // Çağrı fazı veya ses rotası değiştikçe yakınlık sensörü / WakeLock durumunu güncelle.
+    LaunchedEffect(ui.phase, ui.route) {
+        ProximityController.update(context, ui.phase, ui.route)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            ProximityController.stop()
+        }
+    }
 
     // Tüm çağrılar bitince ekran kapanır (kısa bir bekleme ile "Görüşme bitti" görünür).
     LaunchedEffect(ui.phase) {
@@ -115,7 +132,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                                 .setAction(Intent.ACTION_DIAL)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         )
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         safeToast(context, "Tuş takımı açılamadı")
                     }
                 },
