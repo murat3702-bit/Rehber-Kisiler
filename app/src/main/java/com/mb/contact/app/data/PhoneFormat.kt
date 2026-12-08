@@ -179,26 +179,38 @@ object PhoneFormatHook {
 /** Rehberdeki tüm telefon numaralarını tarar; biçimi değişecekleri döndürür (IO). */
 suspend fun scanPhoneFormat(context: Context, sinceMillis: Long? = null): PhoneFormatPreview =
     withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        // Yalnızca belirli bir andan sonra güncellenen kişiler isteniyorsa önce onların kimlikleri alınır.
+        val recent: Set<Long>? = if (sinceMillis != null) {
+            val ids = HashSet<Long>()
+            resolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts._ID),
+                "${ContactsContract.Contacts.CONTACT_LAST_UPDATED_TIMESTAMP}>=?",
+                arrayOf(sinceMillis.toString()),
+                null
+            )?.use { c -> while (c.moveToNext()) ids += c.getLong(0) }
+            ids
+        } else null
+        if (recent != null && recent.isEmpty()) return@withContext PhoneFormatPreview(emptyList())
+
         val changes = ArrayList<PhoneFormatChange>()
-        var selection = "${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.RawContacts.DELETED}=0"
-        val args = arrayListOf(Phone.CONTENT_ITEM_TYPE)
-        if (sinceMillis != null) {
-            selection += " AND contact_last_updated_timestamp>=?"
-            args += sinceMillis.toString()
-        }
-        context.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.Data._ID, ContactsContract.Data.CONTACT_ID, Phone.NUMBER),
-            selection,
-            args.toTypedArray(),
-            null
+        // Rehber listesinin kullandığı aynı sorgu (Phone.CONTENT_URI): _ID = data satırı kimliği.
+        resolver.query(
+            Phone.CONTENT_URI,
+            arrayOf(Phone._ID, Phone.CONTACT_ID, Phone.NUMBER),
+            null,
+            null,
+            "${Phone._ID} ASC"
         )?.use { c ->
             while (c.moveToNext()) {
                 ensureActive()
+                val contactId = c.getLong(1)
+                if (recent != null && contactId !in recent) continue
                 val raw = c.getString(2) ?: continue
                 val f = formatPhone(raw) ?: continue
                 if (f.text != raw) {
-                    changes += PhoneFormatChange(c.getLong(0), c.getLong(1), raw, f.text, f.international)
+                    changes += PhoneFormatChange(c.getLong(0), contactId, raw, f.text, f.international)
                 }
             }
         }

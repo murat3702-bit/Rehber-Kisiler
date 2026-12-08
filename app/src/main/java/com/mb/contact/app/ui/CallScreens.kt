@@ -371,8 +371,6 @@ private fun RoundCallButton(
                 Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(38.dp))
             }
         }
-        Spacer(Modifier.size(6.dp))
-        Text(if (swipe) "$label ↑" else label, fontSize = 14.sp, color = Color.White)
     }
 }
 

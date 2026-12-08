@@ -223,7 +223,7 @@ fun ManageContactsScreen(
                             r.onSuccess { p ->
                                 if (p.changes.isEmpty()) shortToast(context, "Tüm numaralar zaten düzenli biçimde")
                                 else formatPreview = p
-                            }.onFailure { shortToast(context, "Numaralar okunamadı") }
+                            }.onFailure { e -> shortToast(context, "Numaralar okunamadı (${e.javaClass.simpleName})") }
                         }
                     }
                 )
