@@ -87,7 +87,7 @@ private val DialKeys = listOf(
     DialKeyDef("1", "", voicemail = true), DialKeyDef("2", "ABC"), DialKeyDef("3", "DEF"),
     DialKeyDef("4", "GHI"), DialKeyDef("5", "JKL"), DialKeyDef("6", "MNO"),
     DialKeyDef("7", "PQRS"), DialKeyDef("8", "TUV"), DialKeyDef("9", "WXYZ"),
-    DialKeyDef("*", ","), DialKeyDef("0", "+"), DialKeyDef("#", ";")
+    DialKeyDef("*", ""), DialKeyDef("0", "+"), DialKeyDef("#", "")
 )
 
 private val DialKeyRows: List<List<DialKeyDef>> = DialKeys.chunked(3)
@@ -299,21 +299,13 @@ fun DialpadSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(top = 4.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                AppIcons.Dialpad,
-                                contentDescription = "Tuş takımını kapat",
-                                tint = colors.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Spacer(Modifier.weight(1f))
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(72.dp)
                             .clip(CircleShape)
                             .background(DialpadCallGreen)
                             .clickable(role = Role.Button, onClickLabel = "Ara") {
@@ -331,7 +323,7 @@ fun DialpadSheet(
                             Icons.Rounded.Call,
                             contentDescription = "Ara",
                             tint = Color.White,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(34.dp)
                         )
                     }
                     // Geri silme: arama ikonunun sağında
@@ -362,7 +354,7 @@ private fun DialNumberDisplay(typedState: State<String>, phoneSp: Int) {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = typed.ifEmpty { "Numara girin" },
+            text = typed,
             fontSize = size.sp,
             lineHeight = (size * 1.3f).sp,
             fontWeight = if (typed.isEmpty()) FontWeight.Normal else FontWeight.Light,
@@ -462,12 +454,14 @@ private fun BackspaceKey(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            AppIcons.Backspace,
-            contentDescription = "Sil",
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(28.dp)
-        )
+        if (enabled) {
+            Icon(
+                AppIcons.Backspace,
+                contentDescription = "Sil",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(28.dp)
+            )
+        }
     }
 }
 
@@ -515,7 +509,7 @@ private fun DialKey(
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .height(60.dp)
+            .height(80.dp)
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
                 interactionSource = interaction,
@@ -529,8 +523,8 @@ private fun DialKey(
     ) {
         Text(
             def.digit,
-            fontSize = 32.sp,
-            lineHeight = 36.sp,
+            fontSize = 34.sp,
+            lineHeight = 38.sp,
             fontWeight = FontWeight.Light,
             color = colors.onSurface
         )
@@ -543,9 +537,9 @@ private fun DialKey(
             )
         } else {
             Text(
-                def.letters,
-                fontSize = 12.sp,
-                lineHeight = 13.sp,
+                def.letters.ifEmpty { " " },
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
                 color = colors.onSurfaceVariant
             )
         }
