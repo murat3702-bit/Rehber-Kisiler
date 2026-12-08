@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -444,6 +445,338 @@ private fun ElapsedText(startedAt: Long) {
     val seconds = if (startedAt > 0L) ((now - startedAt) / 1000L).toInt() else 0
     val text = formatElapsed(seconds)
     Text(
-        text,
+        text = text,
         fontSize = 20.sp,
-        color = Color.White,
+        fontWeight = FontWeight.Medium,
+        color = Color.White
+    )
+}
+
+@Composable
+fun ActiveCallScreen(
+    party: CallParty,
+    settings: AppSettings,
+    startedAt: Long,
+    statusLine: String?,
+    onHold: Boolean,
+    bluetooth: Boolean,
+    speaker: Boolean,
+    muted: Boolean,
+    recording: Boolean = false,
+    onAddCall: () -> Unit = {},
+    onToggleHold: () -> Unit,
+    onToggleBluetooth: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleRecording: () -> Unit = {},
+    onDtmfStart: (Char) -> Unit = {},
+    onDtmfStop: () -> Unit = {},
+    onHangUp: () -> Unit,
+    onKeypadChanged: (Boolean) -> Unit = {}
+) {
+    var keypadOpen by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = keypadOpen) {
+        keypadOpen = false
+        safely { onKeypadChanged(false) }
+    }
+
+    val background = remember {
+        Brush.verticalGradient(
+            listOf(Color(0xFF000000), Color(0xFF0A121E), Color(0xFF000000))
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.size(12.dp))
+
+        Avatar(
+            name = party.name,
+            photoUri = if (settings.showPhotoInCalls) party.photoUri else null,
+            size = CallAvatarSize,
+            highRes = true
+        )
+
+        Spacer(Modifier.size(16.dp))
+
+        Text(
+            text = party.name,
+            fontSize = settings.nameSp.sp,
+            lineHeight = (settings.nameSp * 1.3f).sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (party.number.isNotBlank()) {
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = party.number,
+                fontSize = settings.phoneSp.sp,
+                lineHeight = (settings.phoneSp * 1.35f).sp,
+                color = Color(0xFFD0D0D0),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(Modifier.size(10.dp))
+
+        if (statusLine != null) {
+            Text(
+                text = statusLine,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFE0E0E0)
+            )
+        } else if (startedAt > 0L) {
+            ElapsedText(startedAt = startedAt)
+        }
+
+        if (recording) {
+            Spacer(Modifier.size(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(RecordingRed.copy(alpha = 0.18f))
+                    .border(1.dp, RecordingRed.copy(alpha = 0.65f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(RecordingRed)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Kaydediliyor",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = RecordingRed
+                )
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        if (keypadOpen) {
+            DtmfPad(
+                onDigitDown = { digit ->
+                    safely { onDtmfStart(digit) }
+                },
+                onDigitUp = {
+                    safely { onDtmfStop() }
+                },
+                onClose = {
+                    keypadOpen = false
+                    safely { onKeypadChanged(false) }
+                }
+            )
+            Spacer(Modifier.size(20.dp))
+        } else {
+            // Üst kontrol satırı: Sessiz, Tuş takımı, Hoparlör
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                CallControlTile(
+                    icon = AppIcons.MicOff,
+                    label = if (muted) "Sessiz açık" else "Sessiz",
+                    active = muted,
+                    activeColor = AccentGreen,
+                    onClick = { safely(onToggleMute) }
+                )
+                CallControlTile(
+                    icon = AppIcons.Dialpad,
+                    label = "Tuş takımı",
+                    active = false,
+                    activeColor = AccentGreen,
+                    onClick = {
+                        keypadOpen = true
+                        safely { onKeypadChanged(true) }
+                    }
+                )
+                CallControlTile(
+                    icon = AppIcons.VolumeUp,
+                    label = "Hoparlör",
+                    active = speaker,
+                    activeColor = AccentGreen,
+                    onClick = { safely(onToggleSpeaker) }
+                )
+            }
+
+            Spacer(Modifier.size(20.dp))
+
+            // Alt kontrol satırı: Beklet, Bluetooth, Kayıt
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                CallControlTile(
+                    icon = if (onHold) AppIcons.PlayArrow else AppIcons.Pause,
+                    label = if (onHold) "Bekletiliyor" else "Beklet",
+                    active = onHold,
+                    activeColor = AccentGreen,
+                    onClick = { safely(onToggleHold) }
+                )
+                CallControlTile(
+                    icon = AppIcons.Bluetooth,
+                    label = "Bluetooth",
+                    active = bluetooth,
+                    activeColor = AccentGreen,
+                    onClick = { safely(onToggleBluetooth) }
+                )
+                CallControlTile(
+                    icon = AppIcons.Record,
+                    label = if (recording) "Kaydı durdur" else "Kayıt",
+                    active = recording,
+                    activeColor = RecordingRed,
+                    onClick = { safely(onToggleRecording) }
+                )
+            }
+
+            Spacer(Modifier.size(28.dp))
+        }
+
+        // Kapat düğmesi
+        Surface(
+            onClick = { safely(onHangUp) },
+            modifier = Modifier
+                .size(72.dp)
+                .semantics { contentDescription = "Aramayı kapat" },
+            shape = CircleShape,
+            color = DeclineRed,
+            border = BorderStroke(2.dp, Color.White.copy(alpha = 0.25f))
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = AppIcons.CallEnd,
+                    contentDescription = "Aramayı kapat",
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.size(12.dp))
+    }
+}
+
+@Composable
+private fun CallControlTile(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit
+) {
+    val containerColor = if (active) activeColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f)
+    val contentColor = if (active) activeColor else Color.White
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(96.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(vertical = 8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(containerColor)
+                .border(
+                    width = 1.dp,
+                    color = if (active) activeColor.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun DtmfPad(
+    onDigitDown: (Char) -> Unit,
+    onDigitUp: () -> Unit,
+    onClose: () -> Unit
+) {
+    val rows = listOf(
+        listOf('1', '2', '3'),
+        listOf('4', '5', '6'),
+        listOf('7', '8', '9'),
+        listOf('*', '0', '#')
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        rows.forEach { row ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                row.forEach { digit ->
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .pointerInput(digit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        onDigitDown(digit)
+                                        tryAwaitRelease()
+                                        onDigitUp()
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = digit.toString(),
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+        TextButton(onClick = onClose) {
+            Text("Klavyeyi kapat", fontSize = 16.sp, color = Color(0xFFD0D0D0))
+        }
+    }
+}
