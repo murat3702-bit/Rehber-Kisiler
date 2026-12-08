@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -56,7 +58,7 @@ import com.mb.contact.app.data.AppSettings
 /**
  * Sekme kimlikleri. Eski kayıtlı değerler (0 = Aramalar, 1 = Kişiler) bozulmasın diye
  * mevcut numaralar korunmuş, Tuş takımı 2 olarak eklenmiştir. Çubuktaki görsel sıra:
- * Tuş takımı · Son aramalar · Kişiler.
+ * Tuşlar · Aramalar · Kişiler.
  */
 object HomeTabs {
     const val RECENTS = 0
@@ -188,8 +190,8 @@ fun HomeScreen(
 private class CapsuleItemDef(val tab: Int, val label: String, val icon: () -> ImageVector)
 
 private val CapsuleItems = listOf(
-    CapsuleItemDef(HomeTabs.KEYPAD, "Tuş takımı") { AppIcons.Dialpad },
-    CapsuleItemDef(HomeTabs.RECENTS, "Son aramalar") { AppIcons.RecentCalls },
+    CapsuleItemDef(HomeTabs.KEYPAD, "Tuşlar") { AppIcons.Dialpad },
+    CapsuleItemDef(HomeTabs.RECENTS, "Aramalar") { AppIcons.RecentCalls },
     CapsuleItemDef(HomeTabs.CONTACTS, "Kişiler") { Icons.Rounded.Person }
 )
 
@@ -208,6 +210,9 @@ private fun CapsuleNavBar(
 
     Row(
         modifier = modifier
+            // Dar ve toplu kapsül: ekran genişliğinin ~%70'i, en fazla 310 dp.
+            .fillMaxWidth(0.70f)
+            .widthIn(max = 310.dp)
             .height(CapsuleBarHeight)
             .clip(shape)
             .background(barColor)
@@ -223,7 +228,8 @@ private fun CapsuleNavBar(
                 icon = item.icon(),
                 selected = tab == item.tab,
                 pillColor = pillColor,
-                onClick = onClick
+                onClick = onClick,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -235,7 +241,8 @@ private fun CapsuleItem(
     icon: ImageVector,
     selected: Boolean,
     pillColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val bg by animateColorAsState(
@@ -245,8 +252,8 @@ private fun CapsuleItem(
     )
     val interaction = remember { MutableInteractionSource() }
     Column(
-        modifier = Modifier
-            .widthIn(min = 92.dp)
+        modifier = modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(percent = 50))
             .background(bg)
             // Parlak ripple yok (OLED); geri bildirim hap vurgusunun kendisi.
@@ -257,7 +264,7 @@ private fun CapsuleItem(
                 onClickLabel = label,
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -273,6 +280,7 @@ private fun CapsuleItem(
             fontSize = 12.sp,
             lineHeight = 16.sp,
             maxLines = 1,
+            softWrap = false,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) colors.onSurface else colors.onSurfaceVariant
         )

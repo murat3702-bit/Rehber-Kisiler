@@ -37,6 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -308,4 +312,35 @@ fun PermissionPrompt(
             ButtonLabel(buttonText)
         }
     }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Üst ikon şeridi: kompakt yükseklik + okunaklılık için yarı saydam zemin
+// ---------------------------------------------------------------------------------------------
+
+/** Üst ikon şeridinin (durum çubuğu hariç) kompakt yüksekliği; IconButton'un 48 dp dokunma alanı. */
+val TopBarHeight = 48.dp
+
+/** Listelerin üst boşluğu: durum çubuğu + ikon şeridi. İlk satır şeridin altında gizli kalmaz. */
+@Composable
+fun topBarInset(): Dp =
+    WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + TopBarHeight
+
+/**
+ * Listenin üstünde yüzen ikon şeridi zemini: arkadan geçen yazılar ikonlarla karışmasın diye
+ * %88 opak arka plan rengi, altta yumuşakça saydamlaşır. İçerik (ikonlar) her zaman net ve tıklanabilir.
+ */
+@Composable
+fun TopScrim(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val bg = MaterialTheme.colorScheme.background
+    Box(
+        modifier.background(
+            Brush.verticalGradient(
+                0f to bg.copy(alpha = 0.88f),
+                0.8f to bg.copy(alpha = 0.88f),
+                1f to Color.Transparent
+            )
+        )
+    ) { content() }
 }

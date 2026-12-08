@@ -275,29 +275,9 @@ fun ContactsTab(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        TopActionRow(
-            searchActive = searchActive,
-            query = query,
-            searchSp = settings.searchSp,
-            canSearch = hasPermission,
-            onQueryChange = { query = it },
-            onSearchOpen = { searchActive = true },
-            onSearchClose = {
-                searchActive = false
-                query = ""
-            },
-            onEdit = { openEditFromMenu() },
-            onSortFavorites = { startFavoriteSorting() },
-            onOpenSettings = onOpenSettings,
-            onOpenManage = onOpenManage
-        )
-
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
+    Box(Modifier.fillMaxSize()) {
+        // Liste tam ekran; üst ikon şeridi onun üstünde yüzer (liste şeridin altından kayar).
+        Box(Modifier.fillMaxSize()) {
             if (!hasPermission) {
                 PermissionPrompt(
                     title = "Rehber izni gerekli",
@@ -353,6 +333,25 @@ fun ContactsTab(
                     onReorderFavorites = { ids -> vm.reorderFavorites(ids) }
                 )
             }
+        }
+
+        TopScrim(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            TopActionRow(
+                searchActive = searchActive,
+                query = query,
+                searchSp = settings.searchSp,
+                canSearch = hasPermission,
+                onQueryChange = { query = it },
+                onSearchOpen = { searchActive = true },
+                onSearchClose = {
+                    searchActive = false
+                    query = ""
+                },
+                onEdit = { openEditFromMenu() },
+                onSortFavorites = { startFavoriteSorting() },
+                onOpenSettings = onOpenSettings,
+                onOpenManage = onOpenManage
+            )
         }
     }
 
@@ -442,7 +441,8 @@ private fun TopActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+                .heightIn(min = TopBarHeight)
+                .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CompactSearchField(
@@ -463,7 +463,7 @@ private fun TopActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .heightIn(min = 52.dp)
+                .heightIn(min = TopBarHeight)
                 .padding(end = 4.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
@@ -711,7 +711,10 @@ private fun ContactsList(
                 LazyColumn(
                     state = listState,
                     // Alt boşluk: yüzen kapsül alt çubuk son satırı kapatmasın.
-                    contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 8.dp)
+                    contentPadding = PaddingValues(
+                        top = topBarInset(),
+                        bottom = LocalBottomBarInset.current + 8.dp
+                    )
                 ) {
                     items(
                         entries,
@@ -777,7 +780,7 @@ private fun ContactsList(
                         onPick = onPickLetter,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(top = 8.dp, bottom = LocalBottomBarInset.current)
+                            .padding(top = topBarInset() + 8.dp, bottom = LocalBottomBarInset.current)
                     )
                 }
             }

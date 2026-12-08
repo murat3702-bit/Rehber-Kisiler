@@ -104,6 +104,7 @@ object CallManager {
     fun detach(s: InCallService) {
         if (service === s) {
             service = null
+            ProximityController.stop()
         }
     }
 
@@ -196,6 +197,12 @@ object CallManager {
             appContext?.let { CallNotifier.update(it, ui) }
         } catch (e: Exception) {
             // arayüz güncellemesi hiçbir koşulda servisi düşürmemeli
+        }
+        // Yakınlık sensörü: yalnızca aktif görüşme + hoparlör kapalıyken; aksi halde serbest bırakılır.
+        try {
+            val ctx = appContext
+            if (ctx != null) ProximityController.update(ctx, ui.phase, ui.route) else ProximityController.stop()
+        } catch (e: Exception) {
         }
     }
 

@@ -23,6 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -129,6 +131,19 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                 onDtmfStart = { CallManager.dtmfStart(it) },
                 onDtmfStop = { CallManager.dtmfStop() },
                 onHangUp = { CallManager.hangUp() }
+            )
+        }
+
+        // Telefon kulaktayken (ekran bazı cihazlarda hemen sönmeyebilir) yanlışlıkla dokunmaları yut.
+        if (ProximityController.near && ui.phase == CallPhase.ACTIVE) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                }
             )
         }
 

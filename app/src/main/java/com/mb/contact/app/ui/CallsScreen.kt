@@ -260,59 +260,9 @@ fun CallsScreen(
         confirmDeleteKey?.let { k -> groups.firstOrNull { it.key == k } }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        if (searchActive) {
-            // Arama açık: simge satırının yerine arama kutusu gelir.
-            val focus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { focus.requestFocus() }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CompactSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    textSp = settings.searchSp,
-                    placeholder = "İsim veya numara ara",
-                    modifier = Modifier.weight(1f),
-                    focusRequester = focus,
-                    onSearch = { keyboard?.hide() }
-                )
-                IconButton(onClick = {
-                    searchActive = false
-                    query = ""
-                }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Aramayı temizle ve kapat")
-                }
-            }
-        } else {
-            // Başlık ve özet satırı yok: yalnızca sağ üstte arama simgesi (durum çubuğunun altında).
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .heightIn(min = 52.dp)
-                    .padding(end = 4.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = { searchActive = true },
-                    enabled = hasPermission && vm.callsLoaded
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Ara")
-                }
-            }
-        }
-
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
+    Box(Modifier.fillMaxSize()) {
+        // Liste tam ekran; üst ikon şeridi onun üstünde yüzer (liste şeridin altından kayar).
+        Box(Modifier.fillMaxSize()) {
             when {
                 !hasPermission -> PermissionPrompt(
                     title = "Arama geçmişi izni gerekli",
@@ -374,7 +324,12 @@ fun CallsScreen(
                     )
                 }
                 // Alt boşluk: yüzen kapsül alt çubuk son satırı kapatmasın.
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 8.dp)) {
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(
+                        top = topBarInset(),
+                        bottom = LocalBottomBarInset.current + 8.dp
+                    )
+                ) {
                     items(shownGroups, key = { it.key }) { group ->
                         CallGroupRow(
                             group = group,
@@ -386,6 +341,58 @@ fun CallsScreen(
                         )
                     }
                 }
+            }
+        }
+
+        TopScrim(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            Column {
+            if (searchActive) {
+                // Arama açık: simge satırının yerine arama kutusu gelir.
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .heightIn(min = TopBarHeight)
+                        .padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CompactSearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        textSp = settings.searchSp,
+                        placeholder = "İsim veya numara ara",
+                        modifier = Modifier.weight(1f),
+                        focusRequester = focus,
+                        onSearch = { keyboard?.hide() }
+                    )
+                    IconButton(onClick = {
+                        searchActive = false
+                        query = ""
+                    }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Aramayı temizle ve kapat")
+                    }
+                }
+            } else {
+                // Başlık ve özet satırı yok: yalnızca sağ üstte arama simgesi (durum çubuğunun altında).
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .heightIn(min = TopBarHeight)
+                        .padding(end = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { searchActive = true },
+                        enabled = hasPermission && vm.callsLoaded
+                    ) {
+                        Icon(Icons.Rounded.Search, contentDescription = "Ara")
+                    }
+                }
+            }
             }
         }
     }
