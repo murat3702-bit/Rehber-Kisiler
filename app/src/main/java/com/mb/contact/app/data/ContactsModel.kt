@@ -3,15 +3,13 @@ package com.mb.contact.app.data
 import androidx.compose.runtime.Immutable
 
 // ---------------------------------------------------------------------------------------------
-// Kişiler listesi modeli: başlık, favoriler, harf başlıkları ve kişiler tek listede.
+// Kişiler listesi modeli: favoriler, harf başlıkları ve kişiler tek listede.
 // ViewModel tarafından arka planda (Dispatchers.Default) üretilir ve sekmeler arasında önbellekte tutulur.
 // ---------------------------------------------------------------------------------------------
 
 sealed interface ListEntry {
     val key: String
 }
-
-object TitleEntry : ListEntry { override val key = "title" }
 
 object FavHeader : ListEntry { override val key = "fav_header" }
 
@@ -36,7 +34,7 @@ class ListModel(
     val letterIndex: Map<String, Int>
 )
 
-val EmptyListModel = ListModel(listOf(TitleEntry), 0, emptyList(), emptyMap())
+val EmptyListModel = ListModel(emptyList(), 0, emptyList(), emptyMap())
 
 /**
  * Favoriler: kullanıcının kaydettiği özel sırayla en üstte.
@@ -44,8 +42,6 @@ val EmptyListModel = ListModel(listOf(TitleEntry), 0, emptyList(), emptyMap())
  */
 fun buildContactsModel(contacts: List<Contact>, favoriteIds: List<Long>): ListModel {
     val entries = ArrayList<ListEntry>(contacts.size + 32)
-    entries += TitleEntry
-
     val byId = HashMap<Long, Contact>(contacts.size * 2)
     contacts.forEach { byId[it.id] = it }
     val favorites = favoriteIds.mapNotNull { byId[it] }

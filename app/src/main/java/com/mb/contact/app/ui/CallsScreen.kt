@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -261,13 +262,14 @@ fun CallsScreen(
 
     Column(Modifier.fillMaxSize()) {
         if (searchActive) {
-            // Arama açık: "Aramalar" başlığı gizlenir, yerine arama kutusu gelir.
+            // Arama açık: simge satırının yerine arama kutusu gelir.
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
+                    .statusBarsPadding()
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CompactSearchField(
@@ -287,30 +289,16 @@ fun CallsScreen(
                 }
             }
         } else {
+            // Başlık ve özet satırı yok: yalnızca sağ üstte arama simgesi (durum çubuğunun altında).
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 12.dp, top = 24.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.Top
+                    .statusBarsPadding()
+                    .heightIn(min = 52.dp)
+                    .padding(end = 4.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Aramalar",
-                        // Kişiler sekmesindeki başlıkla aynı boyut/kalınlık
-                        fontSize = 24.sp,
-                        lineHeight = 30.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    if (hasPermission && vm.callsLoaded) {
-                        Text(
-                            "${groups.size} kişi/numara · ${vm.calls.size} arama",
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
                 IconButton(
                     onClick = { searchActive = true },
                     enabled = hasPermission && vm.callsLoaded

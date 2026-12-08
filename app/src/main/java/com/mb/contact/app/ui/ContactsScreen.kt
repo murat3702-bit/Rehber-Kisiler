@@ -28,11 +28,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -48,6 +50,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -63,6 +71,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +86,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -108,7 +125,6 @@ import com.mb.contact.app.data.FavHeader
 import com.mb.contact.app.data.LetterEntry
 import com.mb.contact.app.data.ListEntry
 import com.mb.contact.app.data.ListModel
-import com.mb.contact.app.data.TitleEntry
 import com.mb.contact.app.data.filterContacts
 import com.mb.contact.app.data.PhoneNumber
 import com.mb.contact.app.data.WaKind
@@ -333,8 +349,7 @@ fun ContactsTab(
                         vm.resetFavoritesAlphabetical()
                         Toast.makeText(context, "Favoriler A–Z sıralandı", Toast.LENGTH_SHORT).show()
                     },
-                    onMoveFavorite = { c, delta -> vm.moveFavorite(c.id, delta) },
-                    onMoveFavoriteToTop = { c -> vm.moveFavoriteToTop(c.id) }
+                    onReorderFavorites = { ids -> vm.reorderFavorites(ids) }
                 )
             }
         }
@@ -425,7 +440,8 @@ private fun TopActionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                .statusBarsPadding()
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CompactSearchField(
@@ -445,7 +461,8 @@ private fun TopActionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .statusBarsPadding()
+                .heightIn(min = 52.dp)
                 .padding(end = 4.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
@@ -504,10 +521,9 @@ private fun TopActionRow(
 }
 
 private fun entryContentType(entry: ListEntry): Int = when (entry) {
-    TitleEntry -> 0
-    FavHeader -> 1
-    is LetterEntry -> 2
-    is ContactEntry -> 3
+    FavHeader -> 0
+    is LetterEntry -> 1
+    is ContactEntry -> 2
 }
 
 /** Arama sonucu: hangi sorgu için üretildiği ve hazır satırlar (arka planda hesaplanır). */
@@ -528,8 +544,7 @@ private fun ContactsList(
     onStartFavEdit: () -> Unit,
     onDoneFavEdit: () -> Unit,
     onResetFavorites: () -> Unit,
-    onMoveFavorite: (Contact, Int) -> Unit,
-    onMoveFavoriteToTop: (Contact) -> Unit
+    onReorderFavorites: (List<Long>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -558,7 +573,109 @@ private fun ContactsList(
         }
     }
     val resultReady = result.query == trimmed
-    val personCount = contacts.size
+
+    // ---- Favori sürükle-bırak ----
+    val drag = remember { FavDragState() }
+    val density = LocalDensity.current
+    val editEntries = remember(model) {
+        model.entries.filter { it is FavHeader || (it is ContactEntry && it.favIndex >= 0) }
+    }
+
+    // Sürüklenen satır, merkezi başka bir favori satırının üstüne gelince sıra yer değiştirir.
+    fun checkSwap() {
+        val key = drag.activeKey ?: return
+        if (drag.settling) return
+        val list = drag.order ?: return
+        val from = list.indexOfFirst { it.key == key }
+        if (from < 0) return
+        val infos = listState.layoutInfo.visibleItemsInfo
+        val me = infos.firstOrNull { it.key == key } ?: return
+        if (me.index != from) return // yerleşim henüz yeni sıraya güncellenmedi
+        val center = me.offset + me.size / 2f + drag.offset
+        val target = infos.firstOrNull {
+            it.key != key && (it.key as? String)?.startsWith("f_") == true &&
+                center >= it.offset && center <= it.offset + it.size
+        } ?: return
+        val to = target.index
+        if (to == from) return
+        val moved = list.toMutableList()
+        moved.add(to, moved.removeAt(from))
+        drag.order = moved
+        // Satır yeni yuvasına geçti: parmakla aynı hizada kalması için ofseti telafi et.
+        val newOffset = if (to > from) target.offset + target.size - me.size else target.offset
+        drag.offset += (me.offset - newOffset).toFloat()
+    }
+
+    fun startDrag(key: String, current: List<ListEntry>) {
+        if (drag.activeKey != null) return
+        drag.order = current
+        drag.offset = 0f
+        drag.settling = false
+        drag.activeKey = key
+    }
+
+    fun dragBy(dy: Float) {
+        if (drag.activeKey == null || drag.settling) return
+        drag.offset += dy
+        checkSwap()
+    }
+
+    fun endDrag(commit: Boolean) {
+        if (drag.activeKey == null || drag.settling) return
+        drag.settling = true
+        if (commit) {
+            val ids = drag.order.orEmpty()
+                .filterIsInstance<ContactEntry>()
+                .filter { it.key.startsWith("f_") }
+                .map { it.contact.id }
+            onReorderFavorites(ids)
+        } else {
+            drag.order = null
+        }
+        scope.launch {
+            val anim = Animatable(drag.offset)
+            anim.animateTo(0f, tween(150)) { drag.offset = value }
+            drag.activeKey = null
+            drag.settling = false
+        }
+    }
+
+    // Bırakınca sıralama modeline yansıyana kadar çalışma sırası ekranda kalır (titreme olmaz).
+    LaunchedEffect(model, drag.activeKey) {
+        if (drag.activeKey != null) return@LaunchedEffect
+        val o = drag.order ?: return@LaunchedEffect
+        fun favKeys(l: List<ListEntry>) = l.filter { it.key.startsWith("f_") }.map { it.key }
+        if (favKeys(o) != favKeys(editEntries)) delay(500)
+        drag.order = null
+    }
+    LaunchedEffect(favEditMode) { if (!favEditMode) drag.order = null }
+
+    // Sürüklerken liste kenarına yaklaşınca kendiliğinden kayar.
+    LaunchedEffect(drag.activeKey) {
+        val key = drag.activeKey ?: return@LaunchedEffect
+        val edge = with(density) { 72.dp.toPx() }
+        val step = with(density) { 10.dp.toPx() }
+        while (isActive) {
+            withFrameNanos { }
+            if (drag.settling) continue
+            val info = listState.layoutInfo
+            val me = info.visibleItemsInfo.firstOrNull { it.key == key } ?: continue
+            val top = me.offset + drag.offset
+            val bottom = top + me.size
+            val delta = when {
+                top < info.viewportStartOffset + edge -> -step
+                bottom > info.viewportEndOffset - info.afterContentPadding - edge -> step
+                else -> 0f
+            }
+            if (delta != 0f) {
+                val consumed = listState.scrollBy(delta)
+                if (consumed != 0f) {
+                    drag.offset += consumed
+                    checkSwap()
+                }
+            }
+        }
+    }
 
     // Harf şeridi geri çağrısı: model/listState değişmedikçe aynı lambda (şerit gereksiz yeniden çizilmez).
     val onPickLetter: (String) -> Unit = remember(model, listState) {
@@ -579,8 +696,13 @@ private fun ContactsList(
         else -> {
             // İlk sonuç hesaplanana dek (birkaç ms) boş liste yerine mevcut liste görünür kalır.
             val showResults = searching && (resultReady || result.query.isNotEmpty())
-            val entries: List<ListEntry> =
-                if (showResults) result.entries else model.entries
+            val editing = favEditMode && !searching
+            val entries: List<ListEntry> = when {
+                showResults -> result.entries
+                // Sıralama modunda yalnızca favoriler gösterilir; sürüklerken çalışma sırası kullanılır.
+                editing -> drag.order ?: editEntries
+                else -> model.entries
+            }
             val showStrip = !searching && !favEditMode && model.letters.size > 1
             val endPad = if (showStrip) 32.dp else 12.dp
 
@@ -597,7 +719,6 @@ private fun ContactsList(
                         contentType = { entryContentType(it) }
                     ) { entry ->
                         when (entry) {
-                            TitleEntry -> TitleBlock(personCount)
                             FavHeader -> FavoritesHeader(
                                 count = model.favoriteCount,
                                 editMode = favEditMode,
@@ -615,14 +736,24 @@ private fun ContactsList(
                             )
                             is ContactEntry ->
                                 if (favEditMode && !searching && entry.favIndex >= 0) {
+                                    val rowKey = entry.key
+                                    val isDragged = drag.activeKey == rowKey
                                     FavoriteReorderRow(
                                         contact = entry.contact,
-                                        index = entry.favIndex,
-                                        count = model.favoriteCount,
                                         nameSp = settings.nameSp,
-                                        onMoveUp = { onMoveFavorite(entry.contact, -1) },
-                                        onMoveDown = { onMoveFavorite(entry.contact, 1) },
-                                        onMoveToTop = { onMoveFavoriteToTop(entry.contact) }
+                                        dragging = isDragged,
+                                        dragOffset = { drag.offset },
+                                        onDragStart = { startDrag(rowKey, entries) },
+                                        onDrag = { dy -> dragBy(dy) },
+                                        onDragEnd = { endDrag(commit = true) },
+                                        onDragCancel = { endDrag(commit = true) },
+                                        // Sürüklenen satır kendi ofsetini kullanır (yerleşim animasyonu yok); diğerleri yumuşakça kayar.
+                                        modifier = Modifier.animateItem(
+                                            placementSpec = if (isDragged) null else spring(
+                                                stiffness = Spring.StiffnessMediumLow,
+                                                visibilityThreshold = IntOffset.VisibilityThreshold
+                                            )
+                                        )
                                     )
                                 } else {
                                     ContactRow(
@@ -650,25 +781,6 @@ private fun ContactsList(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TitleBlock(personCount: Int) {
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 0.dp, bottom = 6.dp)) {
-        Text(
-            "Kişiler",
-            fontSize = 24.sp,
-            lineHeight = 30.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Text(
-            "$personCount kişi",
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -844,7 +956,7 @@ private fun FavoritesHeader(
         }
         if (editMode) {
             Text(
-                "Okları kullanarak favorilerin sırasını en üstten alta istediğiniz gibi düzenleyin.",
+                "Sıralamak için bir kişiye uzun basıp istediğiniz yere sürükleyin.",
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 color = colors.onSurfaceVariant,
@@ -854,26 +966,71 @@ private fun FavoritesHeader(
     }
 }
 
-/** Sıralama modunda favori satırı: en üste / yukarı / aşağı taşı butonları. */
+/** Sürükle-bırak durumu: sürüklenen satır, parmak ofseti ve çalışma sırası. */
+@Stable
+private class FavDragState {
+    var activeKey by mutableStateOf<String?>(null)
+    var offset by mutableFloatStateOf(0f)
+    var settling by mutableStateOf(false)
+    var order by mutableStateOf<List<ListEntry>?>(null)
+}
+
+/**
+ * Sıralama modunda favori satırı: satıra uzun basıp sürükleyince kalkar, diğer satırlar kayarak
+ * yer açar; sağdaki ⇅ simgesi sürüklenebilir olduğunu gösterir.
+ */
 @Composable
 private fun FavoriteReorderRow(
     contact: Contact,
-    index: Int,
-    count: Int,
     nameSp: Int,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onMoveToTop: () -> Unit
+    dragging: Boolean,
+    dragOffset: () -> Float,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(12.dp)
+    val start by rememberUpdatedState(onDragStart)
+    val move by rememberUpdatedState(onDrag)
+    val end by rememberUpdatedState(onDragEnd)
+    val cancel by rememberUpdatedState(onDragCancel)
+
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer {
+                if (dragging) {
+                    translationY = dragOffset()
+                    scaleX = 1.02f
+                    scaleY = 1.02f
+                    shadowElevation = 12.dp.toPx()
+                    this.shape = shape
+                }
+            }
             .padding(horizontal = 8.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceContainer)
+            .clip(shape)
+            .background(if (dragging) colors.surfaceContainerHigh else colors.surfaceContainer)
+            .pointerInput(contact.key) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        start()
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        move(amount.y)
+                    },
+                    onDragEnd = { end() },
+                    onDragCancel = { cancel() }
+                )
+            }
             .heightIn(min = 64.dp)
-            .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(name = contact.name, photoUri = contact.photoUri, size = 40.dp)
@@ -888,14 +1045,23 @@ private fun FavoriteReorderRow(
             color = colors.onSurface,
             modifier = Modifier.weight(1f)
         )
-        IconButton(onClick = onMoveToTop, enabled = index > 0) {
-            Icon(AppIcons.MoveToTop, contentDescription = "${contact.name}: en üste taşı")
-        }
-        IconButton(onClick = onMoveUp, enabled = index > 0) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "${contact.name}: yukarı taşı")
-        }
-        IconButton(onClick = onMoveDown, enabled = index < count - 1) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "${contact.name}: aşağı taşı")
+        // ⇅ sürükleme simgesi (yalnızca görsel; tüm satır sürüklenebilir).
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

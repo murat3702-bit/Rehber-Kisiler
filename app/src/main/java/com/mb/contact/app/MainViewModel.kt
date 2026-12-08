@@ -509,6 +509,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         updateFavorites(visible + hidden)
     }
 
+    /**
+     * Sürükle-bırak sonrası favorilerin yeni sırası ([visibleOrder]: görünen favoriler, yukarıdan aşağı).
+     * Rehberden silinmiş (görünmeyen) kayıtlar sona taşınarak korunur. Değişiklik yoksa yazılmaz.
+     */
+    fun reorderFavorites(visibleOrder: List<Long>) {
+        val existing = contacts.map { it.id }.toHashSet()
+        val current = favoriteIds.filter { it in existing }
+        val clean = visibleOrder.distinct().filter { it in existing }
+        if (clean.size != current.size || clean == current) return
+        val hidden = favoriteIds.filter { it !in existing }
+        updateFavorites(clean + hidden)
+    }
+
     fun moveFavoriteToTop(id: Long) {
         val existing = contacts.map { it.id }.toHashSet()
         val index = favoriteIds.filter { it in existing }.indexOf(id)
