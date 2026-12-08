@@ -8,6 +8,13 @@ import android.net.Uri
 import android.widget.Toast
 import android.provider.CallLog
 import androidx.activity.ComponentActivity
+import com.mb.contact.app.data.foldSearch
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -209,6 +216,45 @@ fun CallsScreen(
         if (dialpadOpen && contactsGranted(context)) vm.ensureContacts()
     }
 
+    // ---- Arama (isim / numara) ----
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
+    BackHandler(enabled = searchActive) {
+        searchActive = false
+        query = ""
+    }
+    // Arama anahtarları grup listesi değişince bir kez hazırlanır; her tuşta yalnızca süzülür.
+    val searchKeys = remember(groups) {
+        groups.map { g ->
+            val names = buildString {
+                append(g.title)
+                g.contact?.let { append(' ').append(it.displayName) }
+                g.entries.forEach { e -> e.name?.let { append(' ').append(it) } }
+            }
+            val numbers = buildString {
+                g.entries.forEach { e ->
+                    append(e.number.filter { it.isDigit() }).append(' ').append(e.normalized).append(' ')
+                }
+            }
+            Triple(g, foldSearch(names), numbers)
+        }
+    }
+    val shownGroups = remember(searchKeys, query, searchActive) {
+        val q = query.trim()
+        if (!searchActive || q.isEmpty()) {
+            groups
+        } else {
+            val qFolded = foldSearch(q)
+            val qDigits = q.filter { it.isDigit() }
+            val qTrim = qDigits.trimStart('0')
+            searchKeys.filter { (_, nameKey, numKey) ->
+                nameKey.contains(qFolded) ||
+                    (qDigits.isNotEmpty() && (numKey.contains(qDigits) || (qTrim.isNotEmpty() && numKey.contains(qTrim))))
+            }.map { it.first }
+        }
+    }
+
     val selectedGroup = remember(groups, selectedGroupKey) {
         selectedGroupKey?.let { k -> groups.firstOrNull { it.key == k } }
     }
@@ -221,22 +267,63 @@ fun CallsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp)) {
-            Text(
-                "Aramalar",
-                // Kişiler sekmesindeki başlıkla aynı boyut/kalınlık
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            if (hasPermission && vm.callsLoaded) {
-                Text(
-                    "${groups.size} kişi/numara · ${vm.calls.size} arama",
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        if (searchActive) {
+            // Arama açık: "Aramalar" başlığı gizlenir, yerine arama kutusu gelir.
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CompactSearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    textSp = settings.searchSp,
+                    placeholder = "İsim veya numara ara",
+                    modifier = Modifier.weight(1f),
+                    focusRequester = focus,
+                    onSearch = { keyboard?.hide() }
                 )
+                IconButton(onClick = {
+                    searchActive = false
+                    query = ""
+                }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Aramayı temizle ve kapat")
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 12.dp, top = 24.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Aramalar",
+                        // Kişiler sekmesindeki başlıkla aynı boyut/kalınlık
+                        fontSize = 24.sp,
+                        lineHeight = 30.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (hasPermission && vm.callsLoaded) {
+                        Text(
+                            "${groups.size} kişi/numara · ${vm.calls.size} arama",
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = { searchActive = true },
+                    enabled = hasPermission && vm.callsLoaded
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Ara")
+                }
             }
         }
 
@@ -293,8 +380,21 @@ fun CallsScreen(
                     )
                 }
                 // Alt boşluk: sağ alttaki tuş takımı düğmesi son satırı kapatmasın.
+                shownGroups.isEmpty() -> Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Eşleşen arama yok.",
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                    items(groups, key = { it.key }) { group ->
+                    items(shownGroups, key = { it.key }) { group ->
                         CallGroupRow(
                             group = group,
                             settings = settings,
