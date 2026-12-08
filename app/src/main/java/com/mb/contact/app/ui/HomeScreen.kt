@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,7 +120,12 @@ fun HomeScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
-        CompositionLocalProvider(LocalBottomBarInset provides bottomInset) {
+        // Scaffold kaldırıldığı için içerik rengi elle verilir: aksi halde LocalContentColor varsayılanı
+        // (siyah) kalır ve üstteki ara / ⋮ / + ikonları siyah zeminde görünmez olur.
+        CompositionLocalProvider(
+            LocalBottomBarInset provides bottomInset,
+            LocalContentColor provides colors.onBackground
+        ) {
             // Kısa (180 ms) çapraz geçiş: sekmeler arası akıcı ama gecikmesiz.
             Crossfade(
                 targetState = tab,
