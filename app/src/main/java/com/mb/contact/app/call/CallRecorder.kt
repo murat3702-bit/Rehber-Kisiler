@@ -30,8 +30,8 @@ object CallRecorder {
     private const val SAMPLE_RATE = 44_100
     private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
     private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-    private const val TEST_SOURCE_NAME = "VOICE_RECOGNITION"
-    private const val TEST_SOURCE = MediaRecorder.AudioSource.VOICE_RECOGNITION
+    private const val TEST_SOURCE_NAME = "CAMCORDER"
+    private const val TEST_SOURCE = MediaRecorder.AudioSource.CAMCORDER
 
     private val lock = Any()
 
