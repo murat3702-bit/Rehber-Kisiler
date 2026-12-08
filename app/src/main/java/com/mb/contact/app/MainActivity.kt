@@ -6,34 +6,35 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.mb.contact.app.call.CallVibrator
+import com.mb.contact.app.call.DialerRole
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
-import com.mb.contact.app.call.CallVibrator
-import com.mb.contact.app.call.DialerRole
 import com.mb.contact.app.data.AppSettings
-import com.mb.contact.app.ui.AppTheme
-import com.mb.contact.app.ui.BlockedNumbersScreen
-import com.mb.contact.app.ui.CallParty
-import com.mb.contact.app.ui.HomeScreen
-import com.mb.contact.app.ui.HomeTabs
-import com.mb.contact.app.ui.IncomingCallScreen
-import com.mb.contact.app.ui.ManageContactsScreen
 import com.mb.contact.app.ui.PreviewActiveCallScreen
-import com.mb.contact.app.ui.SettingsScreen
+import com.mb.contact.app.ui.AppTheme
+import com.mb.contact.app.ui.CallParty
+import com.mb.contact.app.ui.IncomingCallScreen
 import com.mb.contact.app.ui.lastCallLabel
 import com.mb.contact.app.ui.sendSms
+import com.mb.contact.app.ui.BlockedNumbersScreen
+import com.mb.contact.app.ui.ManageContactsScreen
+import com.mb.contact.app.ui.HomeScreen
+import com.mb.contact.app.ui.HomeTabs
+import com.mb.contact.app.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -42,13 +43,9 @@ class MainActivity : ComponentActivity() {
     /** Harici DIAL / tel: / CALL_BUTTON isteğinden gelen numara ("" = yalnızca tuş takımını aç). */
     private var pendingDial by mutableStateOf<String?>(null)
     private var isDefaultDialer by mutableStateOf(false)
-    private var hasRecordAudioPermission by mutableStateOf(false)
 
     /** Son rol isteği Ayarlar'daki düğmeden mi geldi? (Reddedilirse sistem ayarlarına yönlendirilir.) */
     private var manualRequest = false
-
-    /** Kayıt açılırken mikrofon izni verilirse kaydı etkinleştirmek için bekleyen ayar kopyası. */
-    private var pendingRecordingSettings: AppSettings? = null
 
     private val roleLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -63,39 +60,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { requestDialerRole(manual = false) }
 
-    // Görüşme kaydı için RECORD_AUDIO izni isteme akışı.
-    private val recordAudioLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasRecordAudioPermission = granted
-        val target = pendingRecordingSettings
-        pendingRecordingSettings = null
-        if (target != null) {
-            vm.setSettings(target.copy(recordCallsEnabled = granted))
-        }
-    }
-
-    // OpenDocumentTree ile kayıt klasörü seçimi ve kalıcı URI izni.
-    private val folderPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri: Uri? ->
-        if (uri == null) return@registerForActivityResult
-        val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        try {
-            contentResolver.takePersistableUriPermission(uri, takeFlags)
-        } catch (_: Exception) {
-        }
-        val current = vm.settings.value ?: return@registerForActivityResult
-        vm.setSettings(current.copy(recordFolderUri = uri.toString()))
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // İzinliyse rehber ve çağrı kaydı, ekranlar çizilirken değil arka planda önceden hazırlanır.
         vm.warmUp()
         isDefaultDialer = DialerRole.isDefault(this)
-        hasRecordAudioPermission = checkRecordAudioPermission()
         handleDialIntent(intent)
         // Yalnızca ilk açılışta (döndürme vb. yeniden oluşturmada değil) varsayılan uygulama olmayı iste.
         if (savedInstanceState == null && !isDefaultDialer) startDialerSetup()
@@ -109,9 +78,7 @@ class MainActivity : ComponentActivity() {
                         pendingDial = pendingDial,
                         onDialConsumed = { pendingDial = null },
                         isDefaultDialer = isDefaultDialer,
-                        onRequestDialer = { requestDialerRole(manual = true) },
-                        onApplySettings = { next -> applySettingsWithRecordingCheck(next) },
-                        onPickRecordFolder = { openRecordFolderPicker() }
+                        onRequestDialer = { requestDialerRole(manual = true) }
                     )
                 }
             }
@@ -127,32 +94,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isDefaultDialer = DialerRole.isDefault(this)
-        hasRecordAudioPermission = checkRecordAudioPermission()
-    }
-
-    private fun checkRecordAudioPermission(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-
-    private fun applySettingsWithRecordingCheck(next: AppSettings) {
-        if (next.recordCallsEnabled && !checkRecordAudioPermission()) {
-            pendingRecordingSettings = next
-            try {
-                recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            } catch (_: Exception) {
-                pendingRecordingSettings = null
-                vm.setSettings(next.copy(recordCallsEnabled = false))
-            }
-            return
-        }
-        vm.setSettings(next)
-    }
-
-    private fun openRecordFolderPicker() {
-        try {
-            folderPickerLauncher.launch(null)
-        } catch (_: Exception) {
-        }
     }
 
     private fun handleDialIntent(intent: Intent?) {
@@ -234,9 +175,7 @@ private fun AppRoot(
     pendingDial: String?,
     onDialConsumed: () -> Unit,
     isDefaultDialer: Boolean,
-    onRequestDialer: () -> Unit,
-    onApplySettings: (AppSettings) -> Unit,
-    onPickRecordFolder: () -> Unit
+    onRequestDialer: () -> Unit
 ) {
     // Ekran yığını: "home" → "settings" | "manage" → "blocked"
     var screen by rememberSaveable { mutableStateOf("home") }
@@ -249,7 +188,7 @@ private fun AppRoot(
         if (pendingDial != null) screen = "home"
     }
     // Önizleme/test kişisi: rehberdeki ilk numaralı kişi; rehber boşsa örnek kişi.
-    val callParty = androidx.compose.runtime.remember(screen, vm.contacts) {
+    val callParty = remember(screen, vm.contacts) {
         val c = vm.contacts.firstOrNull { it.phones.isNotEmpty() }
         if (c != null) CallParty(c.name, c.phones.first().number, c.photoUri)
         else CallParty("Ayşe Yılmaz", "0532 123 45 67")
@@ -260,22 +199,19 @@ private fun AppRoot(
             BackHandler { screen = "home" }
             SettingsScreen(
                 settings = settings,
-                onChange = onApplySettings,
+                onChange = vm::setSettings,
                 onBack = { screen = "home" },
                 onPreviewIncoming = { screen = "callIncoming" },
                 onPreviewActive = { screen = "callActive" },
                 isDefaultDialer = isDefaultDialer,
-                onRequestDialer = onRequestDialer,
-                onPickRecordFolder = onPickRecordFolder
+                onRequestDialer = onRequestDialer
             )
         }
         "callIncoming" -> {
             BackHandler { screen = "settings" }
             IncomingCallScreen(
                 party = callParty,
-                lastCallText = androidx.compose.runtime.remember(callParty, vm.calls) {
-                    lastCallLabel(vm.calls, callParty.number)
-                },
+                lastCallText = remember(callParty, vm.calls) { lastCallLabel(vm.calls, callParty.number) },
                 settings = settings,
                 onAnswer = {
                     if (settings.vibrateOnCall) CallVibrator.answered(context)

@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
-- material-icons-core içinde olmayan iki sade ikon (mesaj balonu, kopyala).
-- Ağır "material-icons-extended" bağımlılığını eklememek için yol verisiyle tanımlanır.
+ * material-icons-core içinde olmayan iki sade ikon (mesaj balonu, kopyala).
+ * Ağır "material-icons-extended" bağımlılığını eklememek için yol verisiyle tanımlanır.
  */
 private fun simpleIcon(name: String, pathData: String): ImageVector =
     ImageVector.Builder(
@@ -25,8 +25,8 @@ private fun simpleIcon(name: String, pathData: String): ImageVector =
     ).build()
 
 /**
-- İnce çizgili (outline) ikon: dolgu yok, 1.8 birimlik yuvarlak uçlu çizgi. Kişi detay ekranındaki
-- WhatsApp / e-posta / adres / özel gün / kopyala ikonları için; renk Icon(tint = ...) ile verilir.
+ * İnce çizgili (outline) ikon: dolgu yok, 1.8 birimlik yuvarlak uçlu çizgi. Kişi detay ekranındaki
+ * WhatsApp / e-posta / adres / özel gün / kopyala ikonları için; renk Icon(tint = ...) ile verilir.
  */
 private fun outlineIcon(name: String, pathData: String): ImageVector =
     ImageVector.Builder(
@@ -45,8 +45,8 @@ private fun outlineIcon(name: String, pathData: String): ImageVector =
     ).build()
 
 /**
-- Gelen arama düğmelerindeki yuvarlak hatlı, dolgun ahize. Aynı yol; Reddet'te yatay (0°),
-- Cevapla'da 225° döndürülmüş (kulaklık sol üstte, ağızlık sağ altta).
+ * Gelen arama düğmelerindeki yuvarlak hatlı, dolgun ahize. Aynı yol; Reddet'te yatay (0°),
+ * Cevapla'da 225° döndürülmüş (kulaklık sol üstte, ağızlık sağ altta).
  */
 private const val ROUNDED_HANDSET =
     "M12,8.5C7.9,8.5 4.6,9.7 2.9,11.3C2.3,11.9 2.1,12.8 2.5,13.6L3.1,14.8C3.5,15.5 4.3,15.8 5.1,15.6L7.6,14.9C8.3,14.7 8.8,14.1 8.8,13.4L8.9,11.9C10.9,11.4 13.1,11.4 15.1,11.9L15.2,13.4C15.2,14.1 15.7,14.7 16.4,14.9L18.9,15.6C19.7,15.8 20.5,15.5 20.9,14.8L21.5,13.6C21.9,12.8 21.7,11.9 21.1,11.3C19.4,9.7 16.1,8.5 12,8.5Z"
@@ -155,8 +155,8 @@ object AppIcons {
     }
 
     /**
-- Satırlı sohbet balonu: WhatsApp bölümünü çağrıştıran genel bir ikon (yeşil tonla boyanır;
-- marka logosunun kopyası değildir).
+     * Satırlı sohbet balonu: WhatsApp bölümünü çağrıştıran genel bir ikon (yeşil tonla boyanır;
+     * marka logosunun kopyası değildir).
      */
     val ChatCall: ImageVector by lazy {
         simpleIcon(
@@ -290,22 +290,9 @@ object AppIcons {
     /** Gelen arama: Reddet (yuvarlak hatlı, yatık ahize). */
     val IncomingDecline: ImageVector by lazy { handsetIcon("IncomingDecline", 0f) }
 
-    /** Beklet / devam ettir (oynat üçgeni). */
-    val PlayArrow: ImageVector by lazy {
-        simpleIcon("PlayArrow", "M8,5v14l11,-7z")
-    }
-
     /** Beklet (iki dikey çubuk). */
     val Pause: ImageVector by lazy {
         simpleIcon("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
-    }
-
-    /** Ses kaydı (dolu daire). */
-    val Record: ImageVector by lazy {
-        simpleIcon(
-            "Record",
-            "M12,4c-4.42,0 -8,3.58 -8,8s3.58,8 8,8 8,-3.58 8,-8 -3.58,-8 -8,-8z"
-        )
     }
 
     /** Bluetooth. */

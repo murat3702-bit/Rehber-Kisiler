@@ -1,10 +1,13 @@
 package com.mb.contact.app.call
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.telecom.CallAudioState
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +82,12 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
     var repliesOpen by rememberSaveable { mutableStateOf(false) }
     val fallbackStart = remember { System.currentTimeMillis() }
 
+    // Mikrofon izni yoksa kayıt düğmesinde istenir; verilirse kayıt hemen başlar.
+    val recordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) CallManager.toggleRecording(context)
+        else safeToast(context, "Mikrofon izni verilmedi; görüşme kaydı yapılamaz")
+    }
+
     // Çağrı fazı veya ses rotası değiştikçe yakınlık sensörü / WakeLock durumunu güncelle.
     LaunchedEffect(ui.phase, ui.route) {
         ProximityController.update(context, ui.phase, ui.route)
@@ -125,7 +134,6 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                 bluetooth = ui.route == CallAudioState.ROUTE_BLUETOOTH,
                 speaker = ui.route == CallAudioState.ROUTE_SPEAKER,
                 muted = ui.muted,
-                recording = ui.isRecording,
                 onAddCall = {
                     try {
                         context.startActivity(
@@ -146,10 +154,25 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                 },
                 onToggleSpeaker = { CallManager.toggleSpeaker() },
                 onToggleMute = { CallManager.toggleMute() },
-                onToggleRecording = { CallManager.toggleRecording() },
                 onDtmfStart = { CallManager.dtmfStart(it) },
                 onDtmfStop = { CallManager.dtmfStop() },
-                onHangUp = { CallManager.hangUp() }
+                onHangUp = { CallManager.hangUp() },
+                recordVisible = settings.callRecording &&
+                    (ui.phase == CallPhase.ACTIVE || ui.phase == CallPhase.HOLDING || CallRecorder.isRecording),
+                recording = CallRecorder.isRecording,
+                recordBusy = CallRecorder.busy,
+                recordStartedAt = CallRecorder.startedAt,
+                onToggleRecord = {
+                    if (CallRecorder.isRecording || CallRecorder.hasPermission(context)) {
+                        CallManager.toggleRecording(context)
+                    } else {
+                        try {
+                            recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        } catch (_: Exception) {
+                            safeToast(context, "Mikrofon izni istenemedi")
+                        }
+                    }
+                }
             )
         }
 

@@ -2,6 +2,7 @@ package com.mb.contact.app.call
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.CallLog
@@ -21,9 +22,10 @@ import com.mb.contact.app.data.normalizePhone
 import com.mb.contact.app.ui.CallParty
 import com.mb.contact.app.ui.relativeDayLabel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -43,8 +45,7 @@ data class CallUiState(
     val supportedRoutes: Int = 0,
     val lastCallText: String = "",
     val canHold: Boolean = true,
-    val accounts: List<AccountChoice> = emptyList(),
-    val isRecording: Boolean = false
+    val accounts: List<AccountChoice> = emptyList()
 )
 
 /**
@@ -62,7 +63,6 @@ object CallManager {
 
     private var service: InCallService? = null
     private var appContext: Context? = null
-    private var settingsRepo: SettingsRepository? = null
     private var muted = false
     private var route = 0
     private var supportedRoutes = 0
@@ -70,10 +70,12 @@ object CallManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var vibrateEnabled = true
-    private var recordCallsEnabled = false
+    private var recordingEnabled = false
     private var recordFolderUri = ""
-    private var recordingActive = false
-    private var manualRecording = false
+    private var boostCallVolume = true
+
+    /** Kaydı yapılan çağrı: bu çağrı bitince/kaldırılınca kayıt otomatik durur, parça sayacı sıfırlanır. */
+    private var recordingCall: Call? = null
     private var settingsJob: Job? = null
 
     /** Cevaplanmış (bir kez ACTIVE olmuş) çağrılar: titreşim tekrarını ve "bitti" titreşimini yönetir. */
@@ -82,6 +84,9 @@ object CallManager {
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
             if (state == Call.STATE_ACTIVE && activated.add(call)) vibrate(answered = true)
+            if ((state == Call.STATE_DISCONNECTED || state == Call.STATE_DISCONNECTING) && call === recordingCall) {
+                finishRecording()
+            }
             refresh()
         }
         override fun onDetailsChanged(call: Call, details: Call.Details) = refresh()
@@ -93,25 +98,20 @@ object CallManager {
     fun attach(s: InCallService) {
         service = s
         appContext = s.applicationContext
-        val repo = SettingsRepository(s.applicationContext)
-        settingsRepo = repo
-        // Çağrı ayarları ayarlardan canlı izlenir.
+        // Titreşim tercihi ayarlardan canlı izlenir.
         settingsJob?.cancel()
+        val repo = SettingsRepository(s.applicationContext)
         settingsJob = scope.launch {
             try {
-                repo.settingsFlow.collect { settings ->
-                    val prevAutoEnabled = recordCallsEnabled
-                    vibrateEnabled = settings.vibrateOnCall
-                    recordCallsEnabled = settings.recordCallsEnabled
-                    recordFolderUri = settings.recordFolderUri
-                    // Otomatik kayıt açıkken kullanıcı ayardan kapatırsa ve manuel başlatılmadıysa kaydı durdur.
-                    if (prevAutoEnabled && !recordCallsEnabled && !manualRecording && recordingActive) {
-                        stopRecordingAsync()
-                    } else if (recordCallsEnabled && ui.phase == CallPhase.ACTIVE && !recordingActive) {
-                        syncRecordingState()
-                    }
+                repo.settingsFlow.collect {
+                    vibrateEnabled = it.vibrateOnCall
+                    recordFolderUri = it.recordFolderUri
+                    boostCallVolume = it.boostCallVolume
+                    recordingEnabled = it.callRecording
+                    // Ayarlardan Pasif'e alınırsa devam eden kayıt güvenle durdurulup kaydedilir.
+                    if (!recordingEnabled && CallRecorder.isRecording) CallRecorder.stop(appContext)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
             }
         }
         onAudioState(s.callAudioState)
@@ -120,8 +120,7 @@ object CallManager {
     fun detach(s: InCallService) {
         if (service === s) {
             service = null
-            manualRecording = false
-            stopRecordingAsync()
+            finishRecording()
             ProximityController.stop()
         }
     }
@@ -155,16 +154,13 @@ object CallManager {
     fun onCallRemoved(call: Call) {
         try {
             call.unregisterCallback(callback)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
         }
         calls.remove(call)
+        if (call === recordingCall) finishRecording()
         if (activated.remove(call)) vibrate(answered = false)
         parties.remove(call)
         lastTexts.remove(call)
-        if (calls.isEmpty()) {
-            manualRecording = false
-            stopRecordingAsync()
-        }
         refresh()
     }
 
@@ -172,54 +168,6 @@ object CallManager {
         val ctx = appContext ?: return
         if (!vibrateEnabled) return
         if (answered) CallVibrator.answered(ctx) else CallVibrator.ended(ctx)
-    }
-
-    fun toggleRecording() = safe {
-        val ctx = appContext ?: return@safe
-        if (recordingActive || CallRecorder.isRecording()) {
-            manualRecording = false
-            stopRecordingAsync()
-            return@safe
-        }
-        if (ui.phase != CallPhase.ACTIVE) return@safe
-        manualRecording = true
-        recordingActive = true
-        CallRecordingService.startRecordingService(
-            context = ctx,
-            enabled = true,
-            partyNumber = ui.party.number
-        )
-        updateUiState(primary())
-    }
-
-    private fun syncRecordingState() {
-        val ctx = appContext ?: return
-        if (ui.phase != CallPhase.ACTIVE) {
-            if (recordingActive || CallRecorder.isRecording()) {
-                manualRecording = false
-                stopRecordingAsync()
-            }
-            return
-        }
-        if (recordCallsEnabled && !recordingActive && !CallRecorder.isRecording()) {
-            recordingActive = true
-            CallRecordingService.startRecordingService(
-                context = ctx,
-                enabled = true,
-                partyNumber = ui.party.number
-            )
-            updateUiState(primary())
-        }
-    }
-
-    private fun stopRecordingAsync() {
-        manualRecording = false
-        if (!recordingActive && !CallRecorder.isRecording()) return
-        recordingActive = false
-        val ctx = appContext ?: return
-        val folderUri = recordFolderUri
-        updateUiState(primary())
-        CallRecordingService.stopRecordingService(ctx, folderUri)
     }
 
     // ------------------------------------------------------------------ durum üretimi
@@ -237,11 +185,11 @@ object CallManager {
         return calls.firstOrNull()
     }
 
-    private fun updateUiState(p: Call?) {
+    private fun refresh() {
         try {
-            val activeRec = recordingActive || CallRecorder.isRecording()
+            val p = primary()
             if (p == null) {
-                ui = CallUiState(isRecording = activeRec)
+                ui = CallUiState()
             } else {
                 val state = p.details.state
                 val phase = when (state) {
@@ -261,28 +209,18 @@ object CallManager {
                     supportedRoutes = supportedRoutes,
                     lastCallText = lastTexts[p].orEmpty(),
                     canHold = p.details.can(Call.Details.CAPABILITY_HOLD),
-                    accounts = if (phase == CallPhase.SELECT_ACCOUNT) accountChoices() else emptyList(),
-                    isRecording = activeRec
+                    accounts = if (phase == CallPhase.SELECT_ACCOUNT) accountChoices() else emptyList()
                 )
             }
             appContext?.let { CallNotifier.update(it, ui) }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // arayüz güncellemesi hiçbir koşulda servisi düşürmemeli
-        }
-    }
-
-    private fun refresh() {
-        val p = primary()
-        updateUiState(p)
-        try {
-            syncRecordingState()
-        } catch (_: Exception) {
         }
         // Yakınlık sensörü: yalnızca aktif görüşme + hoparlör kapalıyken; aksi halde serbest bırakılır.
         try {
             val ctx = appContext
             if (ctx != null) ProximityController.update(ctx, ui.phase, ui.route) else ProximityController.stop()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
         }
     }
 
@@ -337,7 +275,7 @@ object CallManager {
                     c.getString(0) to photo
                 } else null
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             null
         }
     }
@@ -366,7 +304,7 @@ object CallManager {
                 }
                 "Kayıt yok"
             } ?: "Kayıt yok"
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             "Kayıt yok"
         }
     }
@@ -378,7 +316,7 @@ object CallManager {
             tm.callCapablePhoneAccounts.map { h ->
                 AccountChoice(h, tm.getPhoneAccount(h)?.label?.toString() ?: "Hat")
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             emptyList()
         }
     }
@@ -426,8 +364,31 @@ object CallManager {
             } else {
                 false
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             false
+        }
+    }
+
+    /** Kayıt düğmesi: yalnızca bağlı (aktif / beklemede) çağrıda çalışır. */
+    fun toggleRecording(ctx: Context) = safe {
+        if (!recordingEnabled) return@safe
+        if (CallRecorder.isRecording) {
+            CallRecorder.stop(ctx)
+            return@safe
+        }
+        val p = primary() ?: return@safe
+        val st = p.details.state
+        if (st != Call.STATE_ACTIVE && st != Call.STATE_HOLDING) return@safe
+        recordingCall = p
+        CallRecorder.start(ctx, p, parties[p] ?: partyFromDetails(p, null), recordFolderUri, boostCallVolume)
+    }
+
+    /** Görüşme bitti/değişti: varsa kayıt parçasını kapat, parça sayacını sıfırla. */
+    private fun finishRecording() {
+        recordingCall = null
+        try {
+            CallRecorder.stop(appContext, endOfCall = true)
+        } catch (e: Exception) {
         }
     }
 
@@ -440,7 +401,7 @@ object CallManager {
     private inline fun safe(block: () -> Unit) {
         try {
             block()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // Çağrı kontrolleri hiçbir koşulda uygulamayı düşürmemeli.
         }
     }
@@ -450,7 +411,7 @@ object CallManager {
         val ctx = appContext ?: return
         try {
             ctx.startActivity(CallNotifier.callActivityIntent(ctx))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // Arka plandan başlatma engellenmiş olabilir; tam ekran bildirim devreye girer.
         }
     }

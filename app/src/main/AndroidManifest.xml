@@ -12,15 +12,16 @@
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Görüşmede yakınlık sensörüyle ekran karartma (PROXIMITY_SCREEN_OFF_WAKE_LOCK) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Görüşme kaydı: mikrofon + kayıt sürerken ön plan servisi (Android 14: microphone türü) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <uses-feature
         android:name="android.hardware.telephony"
@@ -118,11 +119,25 @@
             </intent-filter>
         </service>
 
-        <!-- Ön plan kayıt servisi: ses modunun oturması sonrası kaydı başlatır -->
+        <!-- Görüşme kaydı sürerken mikrofonu ön planda tutan servis -->
         <service
-            android:name=".call.CallRecordingService"
+            android:name=".call.CallRecordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Görüşme kaydı: çağrıda mikrofonun sessiz (amp0) verilmemesi için aynı UID'de Erişilebilirlik hizmeti -->
+        <service
+            android:name=".call.CallA11yService"
+            android:exported="false"
+            android:label="@string/call_a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/call_a11y_config" />
+        </service>
 
         <!-- Bildirimdeki Cevapla / Reddet / Kapat düğmeleri -->
         <receiver
