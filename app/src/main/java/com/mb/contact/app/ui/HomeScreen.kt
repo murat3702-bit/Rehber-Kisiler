@@ -50,6 +50,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import com.mb.contact.app.MainViewModel
 import com.mb.contact.app.data.AppSettings
 
@@ -193,6 +209,81 @@ private val CapsuleItems = listOf(
     CapsuleItemDef(HomeTabs.CONTACTS, "Kişiler") { AppIcons.CapsuleContacts }
 )
 
+/** Sıvı cam kapsülün renk takımı (koyu/OLED ve açık tema). */
+private class GlassPalette(
+    val fillTop: Color,
+    val fillBottom: Color,
+    val sheen: Color,
+    val rim: List<Color>,
+    val pillTop: Color,
+    val pillBottom: Color,
+    val pillRim: List<Color>,
+    val active: Color,
+    val inactive: Color
+)
+
+private val DarkGlass = GlassPalette(
+    // Resimdeki gibi: neredeyse siyah, hafif mavimsi, yarı saydam gövde.
+    fillTop = Color(0xFF2A2E36).copy(alpha = 0.58f),
+    fillBottom = Color(0xFF07080B).copy(alpha = 0.80f),
+    sheen = Color.White.copy(alpha = 0.13f),
+    // Kenarda ışık yakalayan ince parlak çerçeve: uçlarda parlak, ortada sönük.
+    rim = listOf(
+        Color.White.copy(alpha = 0.62f),
+        Color.White.copy(alpha = 0.14f),
+        Color.White.copy(alpha = 0.05f),
+        Color.White.copy(alpha = 0.16f),
+        Color.White.copy(alpha = 0.50f)
+    ),
+    pillTop = Color.White.copy(alpha = 0.24f),
+    pillBottom = Color.White.copy(alpha = 0.10f),
+    pillRim = listOf(
+        Color.White.copy(alpha = 0.60f),
+        Color.White.copy(alpha = 0.12f),
+        Color.White.copy(alpha = 0.40f)
+    ),
+    active = Color.White,
+    inactive = Color(0xFFC7CACF)
+)
+
+private val LightGlass = GlassPalette(
+    fillTop = Color(0xFFFFFFFF).copy(alpha = 0.78f),
+    fillBottom = Color(0xFFE6E7EC).copy(alpha = 0.82f),
+    sheen = Color.White.copy(alpha = 0.55f),
+    rim = listOf(
+        Color.White.copy(alpha = 0.95f),
+        Color.Black.copy(alpha = 0.06f),
+        Color.Black.copy(alpha = 0.03f),
+        Color.Black.copy(alpha = 0.07f),
+        Color.White.copy(alpha = 0.90f)
+    ),
+    pillTop = Color.Black.copy(alpha = 0.09f),
+    pillBottom = Color.Black.copy(alpha = 0.05f),
+    pillRim = listOf(
+        Color.White.copy(alpha = 0.95f),
+        Color.Black.copy(alpha = 0.05f),
+        Color.White.copy(alpha = 0.80f)
+    ),
+    active = Color(0xFF111114),
+    inactive = Color(0xFF5E6168)
+)
+
+/** İçe doğru yarım çizgi kalınlığı kadar çekilmiş, tam yuvarlak uçlu ince parlak çerçeve. */
+private fun DrawScope.glassRim(colors: List<Color>, strokePx: Float) {
+    val half = strokePx / 2f
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            colors = colors,
+            start = Offset(0f, 0f),
+            end = Offset(size.width, size.height)
+        ),
+        topLeft = Offset(half, half),
+        size = Size(size.width - strokePx, size.height - strokePx),
+        cornerRadius = CornerRadius((size.height - strokePx) / 2f),
+        style = Stroke(width = strokePx)
+    )
+}
+
 @Composable
 private fun CapsuleNavBar(
     tab: Int,
@@ -200,37 +291,94 @@ private fun CapsuleNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Koyu/OLED: Samsung tuş takımı çubuğundaki mavimsi koyu gri cam kapsül, ince açık kenar;
-    // seçili hap kapsülden bir ton açık (#555B67). (Açık tema değişmedi.)
-    val barColor = if (darkTheme) Color(0xFF32363D) else Color(0xFFF1F1F3)
-    val borderColor = if (darkTheme) Color(0xFF454951) else Color(0xFFDADADA)
-    val pillColor = if (darkTheme) Color(0xFF555B67) else Color(0xFFDCDCE0)
+    val glass = if (darkTheme) DarkGlass else LightGlass
     val shape = RoundedCornerShape(percent = 50)
+    val selectedIndex = CapsuleItems.indexOfFirst { it.tab == tab }.coerceAtLeast(0)
+    // Seçili hap sekmeler arasında kayar; yay animasyonu hareket sırasında hapı hafif yatay gerer
+    // (sıvı damla hissi), hedefe varınca eski ölçüsüne döner.
+    val position by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+        label = "capsulePillPos"
+    )
+    val itemGap = 2.dp
+    val count = CapsuleItems.size
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             // Dar ve toplu kapsül: ekran genişliğinin ~%70'i, en fazla 310 dp.
             .fillMaxWidth(0.70f)
             .widthIn(max = 310.dp)
             .height(CapsuleBarHeight)
-            .clip(shape)
-            .background(barColor)
-            .border(1.dp, borderColor, shape)
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        for (item in CapsuleItems) {
-            val onClick = remember(item.tab, onSelect) { { onSelect(item.tab) } }
-            CapsuleItem(
-                label = item.label,
-                icon = item.icon(),
-                selected = tab == item.tab,
-                pillColor = pillColor,
-                darkTheme = darkTheme,
-                onClick = onClick,
-                modifier = Modifier.weight(1f)
+            // Havada duran cam hissi veren yumuşak gölge (OLED'de siyaha karışır, açık temada belirir).
+            .shadow(
+                elevation = if (darkTheme) 10.dp else 14.dp,
+                shape = shape,
+                ambientColor = Color.Black,
+                spotColor = Color.Black
             )
+            .clip(shape)
+            // Yarı saydam gövde: arkadan geçen liste/tuş takımı hafifçe sezilir.
+            .background(Brush.verticalGradient(listOf(glass.fillTop, glass.fillBottom)))
+            .drawBehind {
+                // Üstten gelen ışık yansıması (üst yarıda silinen beyaz parlama).
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(glass.sheen, Color.Transparent),
+                        startY = 0f,
+                        endY = size.height * 0.55f
+                    )
+                )
+                glassRim(glass.rim, 1.3.dp.toPx())
+                // İkinci, çok silik iç çerçeve: camın kalınlık hissi.
+                val inset = 1.6.dp.toPx()
+                drawRoundRect(
+                    color = Color.White.copy(alpha = if (darkTheme) 0.05f else 0.35f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2, size.height - inset * 2),
+                    cornerRadius = CornerRadius((size.height - inset * 2) / 2f),
+                    style = Stroke(width = 0.8.dp.toPx())
+                )
+            }
+            .padding(5.dp)
+    ) {
+        val itemWidth = (maxWidth - itemGap * (count - 1)) / count
+
+        // Kayan cam hap (öğelerin arkasında).
+        val distance = kotlin.math.abs(position - selectedIndex).coerceAtMost(1f)
+        Box(
+            Modifier
+                .offset {
+                    IntOffset(((itemWidth + itemGap).toPx() * position).roundToInt(), 0)
+                }
+                .width(itemWidth)
+                .fillMaxHeight()
+                .graphicsLayer {
+                    scaleX = 1f + 0.10f * distance
+                    scaleY = 1f - 0.05f * distance
+                }
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(glass.pillTop, glass.pillBottom)))
+                .drawBehind { glassRim(glass.pillRim, 1.dp.toPx()) }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(itemGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (item in CapsuleItems) {
+                val onClick = remember(item.tab, onSelect) { { onSelect(item.tab) } }
+                CapsuleItem(
+                    label = item.label,
+                    icon = item.icon(),
+                    selected = tab == item.tab,
+                    activeColor = glass.active,
+                    inactiveColor = glass.inactive,
+                    onClick = onClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -240,27 +388,22 @@ private fun CapsuleItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    pillColor: Color,
-    darkTheme: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    // Koyu temada resimdeki renkler: seçili beyaz, seçili olmayan açık gri (#C7CACF).
-    val activeColor = if (darkTheme) Color.White else colors.onSurface
-    val inactiveColor = if (darkTheme) Color(0xFFC7CACF) else colors.onSurfaceVariant
-    val bg by animateColorAsState(
-        targetValue = if (selected) pillColor else Color.Transparent,
+    val tint by animateColorAsState(
+        targetValue = if (selected) activeColor else inactiveColor,
         animationSpec = tween(200),
-        label = "capsulePill"
+        label = "capsuleTint"
     )
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(percent = 50))
-            .background(bg)
-            // Parlak ripple yok (OLED); geri bildirim hap vurgusunun kendisi.
+            // Parlak ripple yok (OLED); geri bildirim kayan cam hapın kendisi.
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -275,7 +418,7 @@ private fun CapsuleItem(
         Icon(
             icon,
             contentDescription = null,
-            tint = if (selected) activeColor else inactiveColor,
+            tint = tint,
             modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.height(2.dp))
@@ -286,7 +429,7 @@ private fun CapsuleItem(
             maxLines = 1,
             softWrap = false,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) activeColor else inactiveColor
+            color = tint
         )
     }
 }
