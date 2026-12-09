@@ -705,7 +705,7 @@ fun startWhatsAppCall(
     val rowCount = rows.size
     runWhatsAppSteps(context, steps, 0) {
         Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number, satır=$rowCount)")
-        Toast.makeText(context, "WhatsApp $what arama açılamadı [$waLastHandler]; sohbet deneniyor", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "WhatsApp bu kişi için $what aramayı açmadı (rehber kaydı WhatsApp tarafında geçersiz olabilir); sohbet açılıyor", Toast.LENGTH_LONG).show()
         val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
         openWhatsAppChat(context, number, chat)
     }
