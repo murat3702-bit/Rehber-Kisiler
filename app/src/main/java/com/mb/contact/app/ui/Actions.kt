@@ -536,7 +536,8 @@ private fun startWhatsAppRow(
     mime: String,
     pkg: String,
     newTask: Boolean = false,
-    grantRead: Boolean = false
+    grantRead: Boolean = false,
+    extraConfigurer: (Intent.() -> Unit)? = null
 ): Boolean {
     val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId)
     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -544,6 +545,7 @@ private fun startWhatsAppRow(
         setPackage(pkg)
         if (newTask || context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (grantRead) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        extraConfigurer?.invoke(this)
     }
     val handler = try {
         intent.resolveActivity(context.packageManager)
@@ -560,48 +562,53 @@ private fun startWhatsAppRow(
     return ok
 }
 
-fun dumpWhatsAppDataRows(context: Context, numberOrTail: String) {
-    val tail = whatsAppNumber(numberOrTail).takeLast(9)
-    if (tail.length < 7) {
-        Log.w(WA_TAG, "dumpWhatsAppDataRows: geçersiz numara/kuyruk '$numberOrTail'")
-        return
-    }
-    val projection = arrayOf(
-        ContactsContract.Data._ID,
-        ContactsContract.Data.RAW_CONTACT_ID,
-        ContactsContract.Data.MIMETYPE,
-        ContactsContract.Data.DATA1,
-        ContactsContract.Data.DATA2,
-        ContactsContract.Data.DATA3,
-        ContactsContract.Data.DATA4
-    )
-    val selection =
-        "${ContactsContract.Data.MIMETYPE} LIKE ? AND (${ContactsContract.Data.DATA1} LIKE ? OR ${ContactsContract.Data.DATA3} LIKE ?)"
-    val args = arrayOf("%whatsapp%", "%$tail%", "%$tail%")
+private fun buildExtraCallIntents(
+    context: Context,
+    kind: WaKind,
+    cleanNumber: String,
+    entry: WhatsAppEntry?,
+    pkg: String
+): List<Intent> {
+    val isVideo = kind == WaKind.VIDEO
+    val jid = entry?.waNumber?.takeIf { it.isNotBlank() }?.let {
+        if (it.contains("@")) it else "$it@s.whatsapp.net"
+    } ?: if (cleanNumber.isNotBlank()) "$cleanNumber@s.whatsapp.net" else null
 
-    try {
-        context.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
-            projection,
-            selection,
-            args,
-            "${ContactsContract.Data._ID} ASC"
-        )?.use { c ->
-            var count = 0
-            while (c.moveToNext()) {
-                count++
-                Log.d(
-                    WA_TAG,
-                    "DATA_DUMP tail=$tail rowId=${c.getLong(0)} rawContact=${c.getLong(1)} " +
-                        "mime=${c.getString(2)} d1=${c.getString(3)} d2=${c.getString(4)} " +
-                        "d3=${c.getString(5)} d4=${c.getString(6)}"
-                )
-            }
-            Log.i(WA_TAG, "DATA_DUMP tamamlandı: tail=$tail toplam=$count satır")
-        }
-    } catch (e: Exception) {
-        Log.w(WA_TAG, "DATA_DUMP hatası: tail=$tail", e)
+    val list = ArrayList<Intent>()
+
+    if (entry != null) {
+        val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, entry.dataId)
+        list += Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, entry.mimeType)
+            setPackage(pkg)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra("is_video_call", isVideo)
+            putExtra("video_call", isVideo)
+            putExtra("call_type", if (isVideo) 2 else 1)
+            if (jid != null) putExtra("jid", jid)
+            if (cleanNumber.isNotBlank()) putExtra("phone", cleanNumber)
+        }.withTaskFlags(context)
     }
+
+    if (cleanNumber.isNotBlank()) {
+        list += Intent(Intent.ACTION_VIEW, Uri.parse("tel:$cleanNumber")).apply {
+            setPackage(pkg)
+            putExtra("is_video_call", isVideo)
+            putExtra("video_call", isVideo)
+            putExtra("call_type", if (isVideo) 2 else 1)
+            if (jid != null) putExtra("jid", jid)
+        }.withTaskFlags(context)
+
+        list += Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://call")).apply {
+            setPackage(pkg)
+            putExtra("jid", jid ?: "$cleanNumber@s.whatsapp.net")
+            putExtra("phone", cleanNumber)
+            putExtra("is_video_call", isVideo)
+            putExtra("video_call", isVideo)
+        }.withTaskFlags(context)
+    }
+
+    return list.filter { it.resolveActivity(context.packageManager) != null }
 }
 
 fun startWhatsAppCall(
@@ -624,8 +631,10 @@ fun startWhatsAppCall(
         singlePhone = singlePhone
     )
 
+    val extraSteps = ArrayList<() -> Boolean>()
+    val clean = whatsAppNumber(number)
+
     if (entry != null && entry.packageName in apps) {
-        dumpWhatsAppDataRows(context, number)
         val launched = startWhatsAppRow(
             context = context,
             dataId = entry.dataId,
@@ -635,9 +644,38 @@ fun startWhatsAppCall(
             grantRead = true
         )
         if (launched) return
+
+        for (extraIntent in buildExtraCallIntents(context, kind, clean, entry, entry.packageName)) {
+            extraSteps += {
+                Log.i(WA_TAG, "Ekstra intent deneniyor: data=${extraIntent.data} extras=${extraIntent.extras?.keySet()}")
+                startSafely(context, extraIntent)
+            }
+        }
     }
 
-    dumpWhatsAppDataRows(context, number)
+    for (pkg in apps) {
+        if (pkg == entry?.packageName) continue
+        for (extraIntent in buildExtraCallIntents(context, kind, clean, entry, pkg)) {
+            extraSteps += {
+                Log.i(WA_TAG, "Ekstra intent (diğer paket=$pkg) deneniyor: data=${extraIntent.data}")
+                startSafely(context, extraIntent)
+            }
+        }
+    }
+
+    if (extraSteps.isNotEmpty()) {
+        runWhatsAppSteps(context, extraSteps, 0) {
+            val msg = if (kind == WaKind.VIDEO) {
+                "Görüntülü arama başlatılamadı"
+            } else {
+                "Sesli arama başlatılamadı"
+            }
+            Log.i(WA_TAG, "Ekstra intentler sonuç vermedi: kind=$kind number=$number")
+            toast(context, msg)
+        }
+        return
+    }
+
     val message = if (kind == WaKind.VIDEO) {
         "Görüntülü arama için WhatsApp uyg. kullanın"
     } else {
