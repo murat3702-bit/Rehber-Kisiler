@@ -522,10 +522,14 @@ private fun runWhatsAppSteps(context: Context, steps: List<() -> Boolean>, idx: 
     }
 }
 
+/** Activity'den başlatırken NEW_TASK EKLENMEZ (WhatsApp veri satırı etkinlikleri yeni görevde sessizce kapanabiliyor). */
+private fun Intent.withTaskFlags(context: Context): Intent =
+    apply { if (context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+
 /** wa.me bağlantısı, belirli WhatsApp paketiyle. */
 private fun startWaMe(context: Context, pkg: String, clean: String): Boolean {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean"))
-        .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        .setPackage(pkg).withTaskFlags(context)
     val ok = startSafely(context, intent)
     if (!ok) Log.w(WA_TAG, "wa.me açılamadı: pkg=$pkg")
     return ok
@@ -559,7 +563,7 @@ fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry?
             startSafely(
                 context,
                 Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).setPackage(pkg)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .withTaskFlags(context)
             )
         }
     }
@@ -580,12 +584,18 @@ private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean =
  * ASLA kullanılmaz: bu MIME tipini başka bir uygulama (ör. sistem rehberi/çeviricisi) karşılayıp
  * şebeke araması başlatabiliyordu.
  */
-private fun startWhatsAppRow(context: Context, dataId: Long, mime: String, pkg: String): Boolean {
+private fun startWhatsAppRow(
+    context: Context,
+    dataId: Long,
+    mime: String,
+    pkg: String,
+    newTask: Boolean = false
+): Boolean {
     val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId)
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, mime)
         setPackage(pkg)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (newTask || context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     val handler = try {
         intent.resolveActivity(context.packageManager)
@@ -634,7 +644,11 @@ private fun queryWhatsAppRows(
                 arrayOf(mime, "%$tail@%"),
                 null
             )?.use { c ->
-                if (c.moveToFirst()) result += Triple(c.getLong(0), mime, pkg)
+                var n = 0
+                while (c.moveToNext() && n < 4) {
+                    result += Triple(c.getLong(0), mime, pkg)
+                    n++
+                }
             }
         } catch (e: Exception) {
             Log.w(WA_TAG, "Canlı Data sorgusu başarısız: $mime", e)
@@ -663,20 +677,25 @@ fun startWhatsAppCall(
     }
     val what = if (kind == WaKind.VIDEO) "görüntülü" else "sesli"
     val steps = ArrayList<() -> Boolean>()
-    val live = queryWhatsAppRows(context, kind, number, apps)
     val tried = HashSet<Long>()
-    for ((id, mime, pkg) in live) {
-        if (tried.add(id)) steps += { startWhatsAppRow(context, id, mime, pkg) }
+    // 1) Önbellekteki eşleşen satır (daha önce çalışan yol), 2) rehberden canlı sorgulanan satırlar.
+    val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
+    val rows = ArrayList<Triple<Long, String, String>>()
+    if (cached != null && cached.packageName in apps) {
+        rows += Triple(cached.dataId, cached.mimeType, cached.packageName)
     }
-    if (live.isEmpty()) {
-        val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
-        if (cached != null && cached.packageName in apps && tried.add(cached.dataId)) {
-            steps += { startWhatsAppData(context, cached) }
-        }
+    for (r in queryWhatsAppRows(context, kind, number, apps)) {
+        if (rows.none { it.first == r.first }) rows += r
     }
+    for ((id, mime, pkg) in rows) {
+        if (!tried.add(id)) continue
+        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = false) }
+        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = true) }
+    }
+    val rowCount = rows.size
     runWhatsAppSteps(context, steps, 0) {
-        Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number)")
-        toast(context, "WhatsApp $what arama başlatılamadı; sohbet deneniyor")
+        Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number, satır=$rowCount)")
+        toast(context, "WhatsApp $what arama başlatılamadı (kayıt: $rowCount); sohbet deneniyor")
         val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
         openWhatsAppChat(context, number, chat)
     }
