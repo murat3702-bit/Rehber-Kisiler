@@ -625,6 +625,7 @@ fun startWhatsAppCall(
     )
 
     if (entry != null && entry.packageName in apps) {
+        dumpWhatsAppDataRows(context, number)
         val launched = startWhatsAppRow(
             context = context,
             dataId = entry.dataId,
