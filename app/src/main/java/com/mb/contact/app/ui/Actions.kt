@@ -17,9 +17,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.ContactsContract
-import android.util.Log
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,12 +64,12 @@ private fun dialerCandidates(context: Context): List<String> {
     val candidates = LinkedHashSet<String>()
     try {
         telecom?.systemDialerPackage?.let { candidates += it }
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         // bazı ROM'larda erişilemeyebilir
     }
     try {
         telecom?.defaultDialerPackage?.let { candidates += it }
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         // bazı ROM'larda erişilemeyebilir
     }
     candidates += listOf(
@@ -133,7 +133,7 @@ fun placeCall(context: Context, number: String) {
                 telecom.placeCall(uri, Bundle())
                 return
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // yedeklere düş
         }
     }
@@ -149,10 +149,10 @@ fun placeCall(context: Context, number: String) {
                 telecom.placeCall(uri, Bundle())
                 return
             }
-        } catch (e: SecurityException) {
-            // izin geri alınmış olabilir → yedeğe düş
-        } catch (e: Exception) {
-            // ROM kısıtlaması → yedeğe düş
+        } catch (_: SecurityException) {
+            // izin geri alınmış olabilir → yedeklere düş
+        } catch (_: Exception) {
+            // ROM kısıtlaması → yedeklere düş
         }
     }
 
@@ -163,10 +163,10 @@ fun placeCall(context: Context, number: String) {
 fun sendSms(context: Context, number: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number")))
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: ActivityNotFoundException) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("sms:$number")))
-        } catch (e2: ActivityNotFoundException) {
+        } catch (_: ActivityNotFoundException) {
             toast(context, "Mesajlaşma uygulaması bulunamadı")
         }
     }
@@ -175,7 +175,7 @@ fun sendSms(context: Context, number: String) {
 fun sendEmail(context: Context, address: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", address, null)))
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: ActivityNotFoundException) {
         toast(context, "E-posta uygulaması bulunamadı")
     }
 }
@@ -184,7 +184,7 @@ fun openMap(context: Context, address: String) {
     val query = address.replace('\n', ' ').trim()
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))))
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: ActivityNotFoundException) {
         toast(context, "Harita uygulaması bulunamadı")
     }
 }
@@ -262,11 +262,11 @@ private fun startSafely(context: Context, intent: Intent): Boolean =
     try {
         context.startActivity(intent)
         true
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: ActivityNotFoundException) {
         false
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         false
-    } catch (e: RuntimeException) {
+    } catch (_: RuntimeException) {
         false
     }
 
@@ -319,7 +319,7 @@ fun openBlockedNumbers(context: Context) {
     val intent = try {
         (context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager)
             .createManageBlockedNumbersIntent()
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         null
     }
     if (intent == null || !startSafely(context, intent)) {
@@ -362,9 +362,9 @@ fun placeVideoCall(context: Context, number: String) {
                 telecom.placeCall(uri, videoExtras())
                 return
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             // izin geri alınmış olabilir → yedeğe düş
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // cihaz/operatör kısıtlaması → yedeğe düş
         }
         if (startGenericExceptBlocked(context, callIntent)) return
@@ -423,7 +423,7 @@ private fun isInstalled(context: Context, pkg: String): Boolean =
     try {
         context.packageManager.getPackageInfo(pkg, 0)
         true
-    } catch (e: PackageManager.NameNotFoundException) {
+    } catch (_: PackageManager.NameNotFoundException) {
         false
     }
 
@@ -521,7 +521,7 @@ private fun runWhatsAppSteps(context: Context, steps: List<() -> Boolean>, idx: 
             runWhatsAppSteps(context, steps, idx + 1, onAllFailed)
         }
     }
-    val started = try { steps[idx]() } catch (e: Exception) { false }
+    val started = try { steps[idx]() } catch (_: Exception) { false }
     if (!started && !bounced) {
         stop()
         runWhatsAppSteps(context, steps, idx + 1, onAllFailed)
@@ -610,12 +610,12 @@ private fun startWhatsAppRow(
     }
     val handler = try {
         intent.resolveActivity(context.packageManager)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         null
     }
     Log.i(WA_TAG, "satır=$dataId mime=$mime işleyici=${handler?.flattenToShortString()} newTask=$newTask grant=$grantRead")
     if (handler != null && handler.packageName != pkg) {
-        Log.w(WA_TAG, "Beklenmeyen işleyici: ${handler.packageName} (beklenen$pkg)")
+        Log.w(WA_TAG, "Beklenmeyen işleyici: ${handler.packageName} (beklenen $pkg)")
         return false
     }
     val ok = startSafely(context, intent)
@@ -705,4 +705,15 @@ fun startWhatsAppCall(
 
     val rowCount = rows.size
     Log.i(WA_TAG, "Başlatılıyor: what=$what number=$number cached=${cached?.dataId} rows=$rowCount")
-    runWhatsAppSteps(context, steps,
+    runWhatsAppSteps(context, steps, 0) {
+        Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number, satır=$rowCount)")
+        val reason = if (rowCount == 0) {
+            "WhatsApp arama satırı bulunamadı; sohbet açılıyor"
+        } else {
+            "WhatsApp bu kişi için $what aramayı açmadı; sohbet açılıyor"
+        }
+        Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+        val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
+        openWhatsAppChat(context, number, chat)
+    }
+}
