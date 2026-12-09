@@ -631,10 +631,56 @@ fun startWhatsAppCall(
         singlePhone = singlePhone
     )
 
-    val extraSteps = ArrayList<() -> Boolean>()
     val clean = whatsAppNumber(number)
+    val extraIntents = ArrayList<Intent>()
+    if (entry != null && entry.packageName in apps) {
+        extraIntents += buildExtraCallIntents(context, kind, clean, entry, entry.packageName)
+    }
+    for (pkg in apps) {
+        if (pkg == entry?.packageName) continue
+        extraIntents += buildExtraCallIntents(context, kind, clean, entry, pkg)
+    }
+
+    val failMsg = if (kind == WaKind.VIDEO) {
+        "Görüntülü arama başlatılamadı"
+    } else {
+        "Sesli arama başlatılamadı"
+    }
+
+    val extraSteps: List<() -> Boolean> = extraIntents.map { extraIntent ->
+        {
+            Log.i(WA_TAG, "Ekstra intent deneniyor: pkg=${extraIntent.`package`} data=${extraIntent.data} extras=${extraIntent.extras?.keySet()}")
+            startSafely(context, extraIntent)
+        }
+    }
 
     if (entry != null && entry.packageName in apps) {
+        val activity = context.findActivity()
+        var triggeredExtras = false
+        var stopBounce: () -> Unit = {}
+
+        val launchExtras: () -> Unit = {
+            if (!triggeredExtras) {
+                triggeredExtras = true
+                stopBounce()
+                if (extraSteps.isNotEmpty()) {
+                    runWhatsAppSteps(context, extraSteps, 0) {
+                        Log.i(WA_TAG, "Ekstra intentler sonuç vermedi: kind=$kind number=$number")
+                        toast(context, failMsg)
+                    }
+                } else {
+                    toast(context, failMsg)
+                }
+            }
+        }
+
+        if (activity != null) {
+            stopBounce = watchBounce(activity) {
+                Log.w(WA_TAG, "CallContactLandingActivity erken döndü; ekstra intentlere geçiliyor")
+                launchExtras()
+            }
+        }
+
         val launched = startWhatsAppRow(
             context = context,
             dataId = entry.dataId,
@@ -645,33 +691,18 @@ fun startWhatsAppCall(
         )
         if (launched) return
 
-        for (extraIntent in buildExtraCallIntents(context, kind, clean, entry, entry.packageName)) {
-            extraSteps += {
-                Log.i(WA_TAG, "Ekstra intent deneniyor: data=${extraIntent.data} extras=${extraIntent.extras?.keySet()}")
-                startSafely(context, extraIntent)
+        stopBounce()
+        if (extraSteps.isNotEmpty()) {
+            runWhatsAppSteps(context, extraSteps, 0) {
+                Log.i(WA_TAG, "Ekstra intentler sonuç vermedi: kind=$kind number=$number")
+                toast(context, failMsg)
             }
+            return
         }
-    }
-
-    for (pkg in apps) {
-        if (pkg == entry?.packageName) continue
-        for (extraIntent in buildExtraCallIntents(context, kind, clean, entry, pkg)) {
-            extraSteps += {
-                Log.i(WA_TAG, "Ekstra intent (diğer paket=$pkg) deneniyor: data=${extraIntent.data}")
-                startSafely(context, extraIntent)
-            }
-        }
-    }
-
-    if (extraSteps.isNotEmpty()) {
+    } else if (extraSteps.isNotEmpty()) {
         runWhatsAppSteps(context, extraSteps, 0) {
-            val msg = if (kind == WaKind.VIDEO) {
-                "Görüntülü arama başlatılamadı"
-            } else {
-                "Sesli arama başlatılamadı"
-            }
             Log.i(WA_TAG, "Ekstra intentler sonuç vermedi: kind=$kind number=$number")
-            toast(context, msg)
+            toast(context, failMsg)
         }
         return
     }
