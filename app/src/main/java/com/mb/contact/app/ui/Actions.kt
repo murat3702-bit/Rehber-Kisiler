@@ -47,7 +47,6 @@ private fun toast(context: Context, message: String) {
 // Arama: önce stok/sistem telefon uygulaması hedeflenir; ACR Phone (com.nll.*) asla hedeflenmez.
 // ---------------------------------------------------------------------------------------------
 
-/** Hiçbir koşulda hedeflenmeyecek/tetiklenmeyecek paketler (ACR Phone ve aynı geliştiricinin uygulamaları). */
 private val BLOCKED_DIALER_PREFIXES = listOf("com.nll.")
 
 private fun isBlockedPackage(pkg: String?): Boolean =
@@ -55,36 +54,29 @@ private fun isBlockedPackage(pkg: String?): Boolean =
 
 private fun telUri(number: String): Uri = Uri.fromParts("tel", number, null)
 
-/**
- * Sırasıyla denenecek telefon paketleri: önce cihazın sistem (stok) çeviricisi, sonra varsayılan
- * çevirici, sonra bilinen stok paketler ve sistemin arama (Telecom) servisi. Engelli paketler elenir.
- */
 private fun dialerCandidates(context: Context): List<String> {
     val telecom = context.getSystemService(TelecomManager::class.java)
     val candidates = LinkedHashSet<String>()
     try {
         telecom?.systemDialerPackage?.let { candidates += it }
     } catch (_: Exception) {
-        // bazı ROM'larda erişilemeyebilir
     }
     try {
         telecom?.defaultDialerPackage?.let { candidates += it }
     } catch (_: Exception) {
-        // bazı ROM'larda erişilemeyebilir
     }
     candidates += listOf(
-        "com.android.dialer",           // AOSP / birçok üretici
-        "com.google.android.dialer",    // Google Telefon
-        "com.android.contacts",         // ColorOS / OPPO / realme telefon uygulaması
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.android.contacts",
         "com.oplus.dialer",
         "com.coloros.dialer",
-        "com.android.server.telecom",   // Sistem arama servisi (ACTION_CALL'ı karşılar)
+        "com.android.server.telecom",
         "com.android.phone"
     )
     return candidates.filterNot(::isBlockedPackage)
 }
 
-/** [base] intent'ini aday paketlere setPackage(...) ile sırayla yönlendirir; ilk başarılıda true döner. */
 private fun startWithStockDialer(context: Context, base: Intent): Boolean {
     val pm = context.packageManager
     for (pkg in dialerCandidates(context)) {
@@ -95,14 +87,12 @@ private fun startWithStockDialer(context: Context, base: Intent): Boolean {
     return false
 }
 
-/** Genel (paketsiz) intent: yalnızca ACR Phone'a çözülmüyorsa başlatılır. */
 private fun startGenericExceptBlocked(context: Context, intent: Intent): Boolean {
     val resolved = intent.resolveActivity(context.packageManager)?.packageName
     if (isBlockedPackage(resolved)) return false
     return startSafely(context, intent)
 }
 
-/** Çeviriciyi numara yazılı olarak açar (arama başlatmaz). */
 fun dial(context: Context, number: String) {
     val intent = Intent(Intent.ACTION_DIAL, telUri(number))
     if (startWithStockDialer(context, intent)) return
@@ -110,19 +100,11 @@ fun dial(context: Context, number: String) {
     toast(context, "Telefon uygulaması bulunamadı")
 }
 
-/**
- * Doğrudan arar:
- * 1) ACTION_CALL → stok çevirici / sistem Telecom paketi (setPackage)
- * 2) TelecomManager.placeCall → hiçbir uygulama seçimi olmadan sistem üzerinden arama
- * 3) Genel ACTION_CALL (ACR Phone'a çözülmüyorsa)
- * 4) Hiçbiri olmazsa ACTION_DIAL yedeği (yine stok çevirici öncelikli)
- */
 @SuppressLint("MissingPermission")
 fun placeCall(context: Context, number: String) {
     val uri = telUri(number)
     val callIntent = Intent(Intent.ACTION_CALL, uri)
 
-    // Varsayılan telefon uygulaması biz isek: doğrudan Telecom'a ver; çağrı kendi InCallService'imize düşer.
     if (com.mb.contact.app.call.DialerRole.isDefault(context) &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
         PackageManager.PERMISSION_GRANTED
@@ -134,7 +116,6 @@ fun placeCall(context: Context, number: String) {
                 return
             }
         } catch (_: Exception) {
-            // yedeklere düş
         }
     }
 
@@ -150,9 +131,7 @@ fun placeCall(context: Context, number: String) {
                 return
             }
         } catch (_: SecurityException) {
-            // izin geri alınmış olabilir → yedeklere düş
         } catch (_: Exception) {
-            // ROM kısıtlaması → yedeklere düş
         }
     }
 
@@ -189,7 +168,6 @@ fun openMap(context: Context, address: String) {
     }
 }
 
-/** Metni panoya kopyalar ve [message] ile bildirir. */
 fun copyText(context: Context, label: String, text: String, message: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
@@ -209,7 +187,6 @@ fun editContact(context: Context, contact: Contact) {
         setDataAndType(uri, ContactsContract.Contacts.CONTENT_ITEM_TYPE)
         putExtra("finishActivityOnSaveCompleted", true)
     }
-    // Düzenleme ekranı açılamazsa en azından kişi kartını sistem rehberinde aç.
     if (!startSafely(context, intent) && !startSafely(context, Intent(Intent.ACTION_VIEW, uri))) {
         toast(context, "Rehber uygulaması bulunamadı")
     }
@@ -221,11 +198,6 @@ fun copyNumber(context: Context, number: String) {
     toast(context, "Numara kopyalandı")
 }
 
-/**
- * Hem kişi satırındaki telefon ikonu hem de detaydaki "Ara" butonu için ORTAK doğrudan arama davranışı:
- * CALL_PHONE varsa ACTION_CALL ile doğrudan arar; yoksa izin ister;
- * izin reddedilirse veya sistem engellerse ACTION_DIAL yedeğine düşer.
- */
 @Composable
 fun rememberDirectCall(): (String) -> Unit {
     val context = LocalContext.current
@@ -270,7 +242,6 @@ private fun startSafely(context: Context, intent: Intent): Boolean =
         false
     }
 
-/** Yeni kişi ekleme ekranı. */
 fun addContact(context: Context) {
     com.mb.contact.app.data.PhoneFormatHook.arm()
     if (!startSafely(context, Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))) {
@@ -278,29 +249,19 @@ fun addContact(context: Context) {
     }
 }
 
-/** Sistem rehber uygulamasını açar. */
 fun openContactsApp(context: Context) {
     if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))) {
         toast(context, "Rehber uygulaması bulunamadı")
     }
 }
 
-/**
- * Menüdeki "Kişileri yönetin": ara sekmeye uğramadan sistem rehberinin yönetim / ayarlar sayfasını
- * açmayı dener. Adaylar sırayla denenir; hiçbiri açılamazsa (cihaz / ColorOS bu alt sayfayı dışarıya
- * açmıyorsa) sistem Kişiler listesi AÇILMAZ, kısa bir bilgi mesajı gösterilir. Hiçbir adım uygulamayı çökertmez; ayrı bir görev
- * başlatılmadığı için geri tuşu doğrudan bu uygulamaya döndürür.
- */
 fun openManageContacts(context: Context) {
     val candidates = listOf(
-        // Ortak rehber (AOSP / ColorOS / Xiaomi vb.): kişi ayarları ve yönetim sayfaları.
         Intent().setClassName("com.android.contacts", "com.android.contacts.activities.ContactsPreferenceActivity"),
         Intent().setClassName("com.android.contacts", "com.android.contacts.preference.ContactsPreferenceActivity"),
         Intent().setClassName("com.android.contacts", "com.android.contacts.activities.PeopleSettingsActivity"),
-        // Google Kişiler ve Samsung Kişiler ayarları.
         Intent().setClassName("com.google.android.contacts", "com.google.android.apps.contacts.settings.SettingsActivity"),
         Intent().setClassName("com.samsung.android.app.contacts", "com.samsung.android.contacts.settings.ContactsSettingsActivity"),
-        // Genel ayarlar eylemi: rehber uygulaması destekliyorsa ayarlar sayfası açılır.
         Intent("android.intent.action.APPLICATION_PREFERENCES")
             .addCategory(Intent.CATEGORY_DEFAULT)
             .setPackage("com.android.contacts"),
@@ -311,7 +272,6 @@ fun openManageContacts(context: Context) {
     for (intent in candidates) {
         if (startSafely(context, intent)) return
     }
-    // Genel Kişiler listesine DÜŞÜLMEZ: alt ekran açılamadıysa kullanıcıya net bilgi verilir.
     toast(context, "Cihaz kısıtlaması nedeniyle Kişileri yönetin ekranı doğrudan açılamadı")
 }
 
@@ -328,21 +288,359 @@ fun openBlockedNumbers(context: Context) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Şebeke görüntülü arama (VoLTE / operatör video araması) — WhatsApp veya 3. parti uygulama DEĞİL
+// Şebeke görüntülü arama (VoLTE / operatör video araması)
 // ---------------------------------------------------------------------------------------------
 
 private fun videoExtras(): Bundle = Bundle().apply {
     putInt(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, VideoProfile.STATE_BIDIRECTIONAL)
 }
 
-/**
- * Doğrudan şebeke görüntülü araması:
- * 1) ACTION_CALL + EXTRA_START_CALL_WITH_VIDEO_STATE (STATE_BIDIRECTIONAL = 3) → stok çevirici / Telecom
- * 2) TelecomManager.placeCall(uri, videoExtras) → uygulama seçimi olmadan sistem üzerinden
- * 3) Genel ACTION_CALL (ACR Phone'a çözülmüyorsa)
- * 4) ACTION_DIAL + aynı video extra'sı (çevirici numara yazılı açılır)
- * Hiçbiri olmazsa kısa bilgi mesajı gösterilir. Operatör/cihaz VoLTE görüntülü aramayı
- * desteklemiyorsa sistem aramayı sesli olarak başlatabilir; bu, telefonun kendi kararıdır.
- */
 @SuppressLint("MissingPermission")
-fun placeVideoCall(
+fun placeVideoCall(context: Context, number: String) {
+    val uri = telUri(number)
+    val callIntent = Intent(Intent.ACTION_CALL, uri).apply {
+        putExtra(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, VideoProfile.STATE_BIDIRECTIONAL)
+    }
+
+    val hasPermission = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.CALL_PHONE
+    ) == PackageManager.PERMISSION_GRANTED
+
+    if (hasPermission) {
+        if (startWithStockDialer(context, callIntent)) return
+        try {
+            context.getSystemService(TelecomManager::class.java)?.let { telecom ->
+                telecom.placeCall(uri, videoExtras())
+                return
+            }
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        }
+        if (startGenericExceptBlocked(context, callIntent)) return
+    }
+    dialVideo(context, number)
+}
+
+private fun dialVideo(context: Context, number: String) {
+    val intent = Intent(Intent.ACTION_DIAL, telUri(number)).apply {
+        putExtra(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, VideoProfile.STATE_BIDIRECTIONAL)
+    }
+    if (startWithStockDialer(context, intent)) return
+    if (startGenericExceptBlocked(context, intent)) return
+    toast(context, "Görüntülü arama başlatılamadı")
+}
+
+@Composable
+fun rememberDirectVideoCall(): (String) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<String?>(null) }
+
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val number = pending
+        pending = null
+        if (number != null) {
+            if (granted) placeVideoCall(context, number) else dialVideo(context, number)
+        }
+    }
+
+    return remember(context, launcher) {
+        { number: String ->
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.CALL_PHONE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasPermission) {
+                placeVideoCall(context, number)
+            } else {
+                pending = number
+                launcher.launch(Manifest.permission.CALL_PHONE)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// WhatsApp: mesaj, sesli arama, görüntülü arama
+// ---------------------------------------------------------------------------------------------
+
+private const val WA_TAG = "WhatsAppCall"
+
+private fun isInstalled(context: Context, pkg: String): Boolean =
+    try {
+        context.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+private fun installedWhatsApps(context: Context): List<String> =
+    listOf(WA_PACKAGE, WA_BUSINESS_PACKAGE).filter { isInstalled(context, it) }
+
+fun whatsAppNumber(raw: String): String {
+    var d = raw.filter { it.isDigit() }
+    if (d.startsWith("00")) d = d.drop(2)
+    return when {
+        d.length == 11 && d.startsWith("0") -> "90" + d.drop(1)
+        d.length == 10 && d.startsWith("5") -> "90$d"
+        else -> d
+    }
+}
+
+fun findWhatsAppEntry(
+    entries: List<WhatsAppEntry>,
+    kind: WaKind,
+    activeNumber: String,
+    singlePhone: Boolean
+): WhatsAppEntry? {
+    val ofKind = entries.filter { it.kind == kind }
+    if (ofKind.isEmpty()) return null
+    val tail = whatsAppNumber(activeNumber).takeLast(10)
+    return ofKind.firstOrNull { tail.length >= 7 && it.waNumber.takeLast(10) == tail }
+        ?: if (singlePhone) ofKind.first() else null
+}
+
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+private fun watchBounce(activity: Activity, onBounce: () -> Unit): () -> Unit {
+    val owner = activity as? LifecycleOwner ?: return {}
+    val startedAt = SystemClock.elapsedRealtime()
+    var paused = false
+    var finished = false
+    lateinit var observer: LifecycleEventObserver
+    val main = Handler(Looper.getMainLooper())
+    val stop = {
+        finished = true
+        main.removeCallbacksAndMessages(null)
+        owner.lifecycle.removeObserver(observer)
+    }
+    observer = LifecycleEventObserver { _, event ->
+        if (finished) return@LifecycleEventObserver
+        when (event) {
+            Lifecycle.Event.ON_PAUSE -> paused = true
+            Lifecycle.Event.ON_RESUME -> if (paused) {
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                stop()
+                if (elapsed < 1200L) onBounce()
+            }
+            else -> Unit
+        }
+    }
+    owner.lifecycle.addObserver(observer)
+    main.postDelayed({ if (!finished) stop() }, 2000L)
+    return stop
+}
+
+private fun runWhatsAppSteps(
+    context: Context,
+    steps: List<() -> Boolean>,
+    idx: Int,
+    onAllFailed: () -> Unit
+) {
+    if (idx >= steps.size) {
+        onAllFailed()
+        return
+    }
+    val activity = context.findActivity()
+    var stop: () -> Unit = {}
+    var handledNext = false
+
+    fun advance() {
+        if (handledNext) return
+        handledNext = true
+        stop()
+        runWhatsAppSteps(context, steps, idx + 1, onAllFailed)
+    }
+
+    if (activity != null) {
+        stop = watchBounce(activity) {
+            Log.w(WA_TAG, "Adım $idx sessizce geri döndü; sonrakine geçiliyor")
+            advance()
+        }
+    }
+
+    val started = try {
+        steps[idx]()
+    } catch (_: Exception) {
+        false
+    }
+
+    if (!started) {
+        advance()
+    }
+}
+
+private fun Intent.withTaskFlags(context: Context): Intent =
+    apply { if (context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+
+private fun startWaMe(context: Context, pkg: String, clean: String): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean"))
+        .setPackage(pkg).withTaskFlags(context)
+    val ok = startSafely(context, intent)
+    if (!ok) Log.w(WA_TAG, "wa.me açılamadı: pkg=$pkg")
+    return ok
+}
+
+fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry? = null): Boolean {
+    val apps = installedWhatsApps(context)
+    if (apps.isEmpty()) {
+        toast(context, "WhatsApp yüklü değil")
+        return false
+    }
+    val clean = whatsAppNumber(number)
+    if (clean.isEmpty() && chatEntry == null) {
+        toast(context, "Geçerli bir numara yok")
+        return false
+    }
+    val steps = ArrayList<() -> Boolean>()
+    if (clean.isNotEmpty()) {
+        val entryPkg = chatEntry?.packageName
+        val ordered = if (entryPkg != null && entryPkg in apps) {
+            listOf(entryPkg) + apps.filter { it != entryPkg }
+        } else {
+            apps
+        }
+        for (pkg in ordered) steps += { startWaMe(context, pkg, clean) }
+    }
+    if (chatEntry != null && chatEntry.packageName in apps) {
+        steps += { startWhatsAppData(context, chatEntry) }
+    }
+    if (clean.isNotEmpty()) {
+        for (pkg in apps) steps += {
+            startSafely(
+                context,
+                Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).setPackage(pkg)
+                    .withTaskFlags(context)
+            )
+        }
+    }
+    runWhatsAppSteps(context, steps, 0) {
+        toast(context, "WhatsApp bu numara için sohbeti açamadı (numara WhatsApp'ta kayıtlı olmayabilir)")
+    }
+    return true
+}
+
+private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean =
+    startWhatsAppRow(context, entry.dataId, entry.mimeType, entry.packageName)
+
+private fun startWhatsAppRow(
+    context: Context,
+    dataId: Long,
+    mime: String,
+    pkg: String,
+    newTask: Boolean = false,
+    grantRead: Boolean = false
+): Boolean {
+    val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        setPackage(pkg)
+        if (newTask || context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (grantRead) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val handler = try {
+        intent.resolveActivity(context.packageManager)
+    } catch (_: Exception) {
+        null
+    }
+    Log.i(WA_TAG, "satır=$dataId mime=$mime işleyici=${handler?.flattenToShortString()} newTask=$newTask grant=$grantRead")
+    if (handler != null && handler.packageName != pkg) {
+        Log.w(WA_TAG, "Beklenmeyen işleyici: ${handler.packageName} (beklenen $pkg)")
+        return false
+    }
+    val ok = startSafely(context, intent)
+    if (!ok) Log.w(WA_TAG, "ACTION_VIEW başarısız: uri=$uri mime=$mime pkg=$pkg")
+    return ok
+}
+
+private fun waMimes(kind: WaKind): List<Pair<String, String>> {
+    val name = if (kind == WaKind.VIDEO) "video.call" else "voip.call"
+    return listOf(
+        "vnd.android.cursor.item/vnd.com.whatsapp.$name" to WA_PACKAGE,
+        "vnd.android.cursor.item/vnd.com.whatsapp.w4b.$name" to WA_BUSINESS_PACKAGE
+    )
+}
+
+private fun queryWhatsAppRows(
+    context: Context,
+    kind: WaKind,
+    number: String,
+    installed: List<String>
+): List<Triple<Long, String, String>> {
+    val tail = whatsAppNumber(number).takeLast(9)
+    if (tail.length < 7) return emptyList()
+    val result = ArrayList<Triple<Long, String, String>>(4)
+    for ((mime, pkg) in waMimes(kind)) {
+        if (pkg !in installed) continue
+        try {
+            context.contentResolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.Data._ID),
+                "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.Data.DATA1} LIKE ?",
+                arrayOf(mime, "%$tail%"),
+                null
+            )?.use { c ->
+                var n = 0
+                while (c.moveToNext() && n < 4) {
+                    result += Triple(c.getLong(0), mime, pkg)
+                    n++
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(WA_TAG, "Canlı Data sorgusu başarısız: $mime", e)
+        }
+    }
+    return result
+}
+
+fun startWhatsAppCall(
+    context: Context,
+    kind: WaKind,
+    number: String,
+    entries: List<WhatsAppEntry>,
+    singlePhone: Boolean
+) {
+    val apps = installedWhatsApps(context)
+    if (apps.isEmpty()) {
+        toast(context, "WhatsApp yüklü değil")
+        return
+    }
+    val what = if (kind == WaKind.VIDEO) "görüntülü" else "sesli"
+    val steps = ArrayList<() -> Boolean>()
+    val tried = HashSet<Long>()
+
+    val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
+    val rows = ArrayList<Triple<Long, String, String>>()
+    if (cached != null && cached.packageName in apps) {
+        rows += Triple(cached.dataId, cached.mimeType, cached.packageName)
+    }
+    for (r in queryWhatsAppRows(context, kind, number, apps)) {
+        if (rows.none { it.first == r.first }) rows += r
+    }
+    for ((id, mime, pkg) in rows) {
+        if (!tried.add(id)) continue
+        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = true, grantRead = true) }
+        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = false, grantRead = true) }
+    }
+
+    val rowCount = rows.size
+    Log.i(WA_TAG, "Başlatılıyor: what=$what number=$number cached=${cached?.dataId} rows=$rowCount")
+    runWhatsAppSteps(context, steps, 0) {
+        Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number, satır=$rowCount)")
+        val reason = if (rowCount == 0) {
+            "WhatsApp arama satırı bulunamadı; sohbet açılıyor"
+        } else {
+            "WhatsApp bu kişi için $what aramayı açmadı; sohbet açılıyor"
+        }
+        Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+        val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
+        openWhatsAppChat(context, number, chat)
+    }
+}
