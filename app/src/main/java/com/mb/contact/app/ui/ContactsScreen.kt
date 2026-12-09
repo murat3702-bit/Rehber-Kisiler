@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.VisibilityThreshold
 import android.Manifest
 import android.content.Context
@@ -1278,7 +1279,25 @@ private fun WhatsAppCard(
     labelColor: Color
 ) {
     val context = LocalContext.current
-    DetailCard("WhatsApp", tileColor, icon = AppIcons.ChatCall, iconTint = WhatsAppGreen) {
+    // Telefonda yüklü WhatsApp'ın (yoksa WhatsApp Business) kendi uygulama simgesi.
+    // res/drawable-nodpi/ic_whatsapp.png eklenirse o dosya kullanılır.
+    val customIcon = remember {
+        context.resources.getIdentifier("ic_whatsapp", "drawable", context.packageName)
+    }
+    val appIcon = remember {
+        if (customIcon != 0) {
+            android.graphics.BitmapFactory.decodeResource(context.resources, customIcon)?.asImageBitmap()
+        } else listOf("com.whatsapp", "com.whatsapp.w4b").firstNotNullOfOrNull { pkg ->
+            runCatching {
+                val drawable = context.packageManager.getApplicationIcon(pkg)
+                val bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+                drawable.setBounds(0, 0, 96, 96)
+                drawable.draw(android.graphics.Canvas(bitmap))
+                bitmap.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    DetailCard("WhatsApp", tileColor, icon = AppIcons.ChatCall, iconTint = WhatsAppGreen, image = appIcon) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1395,6 +1414,7 @@ private fun DetailCard(
     tileColor: Color,
     icon: ImageVector? = null,
     iconTint: Color = Color.Unspecified,
+    image: androidx.compose.ui.graphics.ImageBitmap? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Spacer(Modifier.height(20.dp))
@@ -1404,7 +1424,14 @@ private fun DetailCard(
             .padding(start = 4.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
+        if (image != null) {
+            androidx.compose.foundation.Image(
+                bitmap = image,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
