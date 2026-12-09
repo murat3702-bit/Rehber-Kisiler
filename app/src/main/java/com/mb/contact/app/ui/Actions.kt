@@ -576,20 +576,28 @@ private fun queryWhatsAppRows(
 ): List<Triple<Long, String, String>> {
     val tail = whatsAppNumber(number).takeLast(9)
     if (tail.length < 7) return emptyList()
-    val result = ArrayList<Triple<Long, String, String>>(4)
+    val result = ArrayList<Triple<Long, String, String>>(6)
     for ((mime, pkg) in waMimes(kind)) {
         if (pkg !in installed) continue
         try {
             context.contentResolver.query(
                 ContactsContract.Data.CONTENT_URI,
-                arrayOf(ContactsContract.Data._ID),
-                "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.Data.DATA1} LIKE ?",
-                arrayOf(mime, "%$tail%"),
+                arrayOf(
+                    ContactsContract.Data._ID,
+                    ContactsContract.Data.DATA1,
+                    ContactsContract.Data.DATA3
+                ),
+                "${ContactsContract.Data.MIMETYPE} = ? AND (${ContactsContract.Data.DATA1} LIKE ? OR ${ContactsContract.Data.DATA3} LIKE ?)",
+                arrayOf(mime, "%$tail%", "%$tail%"),
                 null
             )?.use { c ->
                 var n = 0
-                while (c.moveToNext() && n < 4) {
-                    result += Triple(c.getLong(0), mime, pkg)
+                while (c.moveToNext() && n < 6) {
+                    val rowId = c.getLong(0)
+                    val d1 = c.getString(1) ?: "-"
+                    val d3 = c.getString(2) ?: "-"
+                    Log.d(WA_TAG, "Bulunan satır=$rowId mime=$mime data1=$d1 data3=$d3")
+                    result += Triple(rowId, mime, pkg)
                     n++
                 }
             }
@@ -599,7 +607,6 @@ private fun queryWhatsAppRows(
     }
     return result
 }
-
 fun startWhatsAppCall(
     context: Context,
     kind: WaKind,
