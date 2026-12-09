@@ -697,14 +697,15 @@ fun startWhatsAppCall(
     }
     for ((id, mime, pkg) in rows) {
         if (!tried.add(id)) continue
-        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = false) }
-        steps += { startWhatsAppRow(context, id, mime, pkg, grantRead = true) }
+        // Sıra: v6'da Ahmet'te çalışan yol (NEW_TASK) önce; sonra düz ve izin verilen varyantlar.
         steps += { startWhatsAppRow(context, id, mime, pkg, newTask = true) }
+        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = false) }
+        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = true, grantRead = true) }
     }
     val rowCount = rows.size
     runWhatsAppSteps(context, steps, 0) {
         Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number, satır=$rowCount)")
-        toast(context, "WhatsApp $what arama başlatılamadı (kayıt: $rowCount, işleyici: $waLastHandler); sohbet deneniyor")
+        Toast.makeText(context, "WhatsApp $what arama açılamadı [$waLastHandler]; sohbet deneniyor", Toast.LENGTH_LONG).show()
         val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
         openWhatsAppChat(context, number, chat)
     }
