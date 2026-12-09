@@ -375,6 +375,8 @@ private fun CapsuleNavBar(
                     selected = tab == item.tab,
                     activeColor = glass.active,
                     inactiveColor = glass.inactive,
+                    // Yalnızca aktif sekmenin simgesi: projedeki arama yeşili (kişi listesindeki ahize ile aynı).
+                    activeIconColor = callGreen(darkTheme),
                     onClick = onClick,
                     modifier = Modifier.weight(1f)
                 )
@@ -390,9 +392,16 @@ private fun CapsuleItem(
     selected: Boolean,
     activeColor: Color,
     inactiveColor: Color,
+    activeIconColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Simge rengi metinden ayrı: aktifken yeşil, pasifken metinle aynı (mevcut) pasif renk.
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) activeIconColor else inactiveColor,
+        animationSpec = tween(200),
+        label = "capsuleIconTint"
+    )
     val tint by animateColorAsState(
         targetValue = if (selected) activeColor else inactiveColor,
         animationSpec = tween(200),
@@ -418,7 +427,7 @@ private fun CapsuleItem(
         Icon(
             icon,
             contentDescription = null,
-            tint = tint,
+            tint = iconTint,
             modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.height(2.dp))
