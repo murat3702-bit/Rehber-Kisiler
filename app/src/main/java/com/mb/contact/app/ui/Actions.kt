@@ -645,6 +645,3 @@ fun startWhatsAppCall(
     Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
-```[cite: 1, 3]
-
-GitHub'a atıp derledikten sonra test edebilir ve önceki `grep` komutuyla çıkan logu paylaşabilirsin[cite: 1, 3].
