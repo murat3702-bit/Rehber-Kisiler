@@ -572,9 +572,9 @@ fun startWhatsAppCall(
     singlePhone: Boolean
 ) {
     val message = if (kind == WaKind.VIDEO) {
-        "Görüntülü arama yapılamaz"
+        "Görüntülü arama için WhatsApp uygulamasını kullanın"
     } else {
-        "Sesli arama yapılamaz"
+        "Sesli arama için WhatsApp uygulamasını kullanın"
     }
     Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
