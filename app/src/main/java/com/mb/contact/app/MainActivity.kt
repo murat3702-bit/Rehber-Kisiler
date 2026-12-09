@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.mb.contact.app.data.PhoneDisplay.init(this)
         // İzinliyse rehber ve çağrı kaydı, ekranlar çizilirken değil arka planda önceden hazırlanır.
         vm.warmUp()
         isDefaultDialer = DialerRole.isDefault(this)

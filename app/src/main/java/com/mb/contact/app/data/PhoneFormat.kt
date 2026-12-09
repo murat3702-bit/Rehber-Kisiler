@@ -6,6 +6,9 @@ import android.content.Context
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -182,6 +185,7 @@ fun loadPhoneTemplate(context: Context): String =
     templatePrefs(context).getString("template", null) ?: DEFAULT_PHONE_TEMPLATE
 
 fun savePhoneTemplate(context: Context, template: String) {
+    PhoneDisplay.template = template
     templatePrefs(context).edit().putString("template", template).apply()
 }
 
@@ -194,6 +198,38 @@ private fun formatWithTemplate(raw: String, template: String): FormattedPhone? {
     if (template.startsWith("X") && national[0] !in '2'..'5') return null
     return FormattedPhone(applyPhoneTemplate(template, national), international = false)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Tüm sekmelerde ortak numara görünümü
+// ---------------------------------------------------------------------------------------------
+
+object PhoneDisplay {
+    var template by mutableStateOf(DEFAULT_PHONE_TEMPLATE)
+    private var saved by mutableStateOf(emptyMap<String, String>())
+
+    fun init(context: Context) {
+        template = loadPhoneTemplate(context)
+    }
+
+    fun setContacts(contacts: List<Contact>) {
+        val map = HashMap<String, String>()
+        contacts.forEach { c ->
+            c.phones.forEach { p ->
+                val key = normalizePhone(p.number)
+                if (key.length >= 10) map.putIfAbsent(key, p.number)
+            }
+        }
+        saved = map
+    }
+
+    /** Rehberde kayıtlıysa oradaki yazım; değilse seçilen biçim; numara değilse olduğu gibi. */
+    fun of(raw: String): String {
+        if (raw.any { it.isLetter() }) return raw
+        return saved[normalizePhone(raw)] ?: formatWithTemplate(raw, template)?.text ?: raw
+    }
+}
+
+fun displayPhone(raw: String): String = PhoneDisplay.of(raw)
 
 // ---------------------------------------------------------------------------------------------
 // Rehberde tarama ve toplu güncelleme

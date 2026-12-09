@@ -88,6 +88,7 @@ import com.mb.contact.app.data.CallEntry
 import com.mb.contact.app.data.CallGroup
 import com.mb.contact.app.data.callDay
 import com.mb.contact.app.data.dayTitle
+import com.mb.contact.app.data.displayPhone
 import com.mb.contact.app.data.timeText
 import com.mb.contact.app.data.isMissed
 import com.mb.contact.app.data.typeLabel
@@ -493,7 +494,7 @@ fun CallsScreen(
             title = { Text("Arama kayıtları silinsin mi?", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text(
-                    "${g.title} için ${g.entries.size} arama kaydı silinecek. Bu işlem geri alınamaz.",
+                    "${if (g.hasName) g.title else displayPhone(g.title)} için ${g.entries.size} arama kaydı silinecek. Bu işlem geri alınamaz.",
                     color = MaterialTheme.colorScheme.onSurface
                 )
             },
@@ -544,9 +545,10 @@ private fun CallGroupRow(
     val meta = typeLabel(latest.type) + " · " + timeText(latest.date)
     val subtle = colors.onSurfaceVariant
     // Başlık + "(sayı)" eki yalnızca grup/renk değişince kurulur; kaydırmada yeniden üretilmez.
-    val titleText = remember(group, subtle) {
+    val shownTitle = if (group.hasName) group.title else displayPhone(group.title)
+    val titleText = remember(group, subtle, shownTitle) {
         buildAnnotatedString {
-            append(group.title)
+            append(shownTitle)
             if (group.countText.isNotEmpty()) {
                 withStyle(SpanStyle(color = subtle, fontWeight = FontWeight.Normal)) {
                     append(group.countText)
@@ -603,7 +605,7 @@ private fun CallGroupRow(
             // İsimli kayıtlarda altında son aranan numara görünür.
             if (group.hasName && latest.number.isNotBlank() && settings.showNumberInList) {
                 Text(
-                    text = latest.number,
+                    text = displayPhone(latest.number),
                     fontSize = phoneSp.sp,
                     lineHeight = (phoneSp * 1.4f).sp,
                     maxLines = 1,
@@ -687,7 +689,7 @@ private fun CallActionsSheet(
                 Avatar(name = group.title, photoUri = group.contact?.photoUri, size = 56.dp)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = group.title,
+                    text = if (group.hasName) group.title else displayPhone(group.title),
                     fontSize = settings.nameSp.sp,
                     lineHeight = (settings.nameSp * 1.3f).sp,
                     fontWeight = FontWeight.SemiBold,
@@ -697,7 +699,7 @@ private fun CallActionsSheet(
                 )
                 if (numbers.isNotEmpty() && (group.hasName || numbers.size > 1)) {
                     Text(
-                        text = numbers.joinToString("\n"),
+                        text = numbers.map { displayPhone(it) }.distinct().joinToString("\n"),
                         fontSize = settings.phoneSp.sp,
                         lineHeight = (settings.phoneSp * 1.35f).sp,
                         textAlign = TextAlign.Center,
@@ -814,7 +816,7 @@ private fun CallHistorySheet(
                 Avatar(name = group.title, photoUri = group.contact?.photoUri, size = 64.dp)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = group.title,
+                    text = if (group.hasName) group.title else displayPhone(group.title),
                     fontSize = settings.nameSp.sp,
                     lineHeight = (settings.nameSp * 1.3f).sp,
                     fontWeight = FontWeight.SemiBold,
@@ -824,7 +826,7 @@ private fun CallHistorySheet(
                 )
                 if (group.hasName && distinctNumbers.isNotEmpty()) {
                     Text(
-                        text = distinctNumbers.joinToString("\n"),
+                        text = distinctNumbers.map { displayPhone(it) }.distinct().joinToString("\n"),
                         fontSize = settings.phoneSp.sp,
                         lineHeight = (settings.phoneSp * 1.35f).sp,
                         textAlign = TextAlign.Center,
@@ -914,7 +916,7 @@ private fun CallHistoryRow(
                 color = colors.onSurfaceVariant
             )
             Text(
-                text = entry.number.ifBlank { "Gizli numara" },
+                text = if (entry.number.isBlank()) "Gizli numara" else displayPhone(entry.number),
                 fontSize = settings.phoneSp.sp,
                 lineHeight = (settings.phoneSp * 1.35f).sp,
                 maxLines = 1,

@@ -49,6 +49,7 @@ class CallActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.mb.contact.app.data.PhoneDisplay.init(this)
         try {
             setShowWhenLocked(true)
             setTurnScreenOn(true)

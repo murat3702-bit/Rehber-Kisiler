@@ -305,6 +305,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 v to (if (options.onlyWithPhone) v else v.filter { it.hasPhone })
             }
             allContacts = loaded
+            com.mb.contact.app.data.PhoneDisplay.setContacts(loaded)
             contacts = shown
             phoneContacts = withPhone
             detailsCache.clear()

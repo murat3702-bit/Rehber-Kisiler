@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.data.displayPhone
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,11 +51,6 @@ import com.mb.contact.app.MainViewModel
 import com.mb.contact.app.data.normalizePhone
 
 /** 5321234567 → 0532 123 45 67; diğer uzunluklar olduğu gibi. */
-private fun prettyNumber(n: String): String =
-    if (n.length == 10 && n.startsWith("5")) {
-        "0${n.substring(0, 3)} ${n.substring(3, 6)} ${n.substring(6, 8)} ${n.substring(8)}"
-    } else n
-
 private class BlockedItem(val number: String, val name: String?, val inApp: Boolean, val inSystem: Boolean)
 
 /**
@@ -172,10 +168,10 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Icon(AppIcons.Block, contentDescription = null, tint = BlockedIconRed, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(b.name ?: prettyNumber(b.number), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            Text(b.name ?: displayPhone(b.number), fontSize = 17.sp, fontWeight = FontWeight.Medium)
                             Text(
                                 buildString {
-                                    if (b.name != null) append(prettyNumber(b.number)).append(" · ")
+                                    if (b.name != null) append(displayPhone(b.number)).append(" · ")
                                     append(
                                         when {
                                             b.inApp && b.inSystem -> "Dahili + sistem"
@@ -202,7 +198,7 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
             onDismissRequest = { confirm = null },
             containerColor = colors.surfaceContainerHigh,
             title = { Text("Engel kaldırılsın mı?") },
-            text = { Text("${b.name ?: prettyNumber(b.number)} numarasının engeli kaldırılacak.") },
+            text = { Text("${b.name ?: displayPhone(b.number)} numarasının engeli kaldırılacak.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null

@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.data.displayPhone
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -208,7 +209,7 @@ fun IncomingCallScreen(
         )
         Spacer(Modifier.size(16.dp))
         Text(
-            party.name,
+            displayPhone(party.name),
             fontSize = settings.nameSp.sp,
             lineHeight = (settings.nameSp * 1.3f).sp,
             fontWeight = FontWeight.SemiBold,
@@ -219,7 +220,7 @@ fun IncomingCallScreen(
         )
         if (party.number.isNotBlank()) {
             Text(
-                party.number,
+                displayPhone(party.number),
                 fontSize = settings.phoneSp.sp,
                 lineHeight = (settings.phoneSp * 1.35f).sp,
                 color = Color(0xFFD0D0D0),
@@ -571,7 +572,7 @@ fun ActiveCallScreen(
             }
 
             Text(
-                party.name,
+                displayPhone(party.name),
                 fontSize = settings.nameSp.sp,
                 lineHeight = (settings.nameSp * 1.3f).sp,
                 fontWeight = FontWeight.SemiBold,
@@ -583,7 +584,7 @@ fun ActiveCallScreen(
             )
             if (party.number.isNotBlank()) {
                 Text(
-                    party.number,
+                    displayPhone(party.number),
                     fontSize = settings.phoneSp.sp,
                     lineHeight = (settings.phoneSp * 1.35f).sp,
                     color = Color(0xFFD0D0D0),
