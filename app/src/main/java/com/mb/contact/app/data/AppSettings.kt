@@ -43,7 +43,9 @@ data class AppSettings(
     /** Seçili klasörün Ayarlar'da gösterilen okunur adı/yolu. */
     val recordFolderName: String = "",
     /** Kayıt sürerken çağrı sesini en yükseğe al (karşı tarafın sesi kayıtta belirgin olsun). */
-    val boostCallVolume: Boolean = true
+    val boostCallVolume: Boolean = true,
+    /** Kayıtta gelen sesi güçlendir (yazılımsal otomatik kazanç): 0 = kapalı, 1 = orta, 2 = yüksek. */
+    val recordGainLevel: Int = 2
 ) {
     companion object {
         // Yalnızca bu üç metin ayarlanabilir; buton, sekme, etiket, tarih, adres ve özet metinleri standart boyuttadır.
@@ -99,6 +101,7 @@ class SettingsRepository(private val context: Context) {
         val RECORD_FOLDER_URI = stringPreferencesKey("record_folder_uri")
         val RECORD_FOLDER_NAME = stringPreferencesKey("record_folder_name")
         val BOOST_CALL_VOLUME = booleanPreferencesKey("boost_call_volume")
+        val RECORD_GAIN_LEVEL = intPreferencesKey("record_gain_level")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -121,7 +124,8 @@ class SettingsRepository(private val context: Context) {
             callRecording = p[Keys.CALL_RECORDING] ?: false,
             recordFolderUri = p[Keys.RECORD_FOLDER_URI].orEmpty(),
             recordFolderName = p[Keys.RECORD_FOLDER_NAME].orEmpty(),
-            boostCallVolume = p[Keys.BOOST_CALL_VOLUME] ?: true
+            boostCallVolume = p[Keys.BOOST_CALL_VOLUME] ?: true,
+            recordGainLevel = (p[Keys.RECORD_GAIN_LEVEL] ?: 2).coerceIn(0, 2)
         )
     }
 
@@ -146,6 +150,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.RECORD_FOLDER_URI] = s.recordFolderUri
             p[Keys.RECORD_FOLDER_NAME] = s.recordFolderName
             p[Keys.BOOST_CALL_VOLUME] = s.boostCallVolume
+            p[Keys.RECORD_GAIN_LEVEL] = s.recordGainLevel.coerceIn(0, 2)
         }
     }
 }

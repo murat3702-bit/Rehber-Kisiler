@@ -157,8 +157,8 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                 onDtmfStart = { CallManager.dtmfStart(it) },
                 onDtmfStop = { CallManager.dtmfStop() },
                 onHangUp = { CallManager.hangUp() },
-                recordVisible = settings.callRecording &&
-                    (ui.phase == CallPhase.ACTIVE || ui.phase == CallPhase.HOLDING || CallRecorder.isRecording),
+                recordVisible = settings.callRecording,
+                recordEnabled = ui.phase == CallPhase.ACTIVE || ui.phase == CallPhase.HOLDING || CallRecorder.isRecording,
                 recording = CallRecorder.isRecording,
                 recordBusy = CallRecorder.busy,
                 recordStartedAt = CallRecorder.startedAt,

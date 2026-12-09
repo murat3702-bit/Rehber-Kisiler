@@ -508,6 +508,20 @@ private fun CallRecordingSection(settings: AppSettings, onChange: (AppSettings) 
                 onCheckedChange = { onChange(settings.copy(boostCallVolume = it)) }
             )
             CardDivider()
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                Text("Gelen sesi güçlendir", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Kayıtta kısık kalan karşı tarafın sesini otomatik yükseltir; yüksek sesleri kırpmadan sınırlar.",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            ThemeOption("Kapalı", settings.recordGainLevel == 0) { onChange(settings.copy(recordGainLevel = 0)) }
+            ThemeOption("Orta (+12 dB'e kadar)", settings.recordGainLevel == 1) { onChange(settings.copy(recordGainLevel = 1)) }
+            ThemeOption("Yüksek (+18 dB'e kadar)", settings.recordGainLevel == 2) { onChange(settings.copy(recordGainLevel = 2)) }
+            CardDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

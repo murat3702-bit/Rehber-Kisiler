@@ -5,14 +5,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
-import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import android.system.Os
-import android.system.OsConstants
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,21 +24,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileDescriptor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Görüşme kaydı: AAC (.m4a), mono, 44.1 kHz, 64 kbps.
+ * Görüşme kaydı: AAC (.m4a), mono, 44.1 kHz, 96 kbps; ses yakalama ve kazanç [CallAudioEngine]'de.
  *
  * Android 10+ (ColorOS 13 dahil) çağrı sürerken sıradan uygulamaların mikrofon yakalamasını SESSİZ
  * veriyle (amp0) besler. İstisna: kayıt yapan uygulamanın kendi Erişilebilirlik hizmeti etkin ve bağlıyken,
  * uygulama ön plandayken (CallActivity açık) VOICE_RECOGNITION kaynağıyla yapılan yakalama. Bu yüzden
  * kaynak sırası VOICE_RECOGNITION → MIC'dir ve [CallA11yService] aynı uygulamadadır.
  *
- * - Tüm MediaRecorder / dosya işleri tek iş parçacıklı bir IO kuyruğunda ([worker]) sırayla çalışır;
+ * - Tüm kayıt motoru / dosya işleri tek iş parçacıklı bir IO kuyruğunda ([worker]) sırayla çalışır;
  *   böylece "Durdur" ile görüşme bitişi aynı anda gelse bile çakışma olmaz.
  * - Aynı görüşmede her yeni başlatma ayrı bir parça dosyasıdır (_p2, _p3 …); önceki parça korunur.
  * - Görüşme bitince/değişince parça sayacı sıfırlanır.
@@ -60,7 +56,7 @@ object CallRecorder {
     var busy by mutableStateOf(false)
         private set
 
-    /** Tek güvenli bayrak: gerçekten çalışan bir MediaRecorder var mı. */
+    /** Tek güvenli bayrak: gerçekten çalışan bir kayıt motoru var mı. */
     private val recordingFlag = AtomicBoolean(false)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -68,7 +64,7 @@ object CallRecorder {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // ---- yalnızca [worker] içinde erişilir
-    private var recorder: MediaRecorder? = null
+    private var recorder: CallAudioEngine? = null
     private var output: Output? = null
     private var sessionKey: Any? = null
     private var partCount = 0
@@ -100,7 +96,14 @@ object CallRecorder {
         ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** Yeni kayıt parçası başlatır (aynı görüşmede her başlatma _p2, _p3 … olur). */
-    fun start(ctx: Context, callKey: Any, party: CallParty, folderUri: String, boostVolume: Boolean) {
+    fun start(
+        ctx: Context,
+        callKey: Any,
+        party: CallParty,
+        folderUri: String,
+        boostVolume: Boolean,
+        gainLevel: Int
+    ) {
         val app = ctx.applicationContext
         if (busy || recordingFlag.get()) return
         if (!hasPermission(app)) {
@@ -112,7 +115,7 @@ object CallRecorder {
         CallRecordService.start(app)
         scope.launch {
             val result = try {
-                withContext(worker) { startBlocking(app, callKey, party, folderUri, boostVolume) }
+                withContext(worker) { startBlocking(app, callKey, party, folderUri, boostVolume, gainLevel) }
             } catch (e: Exception) {
                 StartResult.Failed("Kayıt başlatılamadı")
             }
@@ -175,10 +178,10 @@ object CallRecorder {
                 delay(450L)
                 val amp = withContext(worker) {
                     val r = recorder
-                    if (r == null || recorderGen != gen) -1 else try { r.maxAmplitude } catch (e: Exception) { 0 }
+                    if (r == null || recorderGen != gen) -1 else r.takePeak()
                 }
                 if (amp < 0) return@launch          // kayıt bu arada durdu
-                if (i > 0 && amp > 0) heard = true    // ilk okuma her zaman 0 döner
+                if (amp > 0) heard = true
             }
             if (!heard && isRecording) {
                 safeToast(
@@ -199,7 +202,8 @@ object CallRecorder {
         callKey: Any,
         party: CallParty,
         folderUri: String,
-        boostVolume: Boolean
+        boostVolume: Boolean,
+        gainLevel: Int
     ): StartResult {
         if (recordingFlag.get()) return StartResult.Ignored
         // Farklı bir görüşme: parça sayacı baştan.
@@ -220,7 +224,7 @@ object CallRecorder {
         if (out == null) out = try { openAppDir(ctx, name) } catch (e: Exception) { null }
         if (out == null) return StartResult.Failed("Kayıt dosyası oluşturulamadı")
 
-        val rec = startRecorder(ctx, out.pfd.fileDescriptor)
+        val rec = CallAudioEngine.start(out.pfd.fileDescriptor, gainLevel)
         if (rec == null) {
             discard(ctx, out)
             return StartResult.Failed("Mikrofon şu an kullanılamıyor, kayıt başlatılamadı")
@@ -241,9 +245,7 @@ object CallRecorder {
         output = null
         var ok = false
         if (rec != null) {
-            ok = try { rec.stop(); true } catch (e: Exception) { false } // çok kısa kayıtta stop() hata verir
-            try { rec.reset() } catch (_: Exception) {}
-            try { rec.release() } catch (_: Exception) {}
+            ok = try { rec.stop() } catch (e: Exception) { false } // ses örneği yazılmadıysa false
         }
         recordingFlag.set(false)
         if (ctx != null) restoreCallVolume(ctx)
@@ -268,41 +270,6 @@ object CallRecorder {
             if (ctx != null) discard(ctx, out)
             if (rec != null) StopResult.TooShort else StopResult.None
         }
-    }
-
-    /**
-     * VOICE_CALL / VOICE_COMMUNICATION / CAMCORDER bu cihaz sınıfında ya izin hatası verir ya da çağrıda
-     * sessiz döner; Erişilebilirlik istisnası yalnızca VOICE_RECOGNITION için geçerlidir. MIC son çaredir.
-     */
-    private fun startRecorder(ctx: Context, fd: FileDescriptor): MediaRecorder? {
-        val sources = intArrayOf(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            MediaRecorder.AudioSource.MIC
-        )
-        for (src in sources) {
-            val r = MediaRecorder(ctx)
-            try {
-                // Önceki başarısız denemenin yazdığı baytları temizle.
-                try {
-                    Os.lseek(fd, 0, OsConstants.SEEK_SET)
-                    Os.ftruncate(fd, 0)
-                } catch (_: Exception) {}
-                r.setAudioSource(src)
-                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                r.setAudioChannels(1)
-                r.setAudioSamplingRate(44_100)
-                r.setAudioEncodingBitRate(64_000)
-                r.setOutputFile(fd)
-                r.prepare()
-                r.start()
-                return r
-            } catch (e: Exception) {
-                try { r.reset() } catch (_: Exception) {}
-                try { r.release() } catch (_: Exception) {}
-            }
-        }
-        return null
     }
 
     /**

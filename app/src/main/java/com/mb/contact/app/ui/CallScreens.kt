@@ -483,6 +483,7 @@ fun ActiveCallScreen(
     onHangUp: () -> Unit,
     onKeypadChanged: (Boolean) -> Unit = {},
     recordVisible: Boolean = false,
+    recordEnabled: Boolean = true,
     recording: Boolean = false,
     recordBusy: Boolean = false,
     recordStartedAt: Long = 0L,
@@ -633,7 +634,12 @@ fun ActiveCallScreen(
                     )
                 } else {
                     Row(Modifier.fillMaxWidth()) {
-                        ControlItem(Icons.Rounded.Add, "Çağrı ekle", false, onAddCall)
+                        // Görüşme kaydı Aktif ise "Çağrı ekle" yerine Kayıt düğmesi; Pasif ise Çağrı ekle kalır.
+                        if (recordVisible) {
+                            RecordControlItem(recording, recordEnabled && !recordBusy, recordStartedAt, onToggleRecord)
+                        } else {
+                            ControlItem(Icons.Rounded.Add, "Çağrı ekle", false, onAddCall)
+                        }
                         ControlItem(AppIcons.Pause, "Beklet", onHold, onToggleHold)
                         ControlItem(AppIcons.Bluetooth, "Bluetooth", bluetooth, onToggleBluetooth)
                     }
@@ -650,24 +656,15 @@ fun ActiveCallScreen(
 
                 Spacer(Modifier.size(24.dp))
 
-                // Alt sıra: [Kayıt] [Kapat] [boş]: kapatma düğmesi her durumda ortada kalır.
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (recordVisible) {
-                            RecordButton(recording, recordBusy, recordStartedAt, onToggleRecord)
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(DeclineRed)
-                            .clickable(role = Role.Button, onClickLabel = "Kapat", onClick = { safely(onHangUp) }),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(AppIcons.CallEnd, contentDescription = "Kapat", tint = Color.White, modifier = Modifier.size(34.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(DeclineRed)
+                        .clickable(role = Role.Button, onClickLabel = "Kapat", onClick = { safely(onHangUp) }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(AppIcons.CallEnd, contentDescription = "Kapat", tint = Color.White, modifier = Modifier.size(34.dp))
                 }
             }
         }
@@ -676,45 +673,59 @@ fun ActiveCallScreen(
 
 private val RecordRed = Color(0xFFE5342B)
 
+private val RecordIdleGray = Color(0xFF9A9AA0)
+
 /**
- * Kayıt düğmesi: pasifken siyah daire + kırmızı nokta ("Kaydet"), aktifken kırmızı daire + beyaz kare
- * ve canlı kayıt süresi. Basınca kayıt durur; tekrar basınca aynı görüşmede yeni parça başlar.
+ * Kontrol panelindeki Kayıt hücresi ("Çağrı ekle"nin yerinde, diğer düğmelerle aynı ölçüde).
+ * Pasif: gri daire + gri kayıt noktası, "Kaydet". Kayıtta: kırmızı daire + beyaz kare, kırmızı canlı süre.
+ * Basınca kayıt durur; tekrar basınca aynı görüşmede yeni parça başlar. Bağlanmamış çağrıda soluk ve kapalıdır.
  */
 @Composable
-private fun RecordButton(
+private fun androidx.compose.foundation.layout.RowScope.RecordControlItem(
     recording: Boolean,
-    busy: Boolean,
+    enabled: Boolean,
     startedAt: Long,
     onClick: () -> Unit
 ) {
     val label = if (recording) "Kaydı durdur" else "Kaydı başlat"
     Column(
         modifier = Modifier
+            .weight(1f)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = !busy, role = Role.Button, onClickLabel = label, onClick = { safely(onClick) })
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = { safely(onClick) })
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(if (recording) RecordRed else Color.Black)
-                .border(1.dp, if (recording) RecordRed else Color(0xFF48484A), CircleShape)
+                .background(if (recording) RecordRed else Color(0xFF2C2C2E))
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center
         ) {
             if (recording) {
                 Box(Modifier.size(18.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
             } else {
-                Box(Modifier.size(20.dp).clip(CircleShape).background(RecordRed))
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(if (enabled) RecordIdleGray else RecordIdleGray.copy(alpha = 0.4f))
+                )
             }
         }
         Spacer(Modifier.size(6.dp))
         if (recording && startedAt > 0L) {
             RecordElapsed(startedAt)
         } else {
-            Text("Kaydet", fontSize = 14.sp, color = Color.White, maxLines = 1)
+            Text(
+                "Kaydet",
+                fontSize = 14.sp,
+                color = if (enabled) Color.White else Color(0xFF8E8E93),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
