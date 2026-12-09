@@ -361,7 +361,7 @@ fun rememberDirectVideoCall(): (String) -> Unit {
 }
 
 // ---------------------------------------------------------------------------------------------
-// WhatsApp: mesaj, sesli arama, görüntülü arama
+// WhatsApp: mesaj (WhatsApp'a gider); sesli ve görüntülü arama (WhatsApp'a gitmez, popup verir)
 // ---------------------------------------------------------------------------------------------
 
 private const val WA_TAG = "WhatsAppCall"
@@ -560,53 +560,10 @@ private fun startWhatsAppRow(
     return ok
 }
 
-private fun waMimes(kind: WaKind): List<Pair<String, String>> {
-    val name = if (kind == WaKind.VIDEO) "video.call" else "voip.call"
-    return listOf(
-        "vnd.android.cursor.item/vnd.com.whatsapp.$name" to WA_PACKAGE,
-        "vnd.android.cursor.item/vnd.com.whatsapp.w4b.$name" to WA_BUSINESS_PACKAGE
-    )
-}
-
-private fun queryWhatsAppRows(
-    context: Context,
-    kind: WaKind,
-    number: String,
-    installed: List<String>
-): List<Triple<Long, String, String>> {
-    val tail = whatsAppNumber(number).takeLast(9)
-    if (tail.length < 7) return emptyList()
-    val result = ArrayList<Triple<Long, String, String>>(6)
-    for ((mime, pkg) in waMimes(kind)) {
-        if (pkg !in installed) continue
-        try {
-            context.contentResolver.query(
-                ContactsContract.Data.CONTENT_URI,
-                arrayOf(
-                    ContactsContract.Data._ID,
-                    ContactsContract.Data.DATA1,
-                    ContactsContract.Data.DATA3
-                ),
-                "${ContactsContract.Data.MIMETYPE} = ? AND (${ContactsContract.Data.DATA1} LIKE ? OR ${ContactsContract.Data.DATA3} LIKE ?)",
-                arrayOf(mime, "%$tail%", "%$tail%"),
-                null
-            )?.use { c ->
-                var n = 0
-                while (c.moveToNext() && n < 6) {
-                    val rowId = c.getLong(0)
-                    val d1 = c.getString(1) ?: "-"
-                    val d3 = c.getString(2) ?: "-"
-                    Log.d(WA_TAG, "Bulunan satır=$rowId mime=$mime data1=$d1 data3=$d3")
-                    result += Triple(rowId, mime, pkg)
-                    n++
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(WA_TAG, "Canlı Data sorgusu başarısız: $mime", e)
-        }
-    }
-    return result
-}
+/**
+ * WhatsApp sesli veya görüntülü arama: WhatsApp'a veya sohbet ekranına gitmeden doğrudan
+ * rehber içinde popup/toast mesajı gösterir.
+ */
 fun startWhatsAppCall(
     context: Context,
     kind: WaKind,
@@ -614,40 +571,11 @@ fun startWhatsAppCall(
     entries: List<WhatsAppEntry>,
     singlePhone: Boolean
 ) {
-    val apps = installedWhatsApps(context)
-    if (apps.isEmpty()) {
-        toast(context, "WhatsApp yüklü değil")
-        return
+    val message = if (kind == WaKind.VIDEO) {
+        "Görüntülü arama yapılamaz"
+    } else {
+        "Sesli arama yapılamaz"
     }
-    val what = if (kind == WaKind.VIDEO) "görüntülü" else "sesli"
-    val steps = ArrayList<() -> Boolean>()
-    val tried = HashSet<Long>()
-
-    val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
-    val rows = ArrayList<Triple<Long, String, String>>()
-    if (cached != null && cached.packageName in apps) {
-        rows += Triple(cached.dataId, cached.mimeType, cached.packageName)
-    }
-    for (r in queryWhatsAppRows(context, kind, number, apps)) {
-        if (rows.none { it.first == r.first }) rows += r
-    }
-    for ((id, mime, pkg) in rows) {
-        if (!tried.add(id)) continue
-        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = true, grantRead = true) }
-        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = false, grantRead = true) }
-    }
-
-    val rowCount = rows.size
-    Log.i(WA_TAG, "Başlatılıyor: what=$what number=$number cached=${cached?.dataId} rows=$rowCount")
-    runWhatsAppSteps(context, steps, 0) {
-        Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number, satır=$rowCount)")
-        val reason = if (rowCount == 0) {
-            "WhatsApp arama satırı bulunamadı; sohbet açılıyor"
-        } else {
-            "WhatsApp bu kişi için $what aramayı açmadı; sohbet açılıyor"
-        }
-        Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
-        val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
-        openWhatsAppChat(context, number, chat)
-    }
+    Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
