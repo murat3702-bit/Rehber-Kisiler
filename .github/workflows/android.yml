@@ -79,11 +79,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-          cache-disabled: true
+          cache-read-only: false
 
       - name: Build Release APK
         if: github.event_name != 'schedule'
-        run: gradle assembleRelease --no-daemon --no-build-cache
+        run: gradle assembleRelease --no-daemon
 
       - name: Sign Release APK
         if: github.event_name != 'schedule'
@@ -113,7 +113,7 @@ jobs:
           files: Rehber-v${{ steps.version.outputs.new_name }}.apk
           make_latest: true
 
-      - name: 24 Saatten Eski Sürümleri, Tag'leri ve Önbellekleri Temizle
+      - name: 24 Saatten Eski Sürümleri ve Tag'leri Temizle
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -122,12 +122,6 @@ jobs:
           LATEST_TAG=$(gh release view --repo "${{ github.repository }}" --json tagName --jq '.tagName' 2>/dev/null || echo "")
           echo "Kesim tarihi (UTC): $CUTOFF"
           echo "Korunan en güncel sürüm: $LATEST_TAG"
-
-          gh cache list --repo "${{ github.repository }}" --limit 100 --json id --jq '.[].id' | while read -r CACHE_ID; do
-            if [ -n "$CACHE_ID" ]; then
-              gh cache delete "$CACHE_ID" --repo "${{ github.repository }}"
-            fi
-          done
 
           gh release list --repo "${{ github.repository }}" --limit 100 --json tagName,createdAt \
             --jq ".[] | select(.createdAt < \"$CUTOFF\") | .tagName" | while read -r TAG; do
