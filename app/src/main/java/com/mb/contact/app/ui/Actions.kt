@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract
+import android.util.Log
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.widget.Toast
@@ -475,20 +476,76 @@ fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry?
     return false
 }
 
+private const val WA_TAG = "WhatsAppCall"
+
 /** Rehberdeki WhatsApp veri satırını (Data._ID + MIME) WhatsApp'ta açar → doğrudan sohbet/arama. */
-private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean {
-    val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, entry.dataId)
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, entry.mimeType)
-        setPackage(entry.packageName)
+private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean =
+    startWhatsAppRow(context, entry.dataId, entry.mimeType, entry.packageName)
+
+/**
+ * Bir WhatsApp veri satırını açar. Önce paket belirtilerek, olmazsa paket belirtmeden (MIME tipini
+ * yalnızca WhatsApp işler) denenir; Activity dışı bağlam ihtimaline karşı NEW_TASK eklenir.
+ */
+private fun startWhatsAppRow(context: Context, dataId: Long, mime: String, pkg: String): Boolean {
+    val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId)
+    for (withPackage in listOf(true, false)) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            if (withPackage) setPackage(pkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (startSafely(context, intent)) return true
+        Log.w(WA_TAG, "ACTION_VIEW başarısız: uri=$uri mime=$mime pkg=${if (withPackage) pkg else "-"}")
     }
-    return startSafely(context, intent)
+    return false
+}
+
+/** WhatsApp'ın bu tür için kullandığı MIME tipleri (normal, Business). */
+private fun waMimes(kind: WaKind): List<Pair<String, String>> {
+    val name = if (kind == WaKind.VIDEO) "video.call" else "voip.call"
+    return listOf(
+        "vnd.android.cursor.item/vnd.com.whatsapp.$name" to WA_PACKAGE,
+        "vnd.android.cursor.item/vnd.com.whatsapp.w4b.$name" to WA_BUSINESS_PACKAGE
+    )
+}
+
+/**
+ * Önbellek eski/eksik olabilir (WhatsApp satırları sonradan eklenir, numara biçimi farklı olabilir).
+ * Bu yüzden numaranın son 9 hanesine göre rehberdeki güncel voip/video satırı canlı sorgulanır.
+ * Dönen: (Data._ID, MIME, paket) listesi; normal WhatsApp önce.
+ */
+private fun queryWhatsAppRows(
+    context: Context,
+    kind: WaKind,
+    number: String,
+    installed: List<String>
+): List<Triple<Long, String, String>> {
+    val tail = whatsAppNumber(number).takeLast(9)
+    if (tail.length < 7) return emptyList()
+    val result = ArrayList<Triple<Long, String, String>>(2)
+    for ((mime, pkg) in waMimes(kind)) {
+        if (pkg !in installed) continue
+        try {
+            context.contentResolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.Data._ID),
+                "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.Data.DATA1} LIKE ?",
+                arrayOf(mime, "%$tail@%"),
+                null
+            )?.use { c ->
+                if (c.moveToFirst()) result += Triple(c.getLong(0), mime, pkg)
+            }
+        } catch (e: Exception) {
+            Log.w(WA_TAG, "Canlı Data sorgusu başarısız: $mime", e)
+        }
+    }
+    return result
 }
 
 /**
  * WhatsApp sesli ([WaKind.VOICE]) veya görüntülü ([WaKind.VIDEO]) arama.
- * Rehberde ilgili kayıt varsa ACTION_VIEW + dataId ile doğrudan arama başlar; yoksa sohbet açılır
- * ve kullanıcı bilgilendirilir.
+ * Sıra: 1) önbellekteki satır, 2) rehberden canlı sorgulanan satır (ACTION_VIEW + Data URI + MIME),
+ * 3) hiçbiri açılmazsa sohbet açılır ve kullanıcı bilgilendirilir.
  */
 fun startWhatsAppCall(
     context: Context,
@@ -502,10 +559,19 @@ fun startWhatsAppCall(
         toast(context, "WhatsApp yüklü değil")
         return
     }
-    val entry = findWhatsAppEntry(entries, kind, number, singlePhone)
-    if (entry != null && entry.packageName in apps && startWhatsAppData(context, entry)) return
+    val tried = HashSet<Long>()
+    val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
+    if (cached != null && cached.packageName in apps) {
+        tried += cached.dataId
+        if (startWhatsAppData(context, cached)) return
+    }
+    for ((id, mime, pkg) in queryWhatsAppRows(context, kind, number, apps)) {
+        if (!tried.add(id)) continue
+        if (startWhatsAppRow(context, id, mime, pkg)) return
+    }
 
     val what = if (kind == WaKind.VIDEO) "görüntülü" else "sesli"
+    Log.w(WA_TAG, "$what arama satırı açılamadı; sohbete düşülüyor (number=$number)")
     val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
     if (openWhatsAppChat(context, number, chat)) {
         toast(context, "Doğrudan $what arama kaydı yok; sohbet açıldı, aramayı oradan başlatın")
