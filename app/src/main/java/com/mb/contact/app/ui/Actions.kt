@@ -560,10 +560,6 @@ private fun startWhatsAppRow(
     return ok
 }
 
-/**
- * İleride çalışan ve çalışmayan kişilerin WhatsApp Data satırlarını karşılaştırmak için
- * `ContactsContract.Data` tablosundaki ilgili kayıtları logcat'e (`WhatsAppCall`) yazdırır.
- */
 fun dumpWhatsAppDataRows(context: Context, numberOrTail: String) {
     val tail = whatsAppNumber(numberOrTail).takeLast(9)
     if (tail.length < 7) {
@@ -608,10 +604,6 @@ fun dumpWhatsAppDataRows(context: Context, numberOrTail: String) {
     }
 }
 
-/**
- * WhatsApp sesli veya görüntülü arama: eşleşen kayıt varsa doğrudan WhatsApp'ta başlatır;
- * bulunamazsa veya başlatılamazsa log dökümü alıp popup/toast mesajı gösterir.
- */
 fun startWhatsAppCall(
     context: Context,
     kind: WaKind,
@@ -638,7 +630,7 @@ fun startWhatsAppCall(
             dataId = entry.dataId,
             mime = entry.mimeType,
             pkg = entry.packageName,
-            newTask = true,
+            newTask = false,
             grantRead = true
         )
         if (launched) return
@@ -653,3 +645,6 @@ fun startWhatsAppCall(
     Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
+```[cite: 1, 3]
+
+GitHub'a atıp derledikten sonra test edebilir ve önceki `grep` komutuyla çıkan logu paylaşabilirsin[cite: 1, 3].
