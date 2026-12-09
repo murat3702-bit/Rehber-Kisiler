@@ -38,6 +38,7 @@ import com.mb.contact.app.data.VcfPreview
 import com.mb.contact.app.data.PhoneFormatHook
 import com.mb.contact.app.data.PhoneFormatPreview
 import com.mb.contact.app.data.applyPhoneFormat
+import com.mb.contact.app.data.savePhoneTemplate
 import com.mb.contact.app.data.scanPhoneFormat
 import com.mb.contact.app.data.applyContactsView
 import com.mb.contact.app.data.computeStats
@@ -620,12 +621,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Rehberdeki numaraları tarar; biçimi değişecekleri [onDone] ile döndürür (IO). */
-    fun previewPhoneFormat(onDone: (Result<PhoneFormatPreview>) -> Unit) {
+    fun previewPhoneFormat(template: String, onDone: (Result<PhoneFormatPreview>) -> Unit) {
         if (transferBusy) return
         transferLabel = "Numaralar taranıyor"
         transferProgress = 0 to 0
         transferJob = viewModelScope.launch {
-            val result = runCatching { scanPhoneFormat(getApplication()) }
+            val result = runCatching { scanPhoneFormat(getApplication(), template = template) }
             transferProgress = null
             onDone(result)
         }
@@ -636,6 +637,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (transferBusy) return
         transferLabel = "Numaralar düzenleniyor"
         transferProgress = 0 to preview.changes.size
+        // Sonradan eklenen/düzenlenen kişiler de aynı biçimi kullansın.
+        savePhoneTemplate(getApplication(), preview.template)
         transferJob = viewModelScope.launch {
             val result = runCatching {
                 applyPhoneFormat(getApplication(), preview.changes) { d, t ->

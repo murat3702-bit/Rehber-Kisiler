@@ -50,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -84,6 +85,10 @@ import com.mb.contact.app.data.DuplicateGroup
 import com.mb.contact.app.data.PhoneFormatPreview
 import com.mb.contact.app.data.VcfPreview
 import com.mb.contact.app.data.applyContactsView
+import com.mb.contact.app.data.applyPhoneTemplate
+import com.mb.contact.app.data.loadPhoneTemplate
+import com.mb.contact.app.data.parsePhoneTemplate
+import com.mb.contact.app.data.savePhoneTemplate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -144,6 +149,7 @@ fun ManageContactsScreen(
 
     // ---- Numaraları biçimlendir ----
     var formatPreview by remember { mutableStateOf<PhoneFormatPreview?>(null) }
+    var formatInput by rememberSaveable { mutableStateOf<String?>(null) }
 
     // ---- .vcf dışa / içe aktarma ----
     var importPreview by remember { mutableStateOf<VcfPreview?>(null) }
@@ -218,17 +224,62 @@ fun ManageContactsScreen(
                         )
                     },
                     onOpenBlocked = onOpenBlocked,
-                    onFormatNumbers = {
-                        vm.previewPhoneFormat { r ->
-                            r.onSuccess { p ->
-                                if (p.changes.isEmpty()) shortToast(context, "Tüm numaralar zaten düzenli biçimde")
-                                else formatPreview = p
-                            }.onFailure { e -> shortToast(context, "Numaralar okunamadı (${e.javaClass.simpleName})") }
-                        }
-                    }
+                    onFormatNumbers = { formatInput = loadPhoneTemplate(context) }
                 )
             }
         }
+    }
+
+    formatInput?.let { input ->
+        val template = parsePhoneTemplate(input)
+        AlertDialog(
+            onDismissRequest = { formatInput = null },
+            title = { Text("Numara biçimi") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { formatInput = it },
+                        label = { Text("İstediğiniz biçim") },
+                        singleLine = true,
+                        isError = template == null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (template != null) "Örnek: ${applyPhoneTemplate(template, "5341234567")}"
+                        else "Geçersiz biçim. Örn. +90 534, +90534, 0534, 534",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Örnek numara veya X şablonu yazabilirsiniz (+90 XXX XXX XX XX). " +
+                            "Boşluk yazmazsanız numara bitişik olur. Yurt dışı numaralar +CC düzeninde kalır.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = template != null,
+                    onClick = {
+                        val chosen = template ?: return@TextButton
+                        formatInput = null
+                        vm.previewPhoneFormat(chosen) { r ->
+                            r.onSuccess { p ->
+                                if (p.changes.isEmpty()) {
+                                    savePhoneTemplate(context, chosen)
+                                    shortToast(context, "Değişecek numara yok")
+                                } else formatPreview = p
+                            }.onFailure { e -> shortToast(context, "Numaralar okunamadı (${e.javaClass.simpleName})") }
+                        }
+                    }
+                ) { Text("Önizle", fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { formatInput = null }) { Text("Vazgeç") } }
+        )
     }
 
     formatPreview?.let { p ->
@@ -240,7 +291,7 @@ fun ManageContactsScreen(
                     Text(
                         "${p.changes.size} telefon numarasının biçimi değişecek " +
                             "(${p.domesticCount} yurt içi, ${p.internationalCount} yurt dışı; ${p.contactCount} kişi). " +
-                            "Yurt içi: 0XXX XXX XX XX, yurt dışı: +CC XXX XXX XX XX. " +
+                            "Yurt içi: ${p.template}, yurt dışı: +CC XXX XXX XX XX. " +
                             "112, 155 gibi kısa numaralara dokunulmaz.",
                         fontSize = 15.sp
                     )
@@ -387,7 +438,7 @@ private fun ManageMain(
             NavRow(
                 icon = Icons.Rounded.Phone,
                 title = "Numaraları düzenle / biçimlendir",
-                subtitle = "Yurt içi 0XXX XXX XX XX, yurt dışı +CC XXX XXX XX XX düzenine getir",
+                subtitle = "İstediğiniz biçimi yazın (+90 534, 0534, 534…)",
                 enabled = canRead && !busy,
                 onClick = onFormatNumbers
             )

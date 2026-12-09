@@ -134,6 +134,68 @@ fun formatPhone(raw: String): FormattedPhone? {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Kullanıcının kendi yurt içi biçimi
+// ---------------------------------------------------------------------------------------------
+
+const val DEFAULT_PHONE_TEMPLATE = "0XXX XXX XX XX"
+
+private val TemplateSeparators = " -()."
+
+/**
+ * Kullanıcının yazdığını 10 adet X içeren şablona çevirir. Hem şablon ("+90 XXX XXX XX XX")
+ * hem örnek ("+90 534", "+90534", "0534", "534", "0(534) 123-45-67") kabul edilir.
+ * Ayraç yazılmadıysa numara bitişik kalır. Geçersizse null.
+ */
+fun parsePhoneTemplate(input: String): String? {
+    val s = input.trim().replace('x', 'X')
+    val prefix = listOf("+90", "0090", "90", "0").firstOrNull { s.startsWith(it) } ?: ""
+    val rest = s.substring(prefix.length)
+    if (rest.any { it != 'X' && it !in '0'..'9' && it !in TemplateSeparators }) return null
+    val slots = rest.count { it == 'X' || it in '0'..'9' }
+    if (slots > 10) return null
+    // X ile yazılan şablonda sabit rakam olamaz ve tam 10 X gerekir.
+    if ('X' in rest && (slots != 10 || rest.any { it in '0'..'9' })) return null
+
+    val out = StringBuilder(prefix)
+    for (ch in rest) out.append(if (ch in '0'..'9') 'X' else ch)
+    if (slots < 10) {
+        // Eksik haneler: ayraç kullanıldıysa 3-3-2-2 gruplanır, kullanılmadıysa bitişik yazılır.
+        val grouped = rest.any { it in TemplateSeparators }
+        for (i in slots until 10) {
+            if (grouped && (i == 3 || i == 6 || i == 8) && out.last() !in TemplateSeparators) out.append(' ')
+            out.append('X')
+        }
+    }
+    return out.toString()
+}
+
+/** 10 haneli ulusal numarayı şablona yerleştirir. */
+fun applyPhoneTemplate(template: String, national: String): String {
+    var i = 0
+    return buildString { for (ch in template) append(if (ch == 'X') national[i++] else ch) }
+}
+
+private fun templatePrefs(context: Context) =
+    context.getSharedPreferences("phone_format", Context.MODE_PRIVATE)
+
+fun loadPhoneTemplate(context: Context): String =
+    templatePrefs(context).getString("template", null) ?: DEFAULT_PHONE_TEMPLATE
+
+fun savePhoneTemplate(context: Context, template: String) {
+    templatePrefs(context).edit().putString("template", template).apply()
+}
+
+/** Yurt içi numaraya şablonu uygular; yurt dışı numaralar standart düzende kalır. */
+private fun formatWithTemplate(raw: String, template: String): FormattedPhone? {
+    val f = formatPhone(raw) ?: return null
+    if (f.international) return f
+    val national = f.text.filter { it in '0'..'9' }.drop(1)
+    // Ön eksiz biçimde 800/850 gibi numaralar aranamaz hale geleceği için dokunulmaz.
+    if (template.startsWith("X") && national[0] !in '2'..'5') return null
+    return FormattedPhone(applyPhoneTemplate(template, national), international = false)
+}
+
+// ---------------------------------------------------------------------------------------------
 // Rehberde tarama ve toplu güncelleme
 // ---------------------------------------------------------------------------------------------
 
@@ -147,7 +209,10 @@ class PhoneFormatChange(
 )
 
 @Immutable
-class PhoneFormatPreview(val changes: List<PhoneFormatChange>) {
+class PhoneFormatPreview(
+    val changes: List<PhoneFormatChange>,
+    val template: String = DEFAULT_PHONE_TEMPLATE
+) {
     val domesticCount: Int = changes.count { !it.international }
     val internationalCount: Int = changes.count { it.international }
     val contactCount: Int = changes.map { it.contactId }.toSet().size
@@ -177,7 +242,11 @@ object PhoneFormatHook {
 }
 
 /** Rehberdeki tüm telefon numaralarını tarar; biçimi değişecekleri döndürür (IO). */
-suspend fun scanPhoneFormat(context: Context, sinceMillis: Long? = null): PhoneFormatPreview =
+suspend fun scanPhoneFormat(
+    context: Context,
+    sinceMillis: Long? = null,
+    template: String = loadPhoneTemplate(context)
+): PhoneFormatPreview =
     withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         // Yalnızca belirli bir andan sonra güncellenen kişiler isteniyorsa önce onların kimlikleri alınır.
@@ -192,7 +261,7 @@ suspend fun scanPhoneFormat(context: Context, sinceMillis: Long? = null): PhoneF
             )?.use { c -> while (c.moveToNext()) ids += c.getLong(0) }
             ids
         } else null
-        if (recent != null && recent.isEmpty()) return@withContext PhoneFormatPreview(emptyList())
+        if (recent != null && recent.isEmpty()) return@withContext PhoneFormatPreview(emptyList(), template)
 
         val changes = ArrayList<PhoneFormatChange>()
         // Rehber listesinin kullandığı aynı sorgu (Phone.CONTENT_URI): _ID = data satırı kimliği.
@@ -208,13 +277,13 @@ suspend fun scanPhoneFormat(context: Context, sinceMillis: Long? = null): PhoneF
                 val contactId = c.getLong(1)
                 if (recent != null && contactId !in recent) continue
                 val raw = c.getString(2) ?: continue
-                val f = formatPhone(raw) ?: continue
+                val f = formatWithTemplate(raw, template) ?: continue
                 if (f.text != raw) {
                     changes += PhoneFormatChange(c.getLong(0), contactId, raw, f.text, f.international)
                 }
             }
         }
-        PhoneFormatPreview(changes)
+        PhoneFormatPreview(changes, template)
     }
 
 /** Biçimleri rehbere yazar (IO, 200'erli paketler). Başarıyla güncellenen numara sayısını döndürür. */
