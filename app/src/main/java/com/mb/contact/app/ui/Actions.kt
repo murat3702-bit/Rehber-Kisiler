@@ -2,15 +2,20 @@ package com.mb.contact.app.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.ContactsContract
 import android.util.Log
 import android.telecom.TelecomManager
@@ -25,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.mb.contact.app.data.Contact
 import com.mb.contact.app.data.WA_BUSINESS_PACKAGE
 import com.mb.contact.app.data.WA_PACKAGE
@@ -449,31 +457,116 @@ fun findWhatsAppEntry(
         ?: if (singlePhone) ofKind.first() else null
 }
 
-/** WhatsApp sohbetini doğrudan açar (wa.me bağlantısı WhatsApp paketine yönlendirilir). */
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/**
+ * Sessiz "sekme" tespiti: WhatsApp geçersiz bir satır/bağlantı aldığında kısa süre siyah ekran
+ * açıp kapanır ve startActivity yine de "başarılı" döner. Uygulamamız başlatmadan sonra 3 sn içinde
+ * (ON_PAUSE sonrası) tekrar öne gelirse bunu başarısızlık sayıp [onBounce]'u çağırırız.
+ * Gerçek bir sohbet/arama açıldığında uygulamamız öne dönmediği için hiçbir şey olmaz.
+ */
+private fun watchBounce(activity: Activity, onBounce: () -> Unit): () -> Unit {
+    val owner = activity as? LifecycleOwner ?: return {}
+    val startedAt = SystemClock.elapsedRealtime()
+    var paused = false
+    var finished = false
+    lateinit var observer: LifecycleEventObserver
+    val main = Handler(Looper.getMainLooper())
+    val stop = { finished = true; owner.lifecycle.removeObserver(observer) }
+    observer = LifecycleEventObserver { _, event ->
+        if (finished) return@LifecycleEventObserver
+        when (event) {
+            Lifecycle.Event.ON_PAUSE -> paused = true
+            Lifecycle.Event.ON_RESUME -> if (paused) {
+                stop()
+                if (SystemClock.elapsedRealtime() - startedAt < 3000L) onBounce()
+            }
+            else -> Unit
+        }
+    }
+    owner.lifecycle.addObserver(observer)
+    main.postDelayed({ if (!finished) stop() }, 3500L)
+    return stop
+}
+
+/**
+ * Adımları sırayla dener: adım başlatılamazsa ya da WhatsApp hemen geri bounce ederse sonrakine,
+ * hepsi biterse [onAllFailed]'e geçer.
+ */
+private fun runWhatsAppSteps(context: Context, steps: List<() -> Boolean>, idx: Int, onAllFailed: () -> Unit) {
+    if (idx >= steps.size) {
+        onAllFailed()
+        return
+    }
+    val activity = context.findActivity()
+    var stop: () -> Unit = {}
+    var bounced = false
+    if (activity != null) {
+        stop = watchBounce(activity) {
+            bounced = true
+            Log.w(WA_TAG, "Adım $idx sessizce geri döndü; sonrakine geçiliyor")
+            runWhatsAppSteps(context, steps, idx + 1, onAllFailed)
+        }
+    }
+    val started = try { steps[idx]() } catch (e: Exception) { false }
+    if (!started && !bounced) {
+        stop()
+        runWhatsAppSteps(context, steps, idx + 1, onAllFailed)
+    }
+}
+
+/** wa.me bağlantısı, belirli WhatsApp paketiyle. */
+private fun startWaMe(context: Context, pkg: String, clean: String): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean"))
+        .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val ok = startSafely(context, intent)
+    if (!ok) Log.w(WA_TAG, "wa.me açılamadı: pkg=$pkg")
+    return ok
+}
+
+/**
+ * WhatsApp sohbetini açar. Sıra: numaraya dayalı wa.me (WhatsApp paketiyle) → rehberdeki profil
+ * satırı → smsto. Bir adım açılamaz veya WhatsApp hemen geri bounce ederse sonraki denenir;
+ * hepsi başarısız olursa [onFailed] / net bir mesaj gösterilir. Dönüş: sohbet denemesi başlatıldı mı.
+ */
 fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry? = null): Boolean {
     val apps = installedWhatsApps(context)
     if (apps.isEmpty()) {
         toast(context, "WhatsApp yüklü değil")
         return false
     }
-    // 1) Rehberdeki WhatsApp profil satırı varsa onu aç (doğrudan o kişinin sohbeti).
-    if (chatEntry != null && chatEntry.packageName in apps && startWhatsAppData(context, chatEntry)) {
-        return true
-    }
-    // 2) wa.me bağlantısı, WhatsApp paketiyle.
     val clean = whatsAppNumber(number)
-    if (clean.isEmpty()) {
+    if (clean.isEmpty() && chatEntry == null) {
         toast(context, "Geçerli bir numara yok")
         return false
     }
-    for (pkg in apps) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean")).setPackage(pkg)
-        if (startSafely(context, intent)) return true
-        val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).setPackage(pkg)
-        if (startSafely(context, sms)) return true
+    val steps = ArrayList<() -> Boolean>()
+    if (clean.isNotEmpty()) {
+        val ordered = if (chatEntry != null && chatEntry.packageName in apps)
+            listOf(chatEntry.packageName) + apps.filter { it != chatEntry.packageName } else apps
+        for (pkg in ordered) steps += { startWaMe(context, pkg, clean) }
     }
-    toast(context, "WhatsApp açılamadı")
-    return false
+    if (chatEntry != null && chatEntry.packageName in apps) steps += { startWhatsAppData(context, chatEntry) }
+    if (clean.isNotEmpty()) {
+        for (pkg in apps) steps += {
+            startSafely(
+                context,
+                Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).setPackage(pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+    runWhatsAppSteps(context, steps, 0) {
+        toast(context, "WhatsApp bu numara için sohbeti açamadı (numara WhatsApp'ta kayıtlı olmayabilir)")
+    }
+    return true
 }
 
 private const val WA_TAG = "WhatsAppCall"
@@ -483,21 +576,29 @@ private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean =
     startWhatsAppRow(context, entry.dataId, entry.mimeType, entry.packageName)
 
 /**
- * Bir WhatsApp veri satırını açar. Önce paket belirtilerek, olmazsa paket belirtmeden (MIME tipini
- * yalnızca WhatsApp işler) denenir; Activity dışı bağlam ihtimaline karşı NEW_TASK eklenir.
+ * Bir WhatsApp veri satırını YALNIZCA ilgili WhatsApp paketine yönelik açar. Paketsiz ACTION_VIEW
+ * ASLA kullanılmaz: bu MIME tipini başka bir uygulama (ör. sistem rehberi/çeviricisi) karşılayıp
+ * şebeke araması başlatabiliyordu.
  */
 private fun startWhatsAppRow(context: Context, dataId: Long, mime: String, pkg: String): Boolean {
     val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId)
-    for (withPackage in listOf(true, false)) {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mime)
-            if (withPackage) setPackage(pkg)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        if (startSafely(context, intent)) return true
-        Log.w(WA_TAG, "ACTION_VIEW başarısız: uri=$uri mime=$mime pkg=${if (withPackage) pkg else "-"}")
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        setPackage(pkg)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    return false
+    val handler = try {
+        intent.resolveActivity(context.packageManager)
+    } catch (e: Exception) {
+        null
+    }
+    if (handler != null && handler.packageName != pkg) {
+        Log.w(WA_TAG, "Beklenmeyen işleyici: ${handler.packageName} (beklenen $pkg)")
+        return false
+    }
+    val ok = startSafely(context, intent)
+    if (!ok) Log.w(WA_TAG, "ACTION_VIEW başarısız: uri=$uri mime=$mime pkg=$pkg")
+    return ok
 }
 
 /** WhatsApp'ın bu tür için kullandığı MIME tipleri (normal, Business). */
@@ -544,8 +645,9 @@ private fun queryWhatsAppRows(
 
 /**
  * WhatsApp sesli ([WaKind.VOICE]) veya görüntülü ([WaKind.VIDEO]) arama.
- * Sıra: 1) önbellekteki satır, 2) rehberden canlı sorgulanan satır (ACTION_VIEW + Data URI + MIME),
- * 3) hiçbiri açılmazsa sohbet açılır ve kullanıcı bilgilendirilir.
+ * Sıra: 1) rehberden canlı sorgulanan güncel arama satırları, 2) yalnızca canlı satır yoksa önbellek,
+ * 3) hiçbiri açılmazsa (veya WhatsApp sessizce geri dönerse) sohbet açılır ve kullanıcıya nedeni
+ * söylenir. Şebeke (tel:) aramasına asla düşülmez.
  */
 fun startWhatsAppCall(
     context: Context,
@@ -559,21 +661,23 @@ fun startWhatsAppCall(
         toast(context, "WhatsApp yüklü değil")
         return
     }
-    val tried = HashSet<Long>()
-    val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
-    if (cached != null && cached.packageName in apps) {
-        tried += cached.dataId
-        if (startWhatsAppData(context, cached)) return
-    }
-    for ((id, mime, pkg) in queryWhatsAppRows(context, kind, number, apps)) {
-        if (!tried.add(id)) continue
-        if (startWhatsAppRow(context, id, mime, pkg)) return
-    }
-
     val what = if (kind == WaKind.VIDEO) "görüntülü" else "sesli"
-    Log.w(WA_TAG, "$what arama satırı açılamadı; sohbete düşülüyor (number=$number)")
-    val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
-    if (openWhatsAppChat(context, number, chat)) {
-        toast(context, "Doğrudan $what arama kaydı yok; sohbet açıldı, aramayı oradan başlatın")
+    val steps = ArrayList<() -> Boolean>()
+    val live = queryWhatsAppRows(context, kind, number, apps)
+    val tried = HashSet<Long>()
+    for ((id, mime, pkg) in live) {
+        if (tried.add(id)) steps += { startWhatsAppRow(context, id, mime, pkg) }
+    }
+    if (live.isEmpty()) {
+        val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
+        if (cached != null && cached.packageName in apps && tried.add(cached.dataId)) {
+            steps += { startWhatsAppData(context, cached) }
+        }
+    }
+    runWhatsAppSteps(context, steps, 0) {
+        Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number)")
+        toast(context, "WhatsApp $what arama başlatılamadı; sohbet deneniyor")
+        val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
+        openWhatsAppChat(context, number, chat)
     }
 }
