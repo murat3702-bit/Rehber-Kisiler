@@ -110,6 +110,7 @@ internal fun contactsGranted(context: Context): Boolean =
 /** Arama yönü oku: giden ↗, gelen ↙, cevapsız/reddedilen ↘↗. */
 private fun directionIcon(type: Int): ImageVector = when {
     type == CallLog.Calls.OUTGOING_TYPE -> AppIcons.CallMade
+    type == CallLog.Calls.REJECTED_TYPE -> AppIcons.CallRejected
     isMissed(type) -> AppIcons.CallMissed
     else -> AppIcons.CallReceived
 }
@@ -571,7 +572,7 @@ private fun CallGroupRow(
     ) {
         if (blocked || isBlockedType(latest.type)) {
             Icon(
-                AppIcons.Block,
+                AppIcons.CallRejected,
                 contentDescription = "Engelli",
                 tint = BlockedIconRed,
                 modifier = Modifier.size(20.dp)
@@ -884,7 +885,7 @@ private fun CallHistoryRow(
     ) {
         if (blocked) {
             Icon(
-                AppIcons.Block,
+                AppIcons.CallRejected,
                 contentDescription = "Engelli",
                 tint = BlockedIconRed,
                 modifier = Modifier.size(22.dp)

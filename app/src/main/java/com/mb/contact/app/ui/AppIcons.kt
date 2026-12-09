@@ -358,6 +358,16 @@ object AppIcons {
         simpleIcon("CallReceived", "M20,5.41L18.59,4 7,15.59V9H5v10h10v-2H8.41z")
     }
 
+    /** Reddedilen arama: ince halka + çapraz çizgi; oklarla aynı ölçü ve kalınlık (2 birim). */
+    val CallRejected: ImageVector by lazy {
+        simpleIcon(
+            "CallRejected",
+            "M12,4a8,8 0,1 1,0 16a8,8 0,1 1,0 -16z" +
+                "M12,6a6,6 0,1 0,0 12a6,6 0,1 0,0 -12z" +
+                "M6.34,16.24L16.24,6.34L17.66,7.76L7.76,17.66z"
+        )
+    }
+
     /** Cevapsız arama oku. */
     val CallMissed: ImageVector by lazy {
         simpleIcon("CallMissed", "M19.59,7L12,14.59 6.41,9H11V7H3v8h2v-4.59l7,7 9,-9z")
