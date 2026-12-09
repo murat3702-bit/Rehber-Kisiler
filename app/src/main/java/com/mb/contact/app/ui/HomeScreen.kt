@@ -224,8 +224,8 @@ private class GlassPalette(
 
 private val DarkGlass = GlassPalette(
     // Resimdeki gibi: neredeyse siyah, hafif mavimsi, yarı saydam gövde.
-    fillTop = Color(0xFF2A2E36).copy(alpha = 0.58f),
-    fillBottom = Color(0xFF07080B).copy(alpha = 0.80f),
+    fillTop = Color(0xFF2A2E36).copy(alpha = 0.90f),
+    fillBottom = Color(0xFF07080B).copy(alpha = 0.97f),
     sheen = Color.White.copy(alpha = 0.13f),
     // Kenarda ışık yakalayan ince parlak çerçeve: uçlarda parlak, ortada sönük.
     rim = listOf(
@@ -247,8 +247,8 @@ private val DarkGlass = GlassPalette(
 )
 
 private val LightGlass = GlassPalette(
-    fillTop = Color(0xFFFFFFFF).copy(alpha = 0.78f),
-    fillBottom = Color(0xFFE6E7EC).copy(alpha = 0.82f),
+    fillTop = Color(0xFFFFFFFF).copy(alpha = 0.95f),
+    fillBottom = Color(0xFFE6E7EC).copy(alpha = 0.97f),
     sheen = Color.White.copy(alpha = 0.55f),
     rim = listOf(
         Color.White.copy(alpha = 0.95f),
@@ -318,7 +318,7 @@ private fun CapsuleNavBar(
                 spotColor = Color.Black
             )
             .clip(shape)
-            // Yarı saydam gövde: arkadan geçen liste/tuş takımı hafifçe sezilir.
+            // Hafif saydam gövde: arkadaki içerik yalnızca belli belirsiz sezilir.
             .background(Brush.verticalGradient(listOf(glass.fillTop, glass.fillBottom)))
             .drawBehind {
                 // Üstten gelen ışık yansıması (üst yarıda silinen beyaz parlama).
