@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.unit.dp
 
 /**
@@ -28,7 +29,7 @@ private fun simpleIcon(name: String, pathData: String): ImageVector =
  * İnce çizgili (outline) ikon: dolgu yok, 1.8 birimlik yuvarlak uçlu çizgi. Kişi detay ekranındaki
  * WhatsApp / e-posta / adres / özel gün / kopyala ikonları için; renk Icon(tint = ...) ile verilir.
  */
-private fun outlineIcon(name: String, pathData: String): ImageVector =
+private fun outlineIcon(name: String, pathData: String, strokeWidth: Float = 1.8f): ImageVector =
     ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
@@ -39,7 +40,7 @@ private fun outlineIcon(name: String, pathData: String): ImageVector =
         pathData = addPathNodes(pathData),
         fill = null,
         stroke = SolidColor(Color.Black),
-        strokeLineWidth = 1.8f,
+        strokeLineWidth = strokeWidth,
         strokeLineCap = StrokeCap.Round,
         strokeLineJoin = StrokeJoin.Round
     ).build()
@@ -198,6 +199,61 @@ object AppIcons {
             "M13,3c-4.97,0 -9,4.03 -9,9L1,12l3.89,3.89 0.07,0.14L9,12L6,12c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7" +
                 "c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9z" +
                 "M12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08L13.5,8L12,8z"
+        )
+    }
+
+    // ---- Yüzen kapsül çubuk ikonları (Samsung tuş takımı çubuğu görünümü) ----
+
+    /** Kapsül: noktalı tuş takımı (3×3 + alttaki tek nokta), dolgulu. */
+    val CapsuleKeypad: ImageVector by lazy {
+        simpleIcon(
+            "CapsuleKeypad",
+            "M5.65,3.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM10.65,3.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM15.65,3.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM5.65,8.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM10.65,8.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM15.65,8.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM5.65,13.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM10.65,13.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM15.65,13.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0zM10.65,18.5a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0z"
+        )
+    }
+
+    /** Kapsül: ince çizgili ahize + sağ üste kıvrılan ok (son aramalar). */
+    val CapsuleRecents: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "CapsuleRecents",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            group(scaleX = 0.8f, scaleY = 0.8f, translationX = 0.4f, translationY = 2.6f) {
+                addPath(
+                    pathData = addPathNodes(
+                        "M22,16.92v3a2,2 0 0,1 -2.18,2 19.79,19.79 0 0,1 -8.63,-3.07 19.5,19.5 0 0,1 -6,-6 " +
+                            "19.79,19.79 0 0,1 -3.07,-8.67A2,2 0 0,1 4.11,2h3a2,2 0 0,1 2,1.72 12.84,12.84 0 0,0 0.7,2.81 " +
+                            "2,2 0 0,1 -0.45,2.11L8.09,9.91a16,16 0 0,0 6,6l1.27,-1.27a2,2 0 0,1 2.11,-0.45 " +
+                            "12.84,12.84 0 0,0 2.81,0.7A2,2 0 0,1 22,16.92z"
+                    ),
+                    fill = null,
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 1.9f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round
+                )
+            }
+            addPath(
+                pathData = addPathNodes("M11,9.6C11.4,7.2 13.6,5.8 18.2,5.4M15.6,3.2L18.6,5.3L16.8,8.4"),
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+        }.build()
+    }
+
+    /** Kapsül: ince çizgili kişi (daire kafa + düz tabanlı omuz kubbesi). */
+    val CapsuleContacts: ImageVector by lazy {
+        outlineIcon(
+            "CapsuleContacts",
+            "M12,3.6a3.7,3.7 0 1,0 0.001,0z" +
+                "M4.6,19.6v-0.6c0,-2.7 3.2,-4.6 7.4,-4.6s7.4,1.9 7.4,4.6v0.6z",
+            strokeWidth = 1.6f
         )
     }
 

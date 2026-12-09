@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -190,9 +188,9 @@ fun HomeScreen(
 private class CapsuleItemDef(val tab: Int, val label: String, val icon: () -> ImageVector)
 
 private val CapsuleItems = listOf(
-    CapsuleItemDef(HomeTabs.KEYPAD, "Tuşlar") { AppIcons.Dialpad },
-    CapsuleItemDef(HomeTabs.RECENTS, "Aramalar") { AppIcons.RecentCalls },
-    CapsuleItemDef(HomeTabs.CONTACTS, "Kişiler") { Icons.Rounded.Person }
+    CapsuleItemDef(HomeTabs.KEYPAD, "Tuşlar") { AppIcons.CapsuleKeypad },
+    CapsuleItemDef(HomeTabs.RECENTS, "Aramalar") { AppIcons.CapsuleRecents },
+    CapsuleItemDef(HomeTabs.CONTACTS, "Kişiler") { AppIcons.CapsuleContacts }
 )
 
 @Composable
@@ -202,11 +200,11 @@ private fun CapsuleNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // OLED: saf siyah zeminde belirgin olsun diye orta-koyu gri kapsül + açık gri kenar;
-    // seçili hap kapsülden bir ton daha açık. (Açık tema değişmedi.)
-    val barColor = if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF1F1F3)
-    val borderColor = if (darkTheme) Color(0xFF48484A) else Color(0xFFDADADA)
-    val pillColor = if (darkTheme) Color(0xFF545458) else Color(0xFFDCDCE0)
+    // Koyu/OLED: Samsung tuş takımı çubuğundaki mavimsi koyu gri cam kapsül, ince açık kenar;
+    // seçili hap kapsülden bir ton açık (#555B67). (Açık tema değişmedi.)
+    val barColor = if (darkTheme) Color(0xFF32363D) else Color(0xFFF1F1F3)
+    val borderColor = if (darkTheme) Color(0xFF454951) else Color(0xFFDADADA)
+    val pillColor = if (darkTheme) Color(0xFF555B67) else Color(0xFFDCDCE0)
     val shape = RoundedCornerShape(percent = 50)
 
     Row(
@@ -229,6 +227,7 @@ private fun CapsuleNavBar(
                 icon = item.icon(),
                 selected = tab == item.tab,
                 pillColor = pillColor,
+                darkTheme = darkTheme,
                 onClick = onClick,
                 modifier = Modifier.weight(1f)
             )
@@ -242,10 +241,14 @@ private fun CapsuleItem(
     icon: ImageVector,
     selected: Boolean,
     pillColor: Color,
+    darkTheme: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    // Koyu temada resimdeki renkler: seçili beyaz, seçili olmayan açık gri (#C7CACF).
+    val activeColor = if (darkTheme) Color.White else colors.onSurface
+    val inactiveColor = if (darkTheme) Color(0xFFC7CACF) else colors.onSurfaceVariant
     val bg by animateColorAsState(
         targetValue = if (selected) pillColor else Color.Transparent,
         animationSpec = tween(200),
@@ -272,7 +275,7 @@ private fun CapsuleItem(
         Icon(
             icon,
             contentDescription = null,
-            tint = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            tint = if (selected) activeColor else inactiveColor,
             modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.height(2.dp))
@@ -283,7 +286,7 @@ private fun CapsuleItem(
             maxLines = 1,
             softWrap = false,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.onSurface else colors.onSurfaceVariant
+            color = if (selected) activeColor else inactiveColor
         )
     }
 }
