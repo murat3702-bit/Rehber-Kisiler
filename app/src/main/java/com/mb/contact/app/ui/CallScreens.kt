@@ -671,13 +671,13 @@ fun ActiveCallScreen(
     }
 }
 
-private val RecordRed = Color(0xFFE5342B)
+private val RecordRed = Color(0xFFF44336)
 
-private val RecordIdleGray = Color(0xFF9A9AA0)
+private val RecordIdleGray = Color(0xFF808080)
 
 /**
  * Kontrol panelindeki Kayıt hücresi ("Çağrı ekle"nin yerinde, diğer düğmelerle aynı ölçüde).
- * Pasif: gri daire + gri kayıt noktası, "Kaydet". Kayıtta: kırmızı daire + beyaz kare, kırmızı canlı süre.
+ * Pasif: gri daire + beyaz mikrofon, "Kaydet". Kayıtta: kırmızı daire + beyaz mikrofon, kırmızı canlı süre.
  * Basınca kayıt durur; tekrar basınca aynı görüşmede yeni parça başlar. Bağlanmamış çağrıda soluk ve kapalıdır.
  */
 @Composable
@@ -700,20 +700,20 @@ private fun androidx.compose.foundation.layout.RowScope.RecordControlItem(
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(if (recording) RecordRed else Color(0xFF2C2C2E))
+                .background(
+                    if (recording) RecordRed
+                    else if (enabled) RecordIdleGray else RecordIdleGray.copy(alpha = 0.4f)
+                )
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center
         ) {
-            if (recording) {
-                Box(Modifier.size(18.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
-            } else {
-                Box(
-                    Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(if (enabled) RecordIdleGray else RecordIdleGray.copy(alpha = 0.4f))
-                )
-            }
+            // Mikrofon ikonu: pasif gri daire, kayıtta kırmızı daire (beyaz mikrofon).
+            Icon(
+                AppIcons.RecordMic,
+                contentDescription = null,
+                tint = if (enabled || recording) Color.White else Color.White.copy(alpha = 0.5f),
+                modifier = Modifier.size(56.dp)
+            )
         }
         Spacer(Modifier.size(6.dp))
         if (recording && startedAt > 0L) {

@@ -257,6 +257,45 @@ object AppIcons {
         )
     }
 
+    /**
+     * Çağrı kaydı mikrofonu: yalnızca beyaz mikrofon (daire arka planı çağıran tarafta çizilir;
+     * pasif gri #808080, kayıtta kırmızı #F44336). 512 birimlik görünüm alanı, daireyle birebir oranlı.
+     */
+    val RecordMic: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "RecordMic",
+            defaultWidth = 56.dp,
+            defaultHeight = 56.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f
+        ).apply {
+            // Kapsül gövde
+            addPath(
+                pathData = addPathNodes("M187,157a69,69 0 0,1 138,0V253a69,69 0 0,1 -138,0Z"),
+                fill = SolidColor(Color.White)
+            )
+            // U şeklindeki tutucu (yuvarlak uçlu çizgi)
+            addPath(
+                pathData = addPathNodes("M159,201V272a97,97 0 0,0 194,0V201"),
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 22f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+            // Sap
+            addPath(
+                pathData = addPathNodes("M245,368H267V402H245Z"),
+                fill = SolidColor(Color.White)
+            )
+            // Taban
+            addPath(
+                pathData = addPathNodes("M190,426V410a12,12 0 0,1 12,-12H310a12,12 0 0,1 12,12V426Z"),
+                fill = SolidColor(Color.White)
+            )
+        }.build()
+    }
+
     /** Aşağı ok (akordiyon başlığı; açıkken döndürülür). */
     val ExpandMore: ImageVector by lazy {
         simpleIcon("ExpandMore", "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z")
