@@ -86,6 +86,9 @@ import com.mb.contact.app.MainViewModel
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.CallEntry
 import com.mb.contact.app.data.CallGroup
+import com.mb.contact.app.data.callDay
+import com.mb.contact.app.data.dayTitle
+import com.mb.contact.app.data.timeText
 import com.mb.contact.app.data.isMissed
 import com.mb.contact.app.data.typeLabel
 
@@ -114,12 +117,15 @@ private fun directionIcon(type: Int): ImageVector = when {
 /** Cevapsız arama rengi: koyu temada da açık pembe değil, belirgin kırmızı. */
 private val MissedRed = Color(0xFFE5342B)
 
+private val IncomingBlue = Color(0xFF2196F3)
+
 /**
- * Ok rengi: giden yeşil, cevapsız/reddedilen kırmızı (hata rengi); gelen ve diğer türler
+ * Ok rengi: giden yeşil, gelen mavi, cevapsız/reddedilen kırmızı; diğer türler
  * [fallback] (gri) renginde kalır.
  */
 private fun directionTint(type: Int, missedColor: Color, fallback: Color): Color = when {
     type == CallLog.Calls.OUTGOING_TYPE -> OutgoingCallGreen
+    type == CallLog.Calls.INCOMING_TYPE -> IncomingBlue
     isMissed(type) -> missedColor
     else -> fallback
 }
@@ -249,6 +255,18 @@ fun CallsScreen(
         }
     }
 
+    // Gün bazında bölümler: her günün içinde kişi/numara başına tek satır, en yeni üstte.
+    // Satırın anahtarı kişinin anahtarıyla aynıdır; dokununca tüm geçmişi açılır.
+    val days = remember(shownGroups) {
+        shownGroups
+            .flatMap { g ->
+                g.entries.groupBy { callDay(it.date) }
+                    .map { (day, list) -> day to CallGroup(g.key, g.title, g.contact, list) }
+            }
+            .sortedByDescending { it.second.latest.date }
+            .groupBy({ it.first }, { it.second })
+    }
+
     val selectedGroup = remember(groups, selectedGroupKey) {
         selectedGroupKey?.let { k -> groups.firstOrNull { it.key == k } }
     }
@@ -330,15 +348,26 @@ fun CallsScreen(
                         bottom = LocalBottomBarInset.current + 8.dp
                     )
                 ) {
-                    items(shownGroups, key = { it.key }) { group ->
-                        CallGroupRow(
-                            group = group,
-                            settings = settings,
-                            blocked = group.normalizedNumbers.any { it in blockedSet },
-                            onClick = { selectedGroupKey = group.key },
-                            onLongClick = { menuGroupKey = group.key },
-                            onCall = { directCall(group.latest.digits) }
-                        )
+                    days.forEach { (day, rows) ->
+                        item(key = "day:$day") {
+                            Text(
+                                dayTitle(day),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp)
+                            )
+                        }
+                        items(rows, key = { "$day|${it.key}" }) { group ->
+                            CallGroupRow(
+                                group = group,
+                                settings = settings,
+                                blocked = group.normalizedNumbers.any { it in blockedSet },
+                                onClick = { selectedGroupKey = group.key },
+                                onLongClick = { menuGroupKey = group.key },
+                                onCall = { directCall(group.latest.digits) }
+                            )
+                        }
                     }
                 }
             }
@@ -510,6 +539,8 @@ private fun CallGroupRow(
     val vPad = remember(nameSp) { maxOf(12f, nameSp * 0.45f).dp }
     val latest = group.latest
     val missed = group.missed
+    // Tarih bölüm başlığında olduğu için satırda yalnızca saat yazar.
+    val meta = typeLabel(latest.type) + " · " + timeText(latest.date)
     val subtle = colors.onSurfaceVariant
     // Başlık + "(sayı)" eki yalnızca grup/renk değişince kurulur; kaydırmada yeniden üretilmez.
     val titleText = remember(group, subtle) {
@@ -580,7 +611,7 @@ private fun CallGroupRow(
                 )
             }
             Text(
-                text = if (blocked) group.metaText + " · Engelli" else group.metaText,
+                text = if (blocked) "$meta · Engelli" else meta,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 maxLines = 1,

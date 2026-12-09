@@ -44,6 +44,24 @@ fun shortDate(millis: Long): String {
     }
 }
 
+private val DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy EEEE", TR)
+
+fun callDay(millis: Long): LocalDate =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** Gün başlığı: "Bugün", "Dün" veya "28 Kasım 2026 Cumartesi". */
+fun dayTitle(day: LocalDate): String {
+    val today = LocalDate.now()
+    return when (day) {
+        today -> "Bugün"
+        today.minusDays(1) -> "Dün"
+        else -> DAY_FMT.format(day)
+    }
+}
+
+fun timeText(millis: Long): String =
+    TIME_FMT.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
 /** Ayrıntı için uzun tarih: "3 Aralık 2026 Perşembe, 14:20". */
 fun longDate(millis: Long): String =
     LONG_FMT.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
