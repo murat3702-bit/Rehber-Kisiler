@@ -202,10 +202,11 @@ private fun CapsuleNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // OLED: gerçek siyah zeminden ayrışan koyu kapsül + ince kenar; seçili hap biraz daha açık.
-    val barColor = if (darkTheme) Color(0xFF1C1C1E) else Color(0xFFF1F1F3)
-    val borderColor = if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFDADADA)
-    val pillColor = if (darkTheme) Color(0xFF3A3A3C) else Color(0xFFDCDCE0)
+    // OLED: saf siyah zeminde belirgin olsun diye orta-koyu gri kapsül + açık gri kenar;
+    // seçili hap kapsülden bir ton daha açık. (Açık tema değişmedi.)
+    val barColor = if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF1F1F3)
+    val borderColor = if (darkTheme) Color(0xFF48484A) else Color(0xFFDADADA)
+    val pillColor = if (darkTheme) Color(0xFF545458) else Color(0xFFDCDCE0)
     val shape = RoundedCornerShape(percent = 50)
 
     Row(
