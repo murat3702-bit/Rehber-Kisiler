@@ -361,7 +361,7 @@ fun rememberDirectVideoCall(): (String) -> Unit {
 }
 
 // ---------------------------------------------------------------------------------------------
-// WhatsApp: mesaj (WhatsApp'a gider); sesli ve görüntülü arama (WhatsApp'a gitmez, popup verir)
+// WhatsApp: mesaj (WhatsApp'a gider); sesli ve görüntülü arama (kayıt bulunamazsa popup verir)
 // ---------------------------------------------------------------------------------------------
 
 private const val WA_TAG = "WhatsAppCall"
@@ -552,7 +552,7 @@ private fun startWhatsAppRow(
     }
     Log.i(WA_TAG, "satır=$dataId mime=$mime işleyici=${handler?.flattenToShortString()} newTask=$newTask grant=$grantRead")
     if (handler != null && handler.packageName != pkg) {
-        Log.w(WA_TAG, "Beklenmeyen işleyici: ${handler.packageName} (beklenen $pkg)")
+        Log.w(WA_TAG, "Beklenmeyen işleyici: ${handler.packageName} (beklenen$pkg)")
         return false
     }
     val ok = startSafely(context, intent)
@@ -567,64 +567,4 @@ private fun startWhatsAppRow(
 fun dumpWhatsAppDataRows(context: Context, numberOrTail: String) {
     val tail = whatsAppNumber(numberOrTail).takeLast(9)
     if (tail.length < 7) {
-        Log.w(WA_TAG, "dumpWhatsAppDataRows: geçersiz numara/kuyruk '$numberOrTail'")
-        return
-    }
-    val projection = arrayOf(
-        ContactsContract.Data._ID,
-        ContactsContract.Data.RAW_CONTACT_ID,
-        ContactsContract.Data.MIMETYPE,
-        ContactsContract.Data.DATA1,
-        ContactsContract.Data.DATA2,
-        ContactsContract.Data.DATA3,
-        ContactsContract.Data.DATA4
-    )
-    val selection =
-        "${ContactsContract.Data.MIMETYPE} LIKE ? AND (${ContactsContract.Data.DATA1} LIKE ? OR ${ContactsContract.Data.DATA3} LIKE ?)"
-    val args = arrayOf("%whatsapp%", "%$tail%", "%$tail%")
-
-    try {
-        context.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
-            projection,
-            selection,
-            args,
-            "${ContactsContract.Data._ID} ASC"
-        )?.use { c ->
-            var count = 0
-            while (c.moveToNext()) {
-                count++
-                Log.d(
-                    WA_TAG,
-                    "DATA_DUMP tail=$tail rowId=${c.getLong(0)} rawContact=${c.getLong(1)} " +
-                        "mime=${c.getString(2)} d1=${c.getString(3)} d2=${c.getString(4)} " +
-                        "d3=${c.getString(5)} d4=${c.getString(6)}"
-                )
-            }
-            Log.i(WA_TAG, "DATA_DUMP tamamlandı: tail=$tail toplam=$count satır")
-        }
-    } catch (e: Exception) {
-        Log.w(WA_TAG, "DATA_DUMP hatası: tail=$tail", e)
-    }
-}
-
-/**
- * WhatsApp sesli veya görüntülü arama: WhatsApp'a veya sohbet ekranına gitmeden doğrudan
- * rehber içinde popup/toast mesajı gösterir.
- */
-fun startWhatsAppCall(
-    context: Context,
-    kind: WaKind,
-    number: String,
-    entries: List<WhatsAppEntry>,
-    singlePhone: Boolean
-) {
-    val message = if (kind == WaKind.VIDEO) {
-        "Görüntülü arama için WhatsApp uyg. kullanın"
-    } else {
-        "Sesli arama için WhatsApp uyg. kullanın"
-    }
-    Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
-    dumpWhatsAppDataRows(context, number)
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-}
+        Log.w(WA_TAG, "
