@@ -536,8 +536,7 @@ private fun startWhatsAppRow(
     mime: String,
     pkg: String,
     newTask: Boolean = false,
-    grantRead: Boolean = false,
-    extraConfigurer: (Intent.() -> Unit)? = null
+    grantRead: Boolean = false
 ): Boolean {
     val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId)
     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -545,7 +544,6 @@ private fun startWhatsAppRow(
         setPackage(pkg)
         if (newTask || context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (grantRead) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        extraConfigurer?.invoke(this)
     }
     val handler = try {
         intent.resolveActivity(context.packageManager)
@@ -560,55 +558,6 @@ private fun startWhatsAppRow(
     val ok = startSafely(context, intent)
     if (!ok) Log.w(WA_TAG, "ACTION_VIEW başarısız: uri=$uri mime=$mime pkg=$pkg")
     return ok
-}
-
-private fun buildExtraCallIntents(
-    context: Context,
-    kind: WaKind,
-    cleanNumber: String,
-    entry: WhatsAppEntry?,
-    pkg: String
-): List<Intent> {
-    val isVideo = kind == WaKind.VIDEO
-    val jid = entry?.waNumber?.takeIf { it.isNotBlank() }?.let {
-        if (it.contains("@")) it else "$it@s.whatsapp.net"
-    } ?: if (cleanNumber.isNotBlank()) "$cleanNumber@s.whatsapp.net" else null
-
-    val list = ArrayList<Intent>()
-
-    if (entry != null) {
-        val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, entry.dataId)
-        list += Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, entry.mimeType)
-            setPackage(pkg)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            putExtra("is_video_call", isVideo)
-            putExtra("video_call", isVideo)
-            putExtra("call_type", if (isVideo) 2 else 1)
-            if (jid != null) putExtra("jid", jid)
-            if (cleanNumber.isNotBlank()) putExtra("phone", cleanNumber)
-        }.withTaskFlags(context)
-    }
-
-    if (cleanNumber.isNotBlank()) {
-        list += Intent(Intent.ACTION_VIEW, Uri.parse("tel:$cleanNumber")).apply {
-            setPackage(pkg)
-            putExtra("is_video_call", isVideo)
-            putExtra("video_call", isVideo)
-            putExtra("call_type", if (isVideo) 2 else 1)
-            if (jid != null) putExtra("jid", jid)
-        }.withTaskFlags(context)
-
-        list += Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://call")).apply {
-            setPackage(pkg)
-            putExtra("jid", jid ?: "$cleanNumber@s.whatsapp.net")
-            putExtra("phone", cleanNumber)
-            putExtra("is_video_call", isVideo)
-            putExtra("video_call", isVideo)
-        }.withTaskFlags(context)
-    }
-
-    return list.filter { it.resolveActivity(context.packageManager) != null }
 }
 
 fun startWhatsAppCall(
@@ -631,53 +580,20 @@ fun startWhatsAppCall(
         singlePhone = singlePhone
     )
 
-    val clean = whatsAppNumber(number)
-    val extraIntents = ArrayList<Intent>()
-    if (entry != null && entry.packageName in apps) {
-        extraIntents += buildExtraCallIntents(context, kind, clean, entry, entry.packageName)
-    }
-    for (pkg in apps) {
-        if (pkg == entry?.packageName) continue
-        extraIntents += buildExtraCallIntents(context, kind, clean, entry, pkg)
-    }
-
     val failMsg = if (kind == WaKind.VIDEO) {
         "Görüntülü arama başlatılamadı"
     } else {
         "Sesli arama başlatılamadı"
     }
 
-    val extraSteps: List<() -> Boolean> = extraIntents.map { extraIntent ->
-        {
-            Log.i(WA_TAG, "Ekstra intent deneniyor: pkg=${extraIntent.`package`} data=${extraIntent.data} extras=${extraIntent.extras?.keySet()}")
-            startSafely(context, extraIntent)
-        }
-    }
-
     if (entry != null && entry.packageName in apps) {
         val activity = context.findActivity()
-        var triggeredExtras = false
         var stopBounce: () -> Unit = {}
-
-        val launchExtras: () -> Unit = {
-            if (!triggeredExtras) {
-                triggeredExtras = true
-                stopBounce()
-                if (extraSteps.isNotEmpty()) {
-                    runWhatsAppSteps(context, extraSteps, 0) {
-                        Log.i(WA_TAG, "Ekstra intentler sonuç vermedi: kind=$kind number=$number")
-                        toast(context, failMsg)
-                    }
-                } else {
-                    toast(context, failMsg)
-                }
-            }
-        }
 
         if (activity != null) {
             stopBounce = watchBounce(activity) {
-                Log.w(WA_TAG, "CallContactLandingActivity erken döndü; ekstra intentlere geçiliyor")
-                launchExtras()
+                Log.w(WA_TAG, "CallContactLandingActivity erken döndü; sohbete düşmeden rehberde kalınıyor")
+                toast(context, failMsg)
             }
         }
 
@@ -692,25 +608,14 @@ fun startWhatsAppCall(
         if (launched) return
 
         stopBounce()
-        if (extraSteps.isNotEmpty()) {
-            runWhatsAppSteps(context, extraSteps, 0) {
-                Log.i(WA_TAG, "Ekstra intentler sonuç vermedi: kind=$kind number=$number")
-                toast(context, failMsg)
-            }
-            return
-        }
-    } else if (extraSteps.isNotEmpty()) {
-        runWhatsAppSteps(context, extraSteps, 0) {
-            Log.i(WA_TAG, "Ekstra intentler sonuç vermedi: kind=$kind number=$number")
-            toast(context, failMsg)
-        }
+        toast(context, failMsg)
         return
     }
 
     val message = if (kind == WaKind.VIDEO) {
-        "Görüntülü arama için WhatsApp uyg. kullanın"
+        "Görüntülü aramalar için WhatsApp uygulamasını kullanın"
     } else {
-        "Sesli arama için WhatsApp uyg. kullanın"
+        "Sesli aramalar için WhatsApp uygulamasını kullanın"
     }
     Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
