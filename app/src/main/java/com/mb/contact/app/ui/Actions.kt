@@ -468,9 +468,8 @@ private fun Context.findActivity(): Activity? {
 
 /**
  * Sessiz "sekme" tespiti: WhatsApp geçersiz bir satır/bağlantı aldığında kısa süre siyah ekran
- * açıp kapanır ve startActivity yine de "başarılı" döner. Uygulamamız başlatmadan sonra 3 sn içinde
- * (ON_PAUSE sonrası) tekrar öne gelirse bunu başarısızlık sayıp [onBounce]'u çağırırız.
- * Gerçek bir sohbet/arama açıldığında uygulamamız öne dönmediği için hiçbir şey olmaz.
+ * açıp kapanır ve startActivity yine de "başarılı" döner. Uygulamamız başlatmadan sonra kısa süre
+ * içinde (ON_PAUSE sonrası) tekrar öne gelirse bunu başarısızlık sayıp [onBounce]'u çağırırız.
  */
 private fun watchBounce(activity: Activity, onBounce: () -> Unit): () -> Unit {
     val owner = activity as? LifecycleOwner ?: return {}
@@ -479,20 +478,25 @@ private fun watchBounce(activity: Activity, onBounce: () -> Unit): () -> Unit {
     var finished = false
     lateinit var observer: LifecycleEventObserver
     val main = Handler(Looper.getMainLooper())
-    val stop = { finished = true; owner.lifecycle.removeObserver(observer) }
+    val stop = {
+        finished = true
+        main.removeCallbacksAndMessages(null)
+        owner.lifecycle.removeObserver(observer)
+    }
     observer = LifecycleEventObserver { _, event ->
         if (finished) return@LifecycleEventObserver
         when (event) {
             Lifecycle.Event.ON_PAUSE -> paused = true
             Lifecycle.Event.ON_RESUME -> if (paused) {
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
                 stop()
-                if (SystemClock.elapsedRealtime() - startedAt < 3000L) onBounce()
+                if (elapsed < 1200L) onBounce()
             }
             else -> Unit
         }
     }
     owner.lifecycle.addObserver(observer)
-    main.postDelayed({ if (!finished) stop() }, 3500L)
+    main.postDelayed({ if (!finished) stop() }, 2000L)
     return stop
 }
 
@@ -538,7 +542,7 @@ private fun startWaMe(context: Context, pkg: String, clean: String): Boolean {
 /**
  * WhatsApp sohbetini açar. Sıra: numaraya dayalı wa.me (WhatsApp paketiyle) → rehberdeki profil
  * satırı → smsto. Bir adım açılamaz veya WhatsApp hemen geri bounce ederse sonraki denenir;
- * hepsi başarısız olursa [onFailed] / net bir mesaj gösterilir. Dönüş: sohbet denemesi başlatıldı mı.
+ * hepsi başarısız olursa net bir mesaj gösterilir.
  */
 fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry? = null): Boolean {
     val apps = installedWhatsApps(context)
@@ -584,8 +588,7 @@ private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean =
 
 /**
  * Bir WhatsApp veri satırını YALNIZCA ilgili WhatsApp paketine yönelik açar. Paketsiz ACTION_VIEW
- * ASLA kullanılmaz: bu MIME tipini başka bir uygulama (ör. sistem rehberi/çeviricisi) karşılayıp
- * şebeke araması başlatabiliyordu.
+ * ASLA kullanılmaz.
  */
 private fun startWhatsAppRow(
     context: Context,
@@ -600,7 +603,6 @@ private fun startWhatsAppRow(
         setDataAndType(uri, mime)
         setPackage(pkg)
         if (newTask || context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // Rehber sağlayıcısı satırı okuma izni verilebilir; WhatsApp'ın satırı okuyamama ihtimaline karşı.
         if (grantRead) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val handler = try {
@@ -629,8 +631,7 @@ private fun waMimes(kind: WaKind): List<Pair<String, String>> {
 }
 
 /**
- * Önbellek eski/eksik olabilir (WhatsApp satırları sonradan eklenir, numara biçimi farklı olabilir).
- * Bu yüzden numaranın son 9 hanesine göre rehberdeki güncel voip/video satırı canlı sorgulanır.
+ * Numaranın son 9 hanesine göre rehberdeki güncel voip/video satırı canlı sorgulanır.
  * Dönen: (Data._ID, MIME, paket) listesi; normal WhatsApp önce.
  */
 private fun queryWhatsAppRows(
@@ -641,7 +642,7 @@ private fun queryWhatsAppRows(
 ): List<Triple<Long, String, String>> {
     val tail = whatsAppNumber(number).takeLast(9)
     if (tail.length < 7) return emptyList()
-    val result = ArrayList<Triple<Long, String, String>>(2)
+    val result = ArrayList<Triple<Long, String, String>>(4)
     for ((mime, pkg) in waMimes(kind)) {
         if (pkg !in installed) continue
         try {
@@ -649,7 +650,7 @@ private fun queryWhatsAppRows(
                 ContactsContract.Data.CONTENT_URI,
                 arrayOf(ContactsContract.Data._ID),
                 "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.Data.DATA1} LIKE ?",
-                arrayOf(mime, "%$tail@%"),
+                arrayOf(mime, "%$tail%"),
                 null
             )?.use { c ->
                 var n = 0
@@ -667,9 +668,8 @@ private fun queryWhatsAppRows(
 
 /**
  * WhatsApp sesli ([WaKind.VOICE]) veya görüntülü ([WaKind.VIDEO]) arama.
- * Sıra: 1) rehberden canlı sorgulanan güncel arama satırları, 2) yalnızca canlı satır yoksa önbellek,
- * 3) hiçbiri açılmazsa (veya WhatsApp sessizce geri dönerse) sohbet açılır ve kullanıcıya nedeni
- * söylenir. Şebeke (tel:) aramasına asla düşülmez.
+ * Sıra: 1) önbellekteki eşleşen satır, 2) rehberden canlı sorgulanan satırlar,
+ * 3) açılmazsa veya sessizce geri dönerse sohbet açılır. Şebeke aramasına düşülmez.
  */
 fun startWhatsAppCall(
     context: Context,
@@ -686,7 +686,7 @@ fun startWhatsAppCall(
     val what = if (kind == WaKind.VIDEO) "görüntülü" else "sesli"
     val steps = ArrayList<() -> Boolean>()
     val tried = HashSet<Long>()
-    // 1) Önbellekteki eşleşen satır (daha önce çalışan yol), 2) rehberden canlı sorgulanan satırlar.
+
     val cached = findWhatsAppEntry(entries, kind, number, singlePhone)
     val rows = ArrayList<Triple<Long, String, String>>()
     if (cached != null && cached.packageName in apps) {
@@ -697,15 +697,18 @@ fun startWhatsAppCall(
     }
     for ((id, mime, pkg) in rows) {
         if (!tried.add(id)) continue
-        // Sıra: v6'da Ahmet'te çalışan yol (NEW_TASK) önce; sonra düz ve izin verilen varyantlar.
-        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = true) }
-        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = false) }
         steps += { startWhatsAppRow(context, id, mime, pkg, newTask = true, grantRead = true) }
+        steps += { startWhatsAppRow(context, id, mime, pkg, newTask = false, grantRead = true) }
     }
+
     val rowCount = rows.size
     runWhatsAppSteps(context, steps, 0) {
         Log.w(WA_TAG, "$what arama açılamadı; sohbete düşülüyor (number=$number, satır=$rowCount)")
-        Toast.makeText(context, "WhatsApp bu kişi için $what aramayı açmadı (rehber kaydı WhatsApp tarafında geçersiz olabilir); sohbet açılıyor", Toast.LENGTH_LONG).show()
+        Toast.makeText(
+            context,
+            "WhatsApp bu kişi için $what aramayı açmadı; sohbet açılıyor",
+            Toast.LENGTH_LONG
+        ).show()
         val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
         openWhatsAppChat(context, number, chat)
     }
