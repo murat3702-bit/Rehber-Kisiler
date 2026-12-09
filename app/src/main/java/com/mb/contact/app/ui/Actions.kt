@@ -580,7 +580,7 @@ fun startWhatsAppCall(
         singlePhone = singlePhone
     )
 
-    val failMsg = "WhatsApp araması açılamadı"[cite: 2]
+    val failMsg = "WhatsApp araması açılamadı"
 
     if (entry != null && entry.packageName in apps) {
         val activity = context.findActivity()
@@ -609,9 +609,9 @@ fun startWhatsAppCall(
     }
 
     val message = if (kind == WaKind.VIDEO) {
-        "Kişide WhatsApp görüntülü arama kaydı yok"[cite: 2]
+        "Kişide WhatsApp görüntülü arama kaydı yok"
     } else {
-        "Kişide WhatsApp sesli arama kaydı yok"[cite: 2]
+        "Kişide WhatsApp sesli arama kaydı yok"
     }
     Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
