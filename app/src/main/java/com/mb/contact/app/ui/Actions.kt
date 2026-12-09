@@ -561,6 +561,54 @@ private fun startWhatsAppRow(
 }
 
 /**
+ * İleride çalışan ve çalışmayan kişilerin WhatsApp Data satırlarını karşılaştırmak için
+ * `ContactsContract.Data` tablosundaki ilgili kayıtları logcat'e (`WhatsAppCall`) yazdırır.
+ */
+fun dumpWhatsAppDataRows(context: Context, numberOrTail: String) {
+    val tail = whatsAppNumber(numberOrTail).takeLast(9)
+    if (tail.length < 7) {
+        Log.w(WA_TAG, "dumpWhatsAppDataRows: geçersiz numara/kuyruk '$numberOrTail'")
+        return
+    }
+    val projection = arrayOf(
+        ContactsContract.Data._ID,
+        ContactsContract.Data.RAW_CONTACT_ID,
+        ContactsContract.Data.MIMETYPE,
+        ContactsContract.Data.DATA1,
+        ContactsContract.Data.DATA2,
+        ContactsContract.Data.DATA3,
+        ContactsContract.Data.DATA4
+    )
+    val selection =
+        "${ContactsContract.Data.MIMETYPE} LIKE ? AND (${ContactsContract.Data.DATA1} LIKE ? OR ${ContactsContract.Data.DATA3} LIKE ?)"
+    val args = arrayOf("%whatsapp%", "%$tail%", "%$tail%")
+
+    try {
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            projection,
+            selection,
+            args,
+            "${ContactsContract.Data._ID} ASC"
+        )?.use { c ->
+            var count = 0
+            while (c.moveToNext()) {
+                count++
+                Log.d(
+                    WA_TAG,
+                    "DATA_DUMP tail=$tail rowId=${c.getLong(0)} rawContact=${c.getLong(1)} " +
+                        "mime=${c.getString(2)} d1=${c.getString(3)} d2=${c.getString(4)} " +
+                        "d3=${c.getString(5)} d4=${c.getString(6)}"
+                )
+            }
+            Log.i(WA_TAG, "DATA_DUMP tamamlandı: tail=$tail toplam=$count satır")
+        }
+    } catch (e: Exception) {
+        Log.w(WA_TAG, "DATA_DUMP hatası: tail=$tail", e)
+    }
+}
+
+/**
  * WhatsApp sesli veya görüntülü arama: WhatsApp'a veya sohbet ekranına gitmeden doğrudan
  * rehber içinde popup/toast mesajı gösterir.
  */
@@ -572,10 +620,11 @@ fun startWhatsAppCall(
     singlePhone: Boolean
 ) {
     val message = if (kind == WaKind.VIDEO) {
-        "Görüntülü arama için WhatsApp uygulamasını kullanın"
+        "Görüntülü arama için WhatsApp uyg. kullanın"
     } else {
-        "Sesli arama için WhatsApp uygulamasını kullanın"
+        "Sesli arama için WhatsApp uyg. kullanın"
     }
     Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
+    dumpWhatsAppDataRows(context, number)
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
