@@ -121,6 +121,7 @@ import com.mb.contact.app.MainViewModel
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.Contact
 import com.mb.contact.app.data.ContactDetails
+import com.mb.contact.app.data.ContactRingtone
 import com.mb.contact.app.data.ContactEntry
 import com.mb.contact.app.data.DetailItem
 import com.mb.contact.app.data.FavHeader
@@ -1148,6 +1149,9 @@ private fun ContactDetailSheet(
     ) {
         value = vm.loadDetails(contact.id)
     }
+    val ringtoneName by produceState<String?>(null, contact.id, vm.detailsVersion) {
+        value = ContactRingtone.load(context, contact.id)?.let { ContactRingtone.title(context, it) }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1304,6 +1308,12 @@ private fun ContactDetailSheet(
                         onMap = { openMap(context, it) },
                         onCopy = { label, text -> copyText(context, label, text, "$label kopyalandı") }
                     )
+                }
+            }
+
+            ringtoneName?.let { name ->
+                DetailCard("Özel Zil Sesi", tileColor) {
+                    DetailRow(item = DetailItem(name, null), copyTint = copyTint)
                 }
             }
         }

@@ -1,6 +1,8 @@
 package com.mb.contact.app.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -66,6 +68,7 @@ import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.Contact
 import com.mb.contact.app.data.ContactEditData
 import com.mb.contact.app.data.ContactEditing
+import com.mb.contact.app.data.ContactRingtone
 import com.mb.contact.app.data.EditField
 import com.mb.contact.app.data.EditSaveResult
 import com.mb.contact.app.data.PhoneFormatHook
@@ -127,7 +130,31 @@ private fun ContactEditorDialog(
     var saving by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
 
+    var origRingtone by remember { mutableStateOf<String?>(null) }
+    var ringtone by remember { mutableStateOf<String?>(null) }
+    var ringtoneName by remember { mutableStateOf("") }
+
+    LaunchedEffect(ringtone) {
+        ringtoneName = ringtone?.let { ContactRingtone.title(context, it) } ?: "Varsayılan"
+    }
+
+    val ringtonePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ringtone = uri.toString()
+            } catch (e: SecurityException) {
+                Toast.makeText(context, "Bu dosya için kalıcı izin alınamadı", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     LaunchedEffect(contact.id) {
+        origRingtone = ContactRingtone.load(context, contact.id)
+        ringtone = origRingtone
         val d = ContactEditing.load(context, contact.id)
         if (d == null) {
             loadFailed = true
@@ -153,7 +180,7 @@ private fun ContactEditorDialog(
         company = company, title = title, note = note
     )
 
-    val dirty = orig != null && edited() != orig
+    val dirty = orig != null && (edited() != orig || ringtone != origRingtone)
     val notEditable = orig != null && orig?.targetRawId == null
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -175,6 +202,17 @@ private fun ContactEditorDialog(
         saving = true
         scope.launch {
             val result = ContactEditing.save(context.applicationContext, o, e)
+            // Zil sesi kişi satırında tutulur; alanlardan ayrı kaydedilir.
+            val ringtoneChanged = ringtone != origRingtone &&
+                (result == EditSaveResult.Saved || result == EditSaveResult.NoChange)
+            if (ringtoneChanged && !ContactRingtone.save(context.applicationContext, contact.id, ringtone)) {
+                saving = false
+                if (result == EditSaveResult.Saved) vm.loadContacts()
+                // Diğer alanlar yazıldı; düzenleyici güncel veriyle yeniden açılsın diye kapatılır.
+                toast("Zil sesi kaydedilemedi")
+                onClose()
+                return@launch
+            }
             saving = false
             when (result) {
                 EditSaveResult.Saved -> {
@@ -182,7 +220,13 @@ private fun ContactEditorDialog(
                     vm.loadContacts()
                     onClose()
                 }
-                EditSaveResult.NoChange -> onClose()
+                EditSaveResult.NoChange -> {
+                    if (ringtoneChanged) {
+                        toast("Kişi kaydedildi")
+                        vm.loadContacts()
+                    }
+                    onClose()
+                }
                 EditSaveResult.NoPermission ->
                     toast("Rehbere yazma izni yok; kişi kaydedilemedi")
                 EditSaveResult.NotEditable ->
@@ -361,6 +405,33 @@ private fun ContactEditorDialog(
                             capitalization = KeyboardCapitalization.Sentences,
                             singleLine = false, minLines = 2
                         )
+
+                        SectionTitle("Özel Zil Sesi")
+                        Text(
+                            ringtoneName,
+                            fontSize = fieldSp,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                        TextButton(
+                            enabled = !notEditable && !saving,
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                    .addCategory(Intent.CATEGORY_OPENABLE)
+                                    .setType("audio/*")
+                                    .addFlags(
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                                    )
+                                runCatching { ringtonePicker.launch(intent) }
+                                    .onFailure { toast("Dosya seçici açılamadı") }
+                            }
+                        ) { Text("Ses dosyası seç", fontSize = 16.sp) }
+                        if (ringtone != null) {
+                            TextButton(enabled = !saving, onClick = { ringtone = null }) {
+                                Text("Varsayılana döndür", fontSize = 16.sp)
+                            }
+                        }
                     }
                 }
             }
