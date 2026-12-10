@@ -522,6 +522,21 @@ private fun CallRecordingSection(settings: AppSettings, onChange: (AppSettings) 
             ThemeOption("Orta (+12 dB'e kadar)", settings.recordGainLevel == 1) { onChange(settings.copy(recordGainLevel = 1)) }
             ThemeOption("Yüksek (+18 dB'e kadar)", settings.recordGainLevel == 2) { onChange(settings.copy(recordGainLevel = 2)) }
             CardDivider()
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                Text("Kısık sesleri öne çıkarma", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Hedef seviye yükseldikçe kısık sesler biraz daha belirgin olur; yüksek sesler değişmez. " +
+                        "Gelen ses güçlendirme Kapalı iken etkisizdir.",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            ThemeOption("Hafif (1500)", settings.recordTargetLevel == 1500) { onChange(settings.copy(recordTargetLevel = 1500)) }
+            ThemeOption("Varsayılan (1800)", settings.recordTargetLevel == 1800) { onChange(settings.copy(recordTargetLevel = 1800)) }
+            ThemeOption("Belirgin (2200)", settings.recordTargetLevel == 2200) { onChange(settings.copy(recordTargetLevel = 2200)) }
+            CardDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -102,7 +102,8 @@ object CallRecorder {
         party: CallParty,
         folderUri: String,
         boostVolume: Boolean,
-        gainLevel: Int
+        gainLevel: Int,
+        targetLevel: Int = CallAudioEngine.DEFAULT_TARGET.toInt()
     ) {
         val app = ctx.applicationContext
         if (busy || recordingFlag.get()) return
@@ -115,7 +116,7 @@ object CallRecorder {
         CallRecordService.start(app)
         scope.launch {
             val result = try {
-                withContext(worker) { startBlocking(app, callKey, party, folderUri, boostVolume, gainLevel) }
+                withContext(worker) { startBlocking(app, callKey, party, folderUri, boostVolume, gainLevel, targetLevel) }
             } catch (e: Exception) {
                 StartResult.Failed("Kayıt başlatılamadı")
             }
@@ -203,7 +204,8 @@ object CallRecorder {
         party: CallParty,
         folderUri: String,
         boostVolume: Boolean,
-        gainLevel: Int
+        gainLevel: Int,
+        targetLevel: Int
     ): StartResult {
         if (recordingFlag.get()) return StartResult.Ignored
         // Farklı bir görüşme: parça sayacı baştan.
@@ -224,7 +226,7 @@ object CallRecorder {
         if (out == null) out = try { openAppDir(ctx, name) } catch (e: Exception) { null }
         if (out == null) return StartResult.Failed("Kayıt dosyası oluşturulamadı")
 
-        val rec = CallAudioEngine.start(out.pfd.fileDescriptor, gainLevel)
+        val rec = CallAudioEngine.start(out.pfd.fileDescriptor, gainLevel, targetLevel.toFloat())
         if (rec == null) {
             discard(ctx, out)
             return StartResult.Failed("Mikrofon şu an kullanılamıyor, kayıt başlatılamadı")

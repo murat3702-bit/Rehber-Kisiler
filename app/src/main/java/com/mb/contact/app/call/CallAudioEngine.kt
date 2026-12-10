@@ -14,6 +14,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.tanh
 
 /**
@@ -35,7 +36,9 @@ class CallAudioEngine private constructor(
     private val record: AudioRecord,
     private val codec: MediaCodec,
     private val muxer: MediaMuxer,
-    private val maxGain: Float
+    private val maxGain: Float,
+    /** Zarf bu seviyenin altındaysa kısık sesler yükseltilir (ayarlardan: 1500 / 1800 / 2200). */
+    private val target: Float
 ) {
 
     @Volatile private var running = true
@@ -46,6 +49,9 @@ class CallAudioEngine private constructor(
     @Volatile private var peak = 0
 
     private val thread = Thread({ loop() }, "CallAudioEngine").apply { priority = Thread.MAX_PRIORITY }
+
+    /** Eğri sertliği: Yüksek seviyede kısık sesler biraz daha öne çıkar (0 = etkisiz, 1 = tam seviyeleme). */
+    private val curve: Float = if (maxGain >= 8f) CURVE_HIGH else CURVE_MEDIUM
 
     // Kompresör durumu (yalnızca kayıt iş parçacığında)
     private var env = 0f
@@ -142,9 +148,9 @@ class CallAudioEngine private constructor(
     /**
      * Seviye dengeleme (yalnızca yukarı yönlü kazanç) + yumuşak tepe sınırlama.
      * 1) Kısa süreli genlik zarfı izlenir (yavaş yükselir, daha yavaş söner).
-     * 2) Zarfa göre istenen kazanç: [LEVEL_TARGET] altındaki seviyeler hedefe doğru, en çok [maxGain]
-     *    kadar yükseltilir; hedefin üstünde kazanç 1'dir (asla düşürülmez). Gürültü tabanında kazanç
-     *    sert kapı olmadan yumuşakça 1'e iner.
+     * 2) Zarfa göre istenen kazanç: ([target] / zarf)^[curve] (kısmi, yumuşak eğri; tam
+     *    seviyeleme değil), en çok [maxGain]. Hedefin üstünde kazanç 1'dir (asla düşürülmez).
+     *    Gürültü tabanında kazanç sert kapı olmadan yumuşakça 1'e iner.
      * 3) Kazanç yükselirken hızlı, alçalırken yavaş izlenir (arka planı bastırma / pompalama yok).
      * 4) Tepeler [KNEE] üstünde tanh ile yumuşakça sınırlanır; çıkış hiçbir zaman ±32767'yi aşmaz.
      */
@@ -164,7 +170,7 @@ class CallAudioEngine private constructor(
 
             e += (a - e) * (if (a > e) ENV_ATTACK else ENV_RELEASE)
 
-            val boost = min(maxGain, max(1f, LEVEL_TARGET / max(e, 1f)))
+            val boost = min(maxGain, max(1f, (target / max(e, 1f)).pow(curve)))
             val want = 1f + (boost - 1f) * noiseWeight(e)
             g += (want - g) * (if (want > g) GAIN_UP else GAIN_DOWN)
 
@@ -191,11 +197,18 @@ class CallAudioEngine private constructor(
         private const val RATE = 44_100
         private const val BIT_RATE = 96_000
         private const val FRAME = 2048
-        /** Zarf bu seviyenin altındaysa yükseltilir; üstünde kazanç 1 (≈ -13 dBFS). */
-        private const val LEVEL_TARGET = 7_000f
-        /** Zarf bu değerin altında kazanç 1; NOISE_HI'da tam kazanca ulaşır (dip gürültüsü büyümesin). */
-        private const val NOISE_LO = 100f
-        private const val NOISE_HI = 450f
+        /**
+         * Zarf bu seviyenin altındaysa yükseltilir; üstünde kazanç 1. Gerçek bir kayıtta ön plan
+         * konuşması zarfta ~1500-2500, kısık arka plan ~150-600, dip gürültüsü ~50-70 civarındadır.
+         */
+        /** Varsayılan hedef (ayarlar ekranındaki "Varsayılan (1800)"). */
+        const val DEFAULT_TARGET = 1_800f
+        /** Kısmi seviyeleme üssü: Orta ≈ +4 dB, Yüksek ≈ +5 dB kısık seslerde; ön planda ≈ +1 dB. */
+        private const val CURVE_MEDIUM = 0.4f
+        private const val CURVE_HIGH = 0.5f
+        /** Zarf bu değerin altında kazanç 1; NOISE_HI'da tam eğriye ulaşır (dip gürültüsü büyümesin). */
+        private const val NOISE_LO = 120f
+        private const val NOISE_HI = 400f
         /** Yumuşak sınırlayıcı dizi başlangıcı (≈ -2.8 dBFS) ve mutlak üst sınır. */
         private const val KNEE = 24_000f
         private const val LIMIT = 32_767f
@@ -219,7 +232,7 @@ class CallAudioEngine private constructor(
          * hata hiçbir koşulda dışarı taşmaz.
          */
         @SuppressLint("MissingPermission")
-        fun start(fd: FileDescriptor, gainLevel: Int): CallAudioEngine? {
+        fun start(fd: FileDescriptor, gainLevel: Int, targetLevel: Float = DEFAULT_TARGET): CallAudioEngine? {
             val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val bufSize = max(if (minBuf > 0) minBuf * 4 else 0, FRAME * 8)
             val sources = intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
@@ -250,7 +263,7 @@ class CallAudioEngine private constructor(
                     rec.startRecording()
                     if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IllegalStateException("rec")
 
-                    val engine = CallAudioEngine(rec, codec, muxer, gainFor(gainLevel))
+                    val engine = CallAudioEngine(rec, codec, muxer, gainFor(gainLevel), targetLevel.coerceIn(500f, 6_000f))
                     engine.thread.start()
                     return engine
                 } catch (e: Exception) {

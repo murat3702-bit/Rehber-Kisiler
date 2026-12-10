@@ -74,6 +74,7 @@ object CallManager {
     private var recordFolderUri = ""
     private var boostCallVolume = true
     private var recordGainLevel = 2
+    private var recordTargetLevel = 1800
 
     /** Kaydı yapılan çağrı: bu çağrı bitince/kaldırılınca kayıt otomatik durur, parça sayacı sıfırlanır. */
     private var recordingCall: Call? = null
@@ -109,6 +110,7 @@ object CallManager {
                     recordFolderUri = it.recordFolderUri
                     boostCallVolume = it.boostCallVolume
                     recordGainLevel = it.recordGainLevel
+                    recordTargetLevel = it.recordTargetLevel
                     recordingEnabled = it.callRecording
                     // Ayarlardan Pasif'e alınırsa devam eden kayıt güvenle durdurulup kaydedilir.
                     if (!recordingEnabled && CallRecorder.isRecording) CallRecorder.stop(appContext)
@@ -382,7 +384,7 @@ object CallManager {
         val st = p.details.state
         if (st != Call.STATE_ACTIVE && st != Call.STATE_HOLDING) return@safe
         recordingCall = p
-        CallRecorder.start(ctx, p, parties[p] ?: partyFromDetails(p, null), recordFolderUri, boostCallVolume, recordGainLevel)
+        CallRecorder.start(ctx, p, parties[p] ?: partyFromDetails(p, null), recordFolderUri, boostCallVolume, recordGainLevel, recordTargetLevel)
     }
 
     /** Görüşme bitti/değişti: varsa kayıt parçasını kapat, parça sayacını sıfırla. */

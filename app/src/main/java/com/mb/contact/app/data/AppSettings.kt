@@ -45,9 +45,17 @@ data class AppSettings(
     /** Kayıt sürerken çağrı sesini en yükseğe al (karşı tarafın sesi kayıtta belirgin olsun). */
     val boostCallVolume: Boolean = true,
     /** Kayıtta gelen sesi güçlendir (yazılımsal otomatik kazanç): 0 = kapalı, 1 = orta, 2 = yüksek. */
-    val recordGainLevel: Int = 2
+    val recordGainLevel: Int = 2,
+    /** Kısık sesleri öne çekme hedef seviyesi (zarf): 1500 = hafif, 1800 = varsayılan, 2200 = belirgin. */
+    val recordTargetLevel: Int = RECORD_TARGET_DEFAULT
 ) {
     companion object {
+        val RECORD_TARGET_LEVELS = intArrayOf(1500, 1800, 2200)
+        const val RECORD_TARGET_DEFAULT = 1800
+
+        /** Kayıtlı değeri izin verilen seçeneklerden en yakınına çeker. */
+        fun clampRecordTarget(v: Int): Int = RECORD_TARGET_LEVELS.minByOrNull { kotlin.math.abs(it - v) } ?: RECORD_TARGET_DEFAULT
+
         // Yalnızca bu üç metin ayarlanabilir; buton, sekme, etiket, tarih, adres ve özet metinleri standart boyuttadır.
         /** Kişi adı: 14–24 sp. */
         const val NAME_MIN = 14
@@ -73,7 +81,8 @@ data class AppSettings(
     fun clamped(): AppSettings = copy(
         nameSp = clampName(nameSp),
         phoneSp = clampPhone(phoneSp),
-        searchSp = clampSearch(searchSp)
+        searchSp = clampSearch(searchSp),
+        recordTargetLevel = clampRecordTarget(recordTargetLevel)
     )
 }
 
@@ -102,6 +111,7 @@ class SettingsRepository(private val context: Context) {
         val RECORD_FOLDER_NAME = stringPreferencesKey("record_folder_name")
         val BOOST_CALL_VOLUME = booleanPreferencesKey("boost_call_volume")
         val RECORD_GAIN_LEVEL = intPreferencesKey("record_gain_level")
+        val RECORD_TARGET_LEVEL = intPreferencesKey("record_target_level")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -125,7 +135,10 @@ class SettingsRepository(private val context: Context) {
             recordFolderUri = p[Keys.RECORD_FOLDER_URI].orEmpty(),
             recordFolderName = p[Keys.RECORD_FOLDER_NAME].orEmpty(),
             boostCallVolume = p[Keys.BOOST_CALL_VOLUME] ?: true,
-            recordGainLevel = (p[Keys.RECORD_GAIN_LEVEL] ?: 2).coerceIn(0, 2)
+            recordGainLevel = (p[Keys.RECORD_GAIN_LEVEL] ?: 2).coerceIn(0, 2),
+            recordTargetLevel = AppSettings.clampRecordTarget(
+                p[Keys.RECORD_TARGET_LEVEL] ?: AppSettings.RECORD_TARGET_DEFAULT
+            )
         )
     }
 
@@ -151,6 +164,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.RECORD_FOLDER_NAME] = s.recordFolderName
             p[Keys.BOOST_CALL_VOLUME] = s.boostCallVolume
             p[Keys.RECORD_GAIN_LEVEL] = s.recordGainLevel.coerceIn(0, 2)
+            p[Keys.RECORD_TARGET_LEVEL] = s.recordTargetLevel
         }
     }
 }
