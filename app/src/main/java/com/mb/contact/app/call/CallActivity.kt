@@ -177,8 +177,9 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
             )
         }
 
-        // Telefon kulaktayken (ekran bazı cihazlarda hemen sönmeyebilir) yanlışlıkla dokunmaları yut.
-        if (ProximityController.near && ui.phase == CallPhase.ACTIVE) {
+        // Telefon kulaktayken (arama çalarken / bağlanırken de; ekran bazı cihazlarda hemen sönmeyebilir)
+        // yanlışlıkla dokunmaları yut.
+        if (ProximityController.near && ProximityController.isProximityPhase(ui.phase)) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
                     awaitPointerEventScope {

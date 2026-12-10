@@ -220,7 +220,8 @@ object CallManager {
         } catch (e: Exception) {
             // arayüz güncellemesi hiçbir koşulda servisi düşürmemeli
         }
-        // Yakınlık sensörü: yalnızca aktif görüşme + hoparlör kapalıyken; aksi halde serbest bırakılır.
+        // Yakınlık sensörü: aktif görüşme VEYA giden arama çalarken/bağlanırken (hoparlör kapalıyken);
+        // arama bitince/iptal edilince/gelen çağrı çalarken serbest bırakılır.
         try {
             val ctx = appContext
             if (ctx != null) ProximityController.update(ctx, ui.phase, ui.route) else ProximityController.stop()

@@ -46,8 +46,16 @@ internal object ProximityController {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
 
+    /**
+     * Sensörün çalışacağı fazlar: görüşme açıkken (ACTIVE) ve giden arama çalarken / bağlanırken (DIALING).
+     * Gelen çağrı çalarken (RINGING) çalıştırılmaz: ekran kapanırsa kullanıcı yanıtlayamaz (sistem
+     * telefon uygulaması da böyle davranır). ENDING / NONE / diğer fazlarda her zaman serbest bırakılır.
+     */
+    fun isProximityPhase(phase: CallPhase): Boolean =
+        phase == CallPhase.ACTIVE || phase == CallPhase.DIALING
+
     fun update(context: Context, phase: CallPhase, route: Int) {
-        val shouldRun = phase == CallPhase.ACTIVE && route != android.telecom.CallAudioState.ROUTE_SPEAKER
+        val shouldRun = isProximityPhase(phase) && route != android.telecom.CallAudioState.ROUTE_SPEAKER
         if (shouldRun) {
             start(context.applicationContext, phase, route)
         } else {
