@@ -14,7 +14,10 @@ import java.util.Locale
 data class PhoneNumber(
     val number: String,
     val label: String?,
-    val isPrimary: Boolean = false
+    /** Rehberde varsayılan olarak işaretli (IS_SUPER_PRIMARY veya IS_PRIMARY). */
+    val isPrimary: Boolean = false,
+    /** Rehberde IS_SUPER_PRIMARY = 1 (kişinin seçilmiş varsayılan numarası). */
+    val isSuperPrimary: Boolean = false
 ) {
     /** Sadece rakamlar ve '+' içeren, aranabilir numara. */
     val digits: String = number.filter { it.isDigit() || it == '+' }
@@ -194,14 +197,28 @@ object ContactsRepository {
                                 null
                             }
                         }
+                        val isSuper = c.getInt(5) == 1
+                        val isPrim = isSuper || c.getInt(4) == 1
                         val phone = PhoneNumber(
                             number = number,
                             label = label,
-                            isPrimary = c.getInt(5) == 1 || c.getInt(4) == 1
+                            isPrimary = isPrim,
+                            isSuperPrimary = isSuper
                         )
                         // Aynı numara birden fazla hesapta kayıtlıysa bir kez göster.
-                        if (builder.seenDigits.add(dedupeKey(phone.digits))) {
+                        val dKey = dedupeKey(phone.digits)
+                        if (builder.seenDigits.add(dKey)) {
                             builder.phones += phone
+                        } else if (isPrim) {
+                            // Varsayılan işareti kopyada ise ilk kayda taşınır.
+                            val i = builder.phones.indexOfFirst { dedupeKey(it.digits) == dKey }
+                            if (i >= 0) {
+                                val old = builder.phones[i]
+                                builder.phones[i] = old.copy(
+                                    isPrimary = old.isPrimary || isPrim,
+                                    isSuperPrimary = old.isSuperPrimary || isSuper
+                                )
+                            }
                         }
                     }
                 }
@@ -235,7 +252,14 @@ object ContactsRepository {
 
         builders.values.map { b ->
             // Varsayılan (birincil) numara başa; diğerleri rehberdeki sırasını korur.
-            val ordered = b.phones.sortedByDescending { it.isPrimary }
+            // Seçilmiş varsayılan (IS_SUPER_PRIMARY) en başta, ardından IS_PRIMARY; yalnızca ilk numara
+            // "varsayılan" sayılır (her ham kişide kalan eski IS_PRIMARY işaretleri çakışmasın).
+            val sorted = b.phones.sortedWith(
+                compareByDescending<PhoneNumber> { it.isSuperPrimary }.thenByDescending { it.isPrimary }
+            )
+            val ordered = sorted.mapIndexed { i, p ->
+                if (i == 0) p else if (p.isPrimary || p.isSuperPrimary) p.copy(isPrimary = false, isSuperPrimary = false) else p
+            }
             val given = listOfNotNull(b.given, b.middle).joinToString(" ").takeIf { it.isNotEmpty() }
             Contact(
                 id = b.id,
