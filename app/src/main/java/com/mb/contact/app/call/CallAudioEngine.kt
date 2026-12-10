@@ -11,17 +11,25 @@ import android.media.MediaRecorder
 import java.io.FileDescriptor
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.tanh
 
 /**
- * Görüşme kaydı motoru: AudioRecord (PCM 16-bit, 44.1 kHz, mono) → yazılımsal otomatik kazanç
- * (gelen/uzak sesi güçlendiren kompresör + yumuşak sınırlayıcı) → AAC-LC (96 kbps) → .m4a (MediaMuxer).
+ * Görüşme kaydı motoru: AudioRecord (PCM 16-bit, 44.1 kHz, mono) → seviye dengeleyici (yalnızca
+ * YUKARI yönlü kazanç) → yumuşak tepe sınırlayıcı → AAC-LC (96 kbps) → .m4a (MediaMuxer).
  *
- * Neden: Karşı tarafın sesi mikrofona ahizeden sızarak gelir ve kendi sesinden çok daha kısıktır.
- * VOICE_RECOGNITION kaynağında donanım kazancı (AGC) yoktur; burada sessiz kısımlar [maxGain] katına
- * kadar yükseltilir, yüksek kısımlar (kendi sesin) bastırılmadan sınırlanır, böylece iki taraf dengelenir.
+ * Karşı tarafın sesi mikrofona ahizeden sızarak gelir ve kendi sesinden çok daha kısıktır. Tek kanallı
+ * karışımda iki kaynak ayrıştırılamadığı için şu kurallar uygulanır:
+ *  - Kazanç hiçbir zaman 1'in altına inmez: ön plan konuşurken arka plan ne ducking ile ne de genel
+ *    kazanç düşürmeyle kısılır; yüksek sesler olduğu gibi (kazanç 1) geçer.
+ *  - Kısık seviyeler, seçilen üst sınıra ([maxGain]) kadar yumuşak eğriyle yükseltilir. Gürültü tabanının
+ *    üstüne çıkılmadıkça kazanç 1'e yakın kalır (dip gürültüsü büyümez).
+ *  - Kazanç artışı hızlı, azalışı yavaştır: ön plan sesi başlarken arka plan aniden çökmez, ön plan
+ *    biter bitmez arka plan hemen geri gelir.
+ *  - Tepe noktalarını yalnızca bellekten bağımsız yumuşak sınırlayıcı (tanh dizi) tutar; kırpma olmaz,
+ *    kazanç düşürülerek bastırma yapılmaz.
  */
 class CallAudioEngine private constructor(
     private val record: AudioRecord,
@@ -132,9 +140,13 @@ class CallAudioEngine private constructor(
     private var track = -1
 
     /**
-     * Otomatik kazanç: zarf takibi (hızlı yükseliş, yavaş sönüm) ile hedef seviyeye göre kazanç hesaplanır.
-     * Gürültü eşiğinin altındaki sessizlik yükseltilmez (cızırtı artmasın). Sonda yumuşak sınırlayıcı
-     * kırpılmayı (cızırtılı patlama) önler.
+     * Seviye dengeleme (yalnızca yukarı yönlü kazanç) + yumuşak tepe sınırlama.
+     * 1) Kısa süreli genlik zarfı izlenir (yavaş yükselir, daha yavaş söner).
+     * 2) Zarfa göre istenen kazanç: [LEVEL_TARGET] altındaki seviyeler hedefe doğru, en çok [maxGain]
+     *    kadar yükseltilir; hedefin üstünde kazanç 1'dir (asla düşürülmez). Gürültü tabanında kazanç
+     *    sert kapı olmadan yumuşakça 1'e iner.
+     * 3) Kazanç yükselirken hızlı, alçalırken yavaş izlenir (arka planı bastırma / pompalama yok).
+     * 4) Tepeler [KNEE] üstünde tanh ile yumuşakça sınırlanır; çıkış hiçbir zaman ±32767'yi aşmaz.
      */
     private fun process(pcm: ShortArray, n: Int) {
         var p = peak
@@ -143,32 +155,57 @@ class CallAudioEngine private constructor(
             peak = p
             return
         }
+        var e = env
+        var g = gain
         for (i in 0 until n) {
             val x = pcm[i].toFloat()
             val a = abs(x)
             if (a.toInt() > p) p = a.toInt()
-            env = if (a > env) env + (a - env) * 0.02f else env * 0.9997f
-            val desired = if (env < NOISE_GATE) 1f else min(maxGain, TARGET / env).coerceAtLeast(1f)
-            // Kazanç düşerken hızlı (patlama olmasın), yükselirken yavaş (pompalama olmasın).
-            gain += (desired - gain) * (if (desired < gain) 0.01f else 0.0005f)
-            var y = x * gain
+
+            e += (a - e) * (if (a > e) ENV_ATTACK else ENV_RELEASE)
+
+            val boost = min(maxGain, max(1f, LEVEL_TARGET / max(e, 1f)))
+            val want = 1f + (boost - 1f) * noiseWeight(e)
+            g += (want - g) * (if (want > g) GAIN_UP else GAIN_DOWN)
+
+            var y = x * g
             val ay = abs(y)
             if (ay > KNEE) {
-                val over = (ay - KNEE) / (32767f - KNEE)
-                y = Math.copySign(KNEE + (32767f - KNEE) * tanh(over), y)
+                val over = (ay - KNEE) / (LIMIT - KNEE)
+                y = Math.copySign(KNEE + (LIMIT - KNEE) * tanh(over), y)
             }
-            pcm[i] = y.coerceIn(-32767f, 32767f).toInt().toShort()
+            pcm[i] = y.coerceIn(-LIMIT, LIMIT).toInt().toShort()
         }
+        env = e
+        gain = g
         peak = p
+    }
+
+    /** Gürültü tabanı altında 0, [NOISE_HI] üstünde 1; arası yumuşak geçiş (smoothstep). */
+    private fun noiseWeight(e: Float): Float {
+        val t = ((e - NOISE_LO) / (NOISE_HI - NOISE_LO)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     companion object {
         private const val RATE = 44_100
         private const val BIT_RATE = 96_000
         private const val FRAME = 2048
-        private const val TARGET = 16_000f   // ≈ -6 dBFS
-        private const val NOISE_GATE = 250f  // bunun altı sessizlik/gürültü sayılır
-        private const val KNEE = 26_000f
+        /** Zarf bu seviyenin altındaysa yükseltilir; üstünde kazanç 1 (≈ -13 dBFS). */
+        private const val LEVEL_TARGET = 7_000f
+        /** Zarf bu değerin altında kazanç 1; NOISE_HI'da tam kazanca ulaşır (dip gürültüsü büyümesin). */
+        private const val NOISE_LO = 100f
+        private const val NOISE_HI = 450f
+        /** Yumuşak sınırlayıcı dizi başlangıcı (≈ -2.8 dBFS) ve mutlak üst sınır. */
+        private const val KNEE = 24_000f
+        private const val LIMIT = 32_767f
+
+        private fun coef(seconds: Float): Float = 1f - exp(-1f / (seconds * RATE))
+        private val ENV_ATTACK = coef(0.020f)
+        private val ENV_RELEASE = coef(0.060f)
+        /** Kazanç artışı hızlı (arka plan hemen gelir), azalışı yavaş (arka plan çökmez). */
+        private val GAIN_UP = coef(0.015f)
+        private val GAIN_DOWN = coef(0.040f)
 
         /** Ayar seviyesi → en fazla kazanç: 0 = kapalı, 1 = orta (~+12 dB), 2 = yüksek (~+18 dB). */
         fun gainFor(level: Int): Float = when (level) {
