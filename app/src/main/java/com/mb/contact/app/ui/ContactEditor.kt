@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,6 +117,9 @@ private fun ContactEditorDialog(
     var family by remember { mutableStateOf("") }
     val phones = remember { mutableStateListOf<EditField>() }
     val emails = remember { mutableStateListOf<EditField>() }
+    val addresses = remember { mutableStateListOf<EditField>() }
+    val websites = remember { mutableStateListOf<EditField>() }
+    var birthday by remember { mutableStateOf("") }
     var company by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -133,6 +137,9 @@ private fun ContactEditorDialog(
         family = d.family
         phones.clear(); phones.addAll(d.phones)
         emails.clear(); emails.addAll(d.emails)
+        addresses.clear(); addresses.addAll(d.addresses)
+        websites.clear(); websites.addAll(d.websites)
+        birthday = d.birthday
         company = d.company
         title = d.title
         note = d.note
@@ -142,6 +149,7 @@ private fun ContactEditorDialog(
     fun edited(): ContactEditData? = orig?.copy(
         given = given, family = family,
         phones = phones.toList(), emails = emails.toList(),
+        addresses = addresses.toList(), websites = websites.toList(), birthday = birthday,
         company = company, title = title, note = note
     )
 
@@ -154,9 +162,14 @@ private fun ContactEditorDialog(
         val o = orig ?: return
         val e = edited() ?: return
         val hasContent = e.given.isNotBlank() || e.family.isNotBlank() || e.company.isNotBlank() ||
-            e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() }
+            e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() } ||
+            e.addresses.any { it.value.isNotBlank() } || e.websites.any { it.value.isNotBlank() }
         if (!hasContent) {
             toast("Kaydetmek için bir ad veya numara girin")
+            return
+        }
+        if (e.birthday.isNotBlank() && ContactEditing.birthdayToIso(e.birthday) == null) {
+            toast("Doğum tarihi GG.AA.YYYY biçiminde olmalı (ör. 21.05.1967)")
             return
         }
         saving = true
@@ -298,6 +311,46 @@ private fun ContactEditorDialog(
                             newId = { nextId++ }
                         )
 
+                        FieldListEditor(
+                            title = "Adres",
+                            addLabel = "Adres ekle",
+                            fieldLabel = "Adres",
+                            fields = addresses,
+                            types = ContactEditing.addressTypes,
+                            defaultType = StructuredPostal.TYPE_HOME,
+                            keyboardType = KeyboardType.Text,
+                            fieldSp = fieldSp,
+                            multiline = true,
+                            typeLabelOf = { f ->
+                                ContactEditing.addressTypes.firstOrNull { it.first == f.type }?.second
+                                    ?: runCatching {
+                                        StructuredPostal.getTypeLabel(context.resources, f.type, f.label).toString()
+                                    }.getOrDefault("Diğer")
+                            },
+                            newId = { nextId++ }
+                        )
+                        FieldListEditor(
+                            title = "Web sitesi",
+                            addLabel = "Web sitesi ekle",
+                            fieldLabel = "Web sitesi",
+                            fields = websites,
+                            types = ContactEditing.websiteTypes,
+                            defaultType = android.provider.ContactsContract.CommonDataKinds.Website.TYPE_HOMEPAGE,
+                            keyboardType = KeyboardType.Uri,
+                            fieldSp = fieldSp,
+                            typeLabelOf = { f ->
+                                ContactEditing.websiteTypes.firstOrNull { it.first == f.type }?.second
+                                    ?: f.label?.takeIf { it.isNotBlank() } ?: "Diğer"
+                            },
+                            newId = { nextId++ }
+                        )
+
+                        SectionTitle("Doğum tarihi")
+                        EditorTextField(
+                            birthday, { birthday = it }, "Doğum tarihi (GG.AA.YYYY)", fieldSp,
+                            keyboardType = KeyboardType.Number
+                        )
+
                         SectionTitle("Şirket")
                         EditorTextField(company, { company = it }, "Şirket", fieldSp, capitalization = KeyboardCapitalization.Words)
                         EditorTextField(title, { title = it }, "Unvan", fieldSp, capitalization = KeyboardCapitalization.Words)
@@ -389,7 +442,8 @@ private fun FieldListEditor(
     keyboardType: KeyboardType,
     fieldSp: androidx.compose.ui.unit.TextUnit,
     typeLabelOf: (EditField) -> String,
-    newId: () -> Long
+    newId: () -> Long,
+    multiline: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     SectionTitle(title)
@@ -402,6 +456,8 @@ private fun FieldListEditor(
                     label = fieldLabel,
                     fontSize = fieldSp,
                     keyboardType = keyboardType,
+                    singleLine = !multiline,
+                    minLines = if (multiline) 2 else 1,
                     trailing = {
                         IconButton(onClick = { fields.removeAt(index) }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Sil", tint = colors.onSurfaceVariant)
