@@ -4,13 +4,18 @@ import android.content.ContentProviderOperation
 import android.content.Context
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
+import android.provider.ContactsContract.CommonDataKinds.Website
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.MonthDay
 
 // ---------------------------------------------------------------------------------------------
 // Uygulama içi kişi düzenleme: ContactsContract.Data satırlarını okur ve değişiklikleri tek bir
@@ -42,6 +47,12 @@ data class ContactEditData(
     val family: String,
     val phones: List<EditField>,
     val emails: List<EditField>,
+    /** Adresler (FORMATTED_ADDRESS metni). */
+    val addresses: List<EditField>,
+    val websites: List<EditField>,
+    val birthdayRowId: Long?,
+    /** Doğum tarihi GG.AA.YYYY (yılsızsa GG.AA); yoksa boş. */
+    val birthday: String,
     val orgRowId: Long?,
     val company: String,
     val title: String,
@@ -74,6 +85,43 @@ object ContactEditing {
         Email.TYPE_OTHER to "Diğer"
     )
 
+    val addressTypes: List<Pair<Int, String>> = listOf(
+        StructuredPostal.TYPE_HOME to "Ev",
+        StructuredPostal.TYPE_WORK to "İş",
+        StructuredPostal.TYPE_OTHER to "Diğer"
+    )
+
+    val websiteTypes: List<Pair<Int, String>> = listOf(
+        Website.TYPE_HOMEPAGE to "Ana sayfa",
+        Website.TYPE_WORK to "İş",
+        Website.TYPE_HOME to "Ev",
+        Website.TYPE_OTHER to "Diğer"
+    )
+
+    private val birthdayRegex = Regex("""^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?$""")
+
+    /**
+     * "21.05.1967" / "21/05/1967" -> "1967-05-21"; yılsız "21.05" -> "--05-21". Geçersizse (ör. 31.02) null.
+     */
+    fun birthdayToIso(text: String): String? {
+        val m = birthdayRegex.matchEntire(text.trim()) ?: return null
+        val day = m.groupValues[1].toInt()
+        val month = m.groupValues[2].toInt()
+        val year = m.groupValues[3]
+        return try {
+            fun two(n: Int) = if (n < 10) "0$n" else n.toString()
+            if (year.isEmpty()) {
+                MonthDay.of(month, day)
+                "--${two(month)}-${two(day)}"
+            } else {
+                LocalDate.of(year.toInt(), month, day)
+                "$year-${two(month)}-${two(day)}"
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** WhatsApp'ın ham kişileri sistemce yönetilir; düzenleme hedefi yapılmaz, satırları okunmaz. */
     private val readOnlyAccounts = setOf(WA_PACKAGE, WA_BUSINESS_PACKAGE)
 
@@ -97,7 +145,8 @@ object ContactEditing {
             val rows = ArrayList<RawRow>()
             val mimes = arrayOf(
                 StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE,
-                Organization.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE
+                Organization.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE,
+                StructuredPostal.CONTENT_ITEM_TYPE, Website.CONTENT_ITEM_TYPE, Event.CONTENT_ITEM_TYPE
             )
             resolver.query(
                 ContactsContract.Data.CONTENT_URI,
@@ -153,6 +202,9 @@ object ContactEditing {
             val nameRow = rows.firstOrNull { it.mime == StructuredName.CONTENT_ITEM_TYPE }
             val orgRow = rows.firstOrNull { it.mime == Organization.CONTENT_ITEM_TYPE }
             val noteRow = rows.firstOrNull { it.mime == Note.CONTENT_ITEM_TYPE }
+            val birthdayRow = rows.firstOrNull {
+                it.mime == Event.CONTENT_ITEM_TYPE && it.d2 == Event.TYPE_BIRTHDAY && it.d1.isNotBlank()
+            }
             val target = nameRow?.rawId?.takeIf { it in rawIds } ?: rawIds.firstOrNull()
 
             // StructuredName: DATA2 = GIVEN_NAME, DATA3 = FAMILY_NAME (metin olarak ayrıca okunur).
@@ -184,6 +236,10 @@ object ContactEditing {
                 family = family,
                 phones = group(Phone.CONTENT_ITEM_TYPE) { normalizePhone(it).ifEmpty { it } },
                 emails = group(Email.CONTENT_ITEM_TYPE) { it.lowercase() },
+                addresses = group(StructuredPostal.CONTENT_ITEM_TYPE) { it },
+                websites = group(Website.CONTENT_ITEM_TYPE) { it.lowercase() },
+                birthdayRowId = birthdayRow?.dataId,
+                birthday = birthdayRow?.let { formatEventDate(it.d1) }.orEmpty(),
                 orgRowId = orgRow?.dataId,
                 company = orgRow?.d1?.trim().orEmpty(),
                 title = orgRow?.d4?.trim().orEmpty(),
@@ -301,6 +357,29 @@ object ContactEditing {
                 Email.CONTENT_ITEM_TYPE, orig.emails, edited.emails,
                 Email.ADDRESS, Email.TYPE, Email.LABEL, Email.TYPE_CUSTOM
             )
+
+            diffFields(
+                StructuredPostal.CONTENT_ITEM_TYPE, orig.addresses, edited.addresses,
+                StructuredPostal.FORMATTED_ADDRESS, StructuredPostal.TYPE, StructuredPostal.LABEL,
+                StructuredPostal.TYPE_CUSTOM
+            )
+            diffFields(
+                Website.CONTENT_ITEM_TYPE, orig.websites, edited.websites,
+                Website.URL, Website.TYPE, Website.LABEL, Website.TYPE_CUSTOM
+            )
+
+            // ---- Doğum tarihi (Event, TYPE_BIRTHDAY)
+            val birthday = edited.birthday.trim()
+            if (birthday != orig.birthday.trim()) {
+                val iso = if (birthday.isEmpty()) null else birthdayToIso(birthday)
+                    ?: return@withContext EditSaveResult.Failed("Doğum tarihi geçersiz")
+                val id = orig.birthdayRowId
+                when {
+                    id != null && iso == null -> delete(id)
+                    id != null -> update(id, Event.START_DATE to iso, Event.TYPE to Event.TYPE_BIRTHDAY, Event.LABEL to null)
+                    iso != null -> insert(Event.CONTENT_ITEM_TYPE, Event.START_DATE to iso, Event.TYPE to Event.TYPE_BIRTHDAY)
+                }
+            }
 
             // ---- Şirket / unvan
             val company = edited.company.trim()
