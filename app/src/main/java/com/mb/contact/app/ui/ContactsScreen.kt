@@ -1238,7 +1238,7 @@ private fun ContactDetailSheet(
                     tileColor = tileColor,
                     iconTint = iconTint,
                     labelColor = labelColor,
-                    onClick = { editContact(context, contact) },
+                    onClick = { editContactInApp(contact) },
                     modifier = Modifier.weight(1f)
                 )
             }

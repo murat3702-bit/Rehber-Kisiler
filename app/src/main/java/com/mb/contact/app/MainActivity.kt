@@ -35,6 +35,7 @@ import com.mb.contact.app.ui.ManageContactsScreen
 import com.mb.contact.app.ui.HomeScreen
 import com.mb.contact.app.ui.HomeTabs
 import com.mb.contact.app.ui.SettingsScreen
+import com.mb.contact.app.ui.ContactEditorHost
 
 class MainActivity : ComponentActivity() {
 
@@ -265,4 +266,7 @@ private fun AppRoot(
             onDialConsumed = onDialConsumed
         )
     }
+
+    // Uygulama içi kişi düzenleme penceresi (kişi kartındaki "Düzenle"); ekranlardan bağımsız, en üstte açılır.
+    ContactEditorHost(vm = vm, settings = settings)
 }

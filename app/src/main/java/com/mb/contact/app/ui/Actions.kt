@@ -188,8 +188,14 @@ fun editContact(context: Context, contact: Contact) {
         putExtra("finishActivityOnSaveCompleted", true)
     }
     if (!startSafely(context, intent) && !startSafely(context, Intent(Intent.ACTION_VIEW, uri))) {
-        toast(context, "Rehber uygulaması bulunamadı")
+        // Sistem Kişiler uygulaması yok / kapalı: uygulama içi düzenleyiciye düş.
+        ContactEditorState.open(contact)
     }
+}
+
+/** Kişiyi harici uygulamaya gitmeden, uygulamanın kendi düzenleme penceresinde açar. */
+fun editContactInApp(contact: Contact) {
+    ContactEditorState.open(contact)
 }
 
 fun copyNumber(context: Context, number: String) {

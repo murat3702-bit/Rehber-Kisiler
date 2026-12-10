@@ -1,0 +1,439 @@
+package com.mb.contact.app.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import com.mb.contact.app.MainViewModel
+import com.mb.contact.app.data.AppSettings
+import com.mb.contact.app.data.Contact
+import com.mb.contact.app.data.ContactEditData
+import com.mb.contact.app.data.ContactEditing
+import com.mb.contact.app.data.EditField
+import com.mb.contact.app.data.EditSaveResult
+import com.mb.contact.app.data.PhoneFormatHook
+import kotlinx.coroutines.launch
+
+/**
+ * Uygulama içi kişi düzenleme penceresinin durumu. Harici (sistem) Kişiler uygulaması olmadan
+ * düzenleme için: [open] çağrılınca kökteki [ContactEditorHost] tam ekran düzenleyiciyi gösterir.
+ */
+object ContactEditorState {
+    var target by mutableStateOf<Contact?>(null)
+        private set
+
+    fun open(contact: Contact) {
+        // Kayıttan sonra numara biçimi otomatik uygulanır (harici düzenlemedeki davranışla aynı).
+        PhoneFormatHook.arm()
+        target = contact
+    }
+
+    fun close() {
+        target = null
+    }
+}
+
+/** Uygulamanın kökünde bir kez çağrılır; [ContactEditorState.open] ile açılan düzenleyiciyi gösterir. */
+@Composable
+fun ContactEditorHost(vm: MainViewModel, settings: AppSettings) {
+    val contact = ContactEditorState.target ?: return
+    key(contact.id) {
+        ContactEditorDialog(contact, vm, settings, onClose = { ContactEditorState.close() })
+    }
+}
+
+@Composable
+private fun ContactEditorDialog(
+    contact: Contact,
+    vm: MainViewModel,
+    settings: AppSettings,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val fieldSp = settings.phoneSp.sp
+
+    var orig by remember { mutableStateOf<ContactEditData?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var given by remember { mutableStateOf("") }
+    var family by remember { mutableStateOf("") }
+    val phones = remember { mutableStateListOf<EditField>() }
+    val emails = remember { mutableStateListOf<EditField>() }
+    var company by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var nextId by remember { mutableLongStateOf(1_000_000L) }
+    var saving by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+
+    LaunchedEffect(contact.id) {
+        val d = ContactEditing.load(context, contact.id)
+        if (d == null) {
+            loadFailed = true
+            return@LaunchedEffect
+        }
+        given = d.given
+        family = d.family
+        phones.clear(); phones.addAll(d.phones)
+        emails.clear(); emails.addAll(d.emails)
+        company = d.company
+        title = d.title
+        note = d.note
+        orig = d
+    }
+
+    fun edited(): ContactEditData? = orig?.copy(
+        given = given, family = family,
+        phones = phones.toList(), emails = emails.toList(),
+        company = company, title = title, note = note
+    )
+
+    val dirty = orig != null && edited() != orig
+    val notEditable = orig != null && orig?.targetRawId == null
+
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    fun runSave() {
+        val o = orig ?: return
+        val e = edited() ?: return
+        val hasContent = e.given.isNotBlank() || e.family.isNotBlank() || e.company.isNotBlank() ||
+            e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() }
+        if (!hasContent) {
+            toast("Kaydetmek için bir ad veya numara girin")
+            return
+        }
+        saving = true
+        scope.launch {
+            val result = ContactEditing.save(context.applicationContext, o, e)
+            saving = false
+            when (result) {
+                EditSaveResult.Saved -> {
+                    toast("Kişi kaydedildi")
+                    vm.loadContacts()
+                    onClose()
+                }
+                EditSaveResult.NoChange -> onClose()
+                EditSaveResult.NoPermission ->
+                    toast("Rehbere yazma izni yok; kişi kaydedilemedi")
+                EditSaveResult.NotEditable ->
+                    toast("Bu kişi yalnızca WhatsApp kaydı içerdiği için düzenlenemez")
+                is EditSaveResult.Failed ->
+                    toast("Kişi kaydedilemedi" + (result.reason?.let { ": $it" } ?: ""))
+            }
+        }
+    }
+
+    val writePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) runSave() else toast("Rehbere yazma izni verilmedi; kişi kaydedilemedi")
+    }
+
+    val onSaveClick: () -> Unit = {
+        val canWrite = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.WRITE_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (canWrite) {
+            runSave()
+        } else {
+            writePermission.launch(Manifest.permission.WRITE_CONTACTS)
+        }
+    }
+
+    // Kaydetme sürerken kapatılamaz; kaydedilmemiş değişiklik varsa önce sorulur.
+    val requestClose: () -> Unit = {
+        if (!saving) {
+            if (dirty) {
+                confirmDiscard = true
+            } else {
+                onClose()
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = requestClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = requestClose) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = colors.onSurface)
+                    }
+                    Text(
+                        text = "Kişiyi düzenle",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = onSaveClick,
+                        enabled = orig != null && !notEditable && !saving
+                    ) {
+                        Text(if (saving) "Kaydediliyor…" else "Kaydet", fontSize = 16.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+
+                when {
+                    loadFailed -> EditorMessage("Kişi bilgileri okunamadı.")
+                    orig == null -> EditorMessage("Yükleniyor…")
+                    else -> Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 12.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (notEditable) {
+                            Text(
+                                "Bu kişi yalnızca WhatsApp kaydı içeriyor; burada düzenlenemez.",
+                                fontSize = 15.sp,
+                                color = colors.error
+                            )
+                        }
+                        SectionTitle("Ad")
+                        EditorTextField(given, { given = it }, "Ad", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        EditorTextField(family, { family = it }, "Soyad", fieldSp, capitalization = KeyboardCapitalization.Words)
+
+                        FieldListEditor(
+                            title = "Telefon",
+                            addLabel = "Numara ekle",
+                            fieldLabel = "Telefon numarası",
+                            fields = phones,
+                            types = ContactEditing.phoneTypes,
+                            defaultType = Phone.TYPE_MOBILE,
+                            keyboardType = KeyboardType.Phone,
+                            fieldSp = fieldSp,
+                            typeLabelOf = { f ->
+                                ContactEditing.phoneTypes.firstOrNull { it.first == f.type }?.second
+                                    ?: runCatching {
+                                        Phone.getTypeLabel(context.resources, f.type, f.label).toString()
+                                    }.getOrDefault("Diğer")
+                            },
+                            newId = { nextId++ }
+                        )
+                        FieldListEditor(
+                            title = "E-posta",
+                            addLabel = "E-posta ekle",
+                            fieldLabel = "E-posta adresi",
+                            fields = emails,
+                            types = ContactEditing.emailTypes,
+                            defaultType = Email.TYPE_HOME,
+                            keyboardType = KeyboardType.Email,
+                            fieldSp = fieldSp,
+                            typeLabelOf = { f ->
+                                ContactEditing.emailTypes.firstOrNull { it.first == f.type }?.second
+                                    ?: runCatching {
+                                        Email.getTypeLabel(context.resources, f.type, f.label).toString()
+                                    }.getOrDefault("Diğer")
+                            },
+                            newId = { nextId++ }
+                        )
+
+                        SectionTitle("Şirket")
+                        EditorTextField(company, { company = it }, "Şirket", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        EditorTextField(title, { title = it }, "Unvan", fieldSp, capitalization = KeyboardCapitalization.Words)
+
+                        SectionTitle("Not")
+                        EditorTextField(
+                            note, { note = it }, "Not", fieldSp,
+                            capitalization = KeyboardCapitalization.Sentences,
+                            singleLine = false, minLines = 2
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("Değişiklikler silinsin mi?", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text("Kaydedilmemiş değişiklikler kaybolacak.", fontSize = 16.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onClose()
+                }) { Text("Sil ve çık", fontSize = 16.sp) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Düzenlemeye devam", fontSize = 16.sp) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun EditorMessage(text: String) {
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+    )
+}
+
+@Composable
+private fun EditorTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    keyboardType: KeyboardType = KeyboardType.Text,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = { Text(label) },
+        textStyle = LocalTextStyle.current.copy(fontSize = fontSize),
+        singleLine = singleLine,
+        minLines = minLines,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization),
+        trailingIcon = trailing
+    )
+}
+
+/** Telefon / e-posta listesi: her satırda metin kutusu, tür seçici ve silme; altta "ekle" düğmesi. */
+@Composable
+private fun FieldListEditor(
+    title: String,
+    addLabel: String,
+    fieldLabel: String,
+    fields: SnapshotStateList<EditField>,
+    types: List<Pair<Int, String>>,
+    defaultType: Int,
+    keyboardType: KeyboardType,
+    fieldSp: androidx.compose.ui.unit.TextUnit,
+    typeLabelOf: (EditField) -> String,
+    newId: () -> Long
+) {
+    val colors = MaterialTheme.colorScheme
+    SectionTitle(title)
+    fields.forEachIndexed { index, f ->
+        key(f.localId) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                EditorTextField(
+                    value = f.value,
+                    onValueChange = { fields[index] = f.copy(value = it) },
+                    label = fieldLabel,
+                    fontSize = fieldSp,
+                    keyboardType = keyboardType,
+                    trailing = {
+                        IconButton(onClick = { fields.removeAt(index) }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Sil", tint = colors.onSurfaceVariant)
+                        }
+                    }
+                )
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { open = true }) {
+                        Text(typeLabelOf(f), fontSize = 16.sp)
+                        Spacer(Modifier.width(2.dp))
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        types.forEach { (t, name) ->
+                            DropdownMenuItem(
+                                text = { Text(name, fontSize = 18.sp) },
+                                onClick = {
+                                    fields[index] = f.copy(type = t, label = null)
+                                    open = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    TextButton(onClick = { fields.add(EditField(newId(), emptyList(), "", defaultType, null)) }) {
+        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(addLabel, fontSize = 16.sp)
+    }
+    Spacer(Modifier.height(2.dp))
+}
