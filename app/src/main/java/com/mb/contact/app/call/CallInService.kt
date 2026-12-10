@@ -27,6 +27,11 @@ class CallInService : InCallService() {
         super.onDestroy()
     }
 
+    override fun onSilenceRinger() {
+        super.onSilenceRinger()
+        CallRinger.silence()
+    }
+
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         try {

@@ -10,7 +10,7 @@ import android.graphics.drawable.Icon
 
 /**
  * Gelen çağrıda tam ekran bildirim (kilit ekranı / arka plan için), konuşmada kalıcı bildirim.
- * Çağrı zili ve titreşimini sistem (Telecom) çalar; kanallar sessizdir.
+ * Çağrı zili ve titreşimini [CallRinger] çalar; kanallar sessizdir.
  */
 object CallNotifier {
 

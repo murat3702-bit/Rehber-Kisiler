@@ -124,6 +124,7 @@ object CallManager {
     fun detach(s: InCallService) {
         if (service === s) {
             service = null
+            CallRinger.reset()
             finishRecording()
             ProximityController.stop()
         }
@@ -219,6 +220,14 @@ object CallManager {
             appContext?.let { CallNotifier.update(it, ui) }
         } catch (e: Exception) {
             // arayüz güncellemesi hiçbir koşulda servisi düşürmemeli
+        }
+        // Gelen çağrı zili (kişiye özel veya varsayılan).
+        try {
+            appContext?.let { ctx ->
+                val ringing = calls.firstOrNull { it.details.state == Call.STATE_RINGING }
+                CallRinger.update(ctx, ringing, ringing?.let { numberOf(it) }.orEmpty(), calls.size > 1)
+            }
+        } catch (e: Exception) {
         }
         // Yakınlık sensörü: aktif görüşme VEYA giden arama çalarken/bağlanırken (hoparlör kapalıyken);
         // arama bitince/iptal edilince/gelen çağrı çalarken serbest bırakılır.
