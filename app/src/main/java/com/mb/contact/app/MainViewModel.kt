@@ -26,7 +26,10 @@ import com.mb.contact.app.data.EmptyListModel
 import com.mb.contact.app.data.ListModel
 import com.mb.contact.app.data.buildContactsModel
 import com.mb.contact.app.data.groupCalls
+import com.mb.contact.app.data.ContactsDefaultPhone
 import com.mb.contact.app.data.ContactsRepository
+import com.mb.contact.app.data.DefaultPhoneOverrides
+import com.mb.contact.app.data.withDefaultPhone
 import com.mb.contact.app.data.FavoritesRepository
 import com.mb.contact.app.data.SettingsRepository
 import com.mb.contact.app.data.SystemBlocklist
@@ -59,6 +62,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Engelleme sonucu: sistem listesine mi, yalnızca uygulama içi listeye mi yazıldı. */
@@ -72,6 +77,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsRepo = SettingsRepository(app)
     private val favoritesRepo = FavoritesRepository(app)
     private val callPrefs = CallPrefsRepository(app)
+    private val phoneOverrides = DefaultPhoneOverrides(app)
+    private val defaultPhoneLock = Mutex()
 
     private val _settings = MutableStateFlow<AppSettings?>(null)
     /** null = henüz diskten okunmadı. */
@@ -253,6 +260,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return details
     }
 
+    /**
+     * Kişinin varsayılan numarasını uygulama içinde ANINDA değiştirir (liste, arama, detay hemen
+     * güncellenir). Rehbere yazma ayrı yapılır: [syncDefaultPhone]. Seçim, rehbere yazılana kadar
+     * (yazılamazsa kalıcı olarak) uygulama içi kayıtta tutulur.
+     */
+    fun setDefaultPhone(contactId: Long, number: String) {
+        val key = normalizePhone(number)
+        if (key.isEmpty()) return
+        phoneOverrides.put(contactId, key)
+        val updated = allContacts.map { if (it.id == contactId) it.withDefaultPhone(key) else it }
+        allContacts = updated
+        // Açık kişi kartı ilk karede güncellensin: görünüm listeleri hemen yamalanır, ardından
+        // tam yeniden üretim (liste modeli, arama grupları) arka planda yapılır.
+        contacts = contacts.map { if (it.id == contactId) it.withDefaultPhone(key) else it }
+        phoneContacts = phoneContacts.map { if (it.id == contactId) it.withDefaultPhone(key) else it }
+        com.mb.contact.app.data.PhoneDisplay.setContacts(updated)
+        refreshView()
+    }
+
+    /**
+     * Varsayılan numarayı Android rehberine (IS_SUPER_PRIMARY / IS_PRIMARY) yazar. Başarılıysa
+     * uygulama içi yedek kayıt silinir; değilse (izin yok, salt okunur hesap) seçim yalnızca
+     * uygulama içinde kalır. [onDone] ana iş parçacığında, rehbere yazılıp yazılamadığıyla çağrılır.
+     */
+    fun syncDefaultPhone(contactId: Long, number: String, onDone: (Boolean) -> Unit) {
+        val key = normalizePhone(number)
+        viewModelScope.launch {
+            val ok = defaultPhoneLock.withLock {
+                withContext(Dispatchers.IO) { ContactsDefaultPhone.write(getApplication(), contactId, number) }
+            }
+            if (ok) phoneOverrides.remove(contactId, key)
+            onDone(ok)
+        }
+    }
+
     /** Rehber hiç okunmadıysa (ve okuma sürmüyorsa) okur; aksi halde önbellek kullanılır. */
     fun ensureContacts() {
         if (!contactsRead && loadJob?.isActive != true) loadContacts()
@@ -298,7 +340,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadContacts() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            val loaded = ContactsRepository.load(getApplication())
+            val raw = ContactsRepository.load(getApplication())
+            // Rehbere yazılamayan varsayılan numara seçimleri uygulama içinde korunur.
+            val loaded = withContext(Dispatchers.Default) { phoneOverrides.applyTo(raw) }
             val options = currentViewOptions()
             val (shown, withPhone) = withContext(Dispatchers.Default) {
                 val v = applyContactsView(loaded, options)
