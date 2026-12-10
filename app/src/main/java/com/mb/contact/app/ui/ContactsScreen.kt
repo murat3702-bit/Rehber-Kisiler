@@ -129,6 +129,7 @@ import com.mb.contact.app.data.ListEntry
 import com.mb.contact.app.data.ListModel
 import com.mb.contact.app.data.filterContacts
 import com.mb.contact.app.data.PhoneNumber
+import com.mb.contact.app.data.normalizePhone
 import com.mb.contact.app.data.WaKind
 import com.mb.contact.app.data.WhatsAppEntry
 import kotlinx.coroutines.Dispatchers
@@ -1093,10 +1094,51 @@ private fun ContactDetailSheet(
     val labelColor = actionLabelColor(settings.darkTheme)
     val onVideoCall = rememberDirectVideoCall()
 
-    // Seçili numara (varsayılan: ilk numara). Rehber yenilenip numara sayısı azalırsa sınırda tutulur.
-    var selectedIndex by rememberSaveable(contact.key) { mutableStateOf(0) }
-    val safeIndex = selectedIndex.coerceIn(0, (contact.phones.size - 1).coerceAtLeast(0))
-    val active: PhoneNumber? = contact.phones.getOrNull(safeIndex)
+    // Aktif numara = rehberdeki varsayılan numara (listede her zaman ilk sıradadır). Satır sırası,
+    // numara kümesi değişmedikçe sayfa açıkken sabit tutulur; böylece dokunulan numara yerinden
+    // oynamaz, yalnızca seçim işareti ona geçer.
+    val phoneSetKey = contact.phones.map { normalizePhone(it.number) }.sorted()
+    val displayPhones = remember(contact.id, phoneSetKey) { contact.phones }
+    val active: PhoneNumber? = contact.phones.firstOrNull()
+    val activeKey = active?.let { normalizePhone(it.number) }
+
+    // Varsayılan numara seçimi: önce uygulama içinde anında uygulanır, sonra rehbere yazılır.
+    // WRITE_CONTACTS yoksa bir kez istenir; reddedilir / yazılamazsa seçim uygulamada geçerli kalır.
+    var pendingDefault by remember { mutableStateOf<PhoneNumber?>(null) }
+    val inAppOnlyMsg = "Rehbere yazılamadı; varsayılan numara yalnızca uygulamada değişti"
+    val writeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val phone = pendingDefault
+        pendingDefault = null
+        if (phone == null) return@rememberLauncherForActivityResult
+        if (granted) {
+            vm.syncDefaultPhone(contact.id, phone.number) { ok ->
+                if (!ok) Toast.makeText(context, inAppOnlyMsg, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(
+                context,
+                "Rehber yazma izni verilmedi; varsayılan numara yalnızca uygulamada değişti",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val selectDefault: (PhoneNumber) -> Unit = select@{ phone ->
+        if (normalizePhone(phone.number) == activeKey) return@select
+        vm.setDefaultPhone(contact.id, phone.number)
+        val canWrite = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.WRITE_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (canWrite) {
+            vm.syncDefaultPhone(contact.id, phone.number) { ok ->
+                if (!ok) Toast.makeText(context, inAppOnlyMsg, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            pendingDefault = phone
+            writeLauncher.launch(Manifest.permission.WRITE_CONTACTS)
+        }
+    }
 
     // Detaylar kişiye dokununca arka planda çekilir; önbellekteyse ilk karede hazırdır.
     val details by produceState<ContactDetails?>(
@@ -1219,13 +1261,13 @@ private fun ContactDetailSheet(
                         .clip(RoundedCornerShape(14.dp))
                         .background(tileColor)
                 ) {
-                    contact.phones.forEachIndexed { index, phone ->
+                    displayPhones.forEach { phone ->
                         PhoneChoiceRow(
                             phone = phone,
-                            selected = index == safeIndex,
+                            selected = normalizePhone(phone.number) == activeKey,
                             phoneSp = settings.phoneSp,
                             accent = iconTint,
-                            onSelect = { selectedIndex = index }
+                            onSelect = { selectDefault(phone) }
                         )
                     }
                 }
