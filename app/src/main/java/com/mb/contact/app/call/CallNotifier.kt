@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import com.mb.contact.app.MainActivity
+import com.mb.contact.app.data.RecentsTarget
 
 /**
  * Gelen çağrıda tam ekran bildirim (kilit ekranı / arka plan için), konuşmada kalıcı bildirim.
@@ -16,7 +18,9 @@ object CallNotifier {
 
     private const val CH_INCOMING = "calls_incoming"
     private const val CH_ONGOING = "calls_ongoing"
+    private const val CH_MISSED = "calls_missed"
     private const val ID = 4201
+    private const val MISSED_BASE_ID = 4300
 
     const val ACTION_ANSWER = "com.mb.contact.app.call.ANSWER"
     const val ACTION_DECLINE = "com.mb.contact.app.call.DECLINE"
@@ -52,6 +56,51 @@ object CallNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Action.Builder(Icon.createWithResource(ctx, icon), title, pi).build()
+    }
+
+    /**
+     * Cevapsız arama bildirimi. Dokunulunca MainActivity açılır; PendingIntent'teki Intent,
+     * Aramalar sekmesine geçme bilgisini ve arayan numara / çağrı zamanını taşır.
+     */
+    fun showMissed(ctx: Context, number: String, name: String, time: Long) {
+        try {
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+            if (nm.getNotificationChannel(CH_MISSED) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CH_MISSED, "Cevapsız aramalar", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    }
+                )
+            }
+            val id = MISSED_BASE_ID + (number.hashCode() and 0x0FFF)
+            val intent = Intent(ctx, MainActivity::class.java)
+                .setAction(RecentsTarget.ACTION_OPEN_RECENTS)
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                .putExtra(RecentsTarget.EXTRA_OPEN_RECENTS, true)
+                .putExtra(RecentsTarget.EXTRA_NUMBER, number)
+                .putExtra(RecentsTarget.EXTRA_TIME, time)
+            val pi = PendingIntent.getActivity(
+                ctx, id, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val title = name.ifBlank { number }.ifBlank { "Bilinmeyen numara" }
+            val n = Notification.Builder(ctx, CH_MISSED)
+                .setSmallIcon(android.R.drawable.sym_call_missed)
+                .setContentTitle(title)
+                .setContentText("Cevapsız arama")
+                .setWhen(time)
+                .setShowWhen(true)
+                .setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(id, n)
+        } catch (e: Exception) {
+            // bildirim izni yok / ROM kısıtı: sessizce geç
+        }
     }
 
     fun update(ctx: Context, ui: CallUiState) {

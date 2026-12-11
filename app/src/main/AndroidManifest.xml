@@ -111,6 +111,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tel" />
             </intent-filter>
+            <!-- Sistem cevapsız arama bildirimi / "çağrı kayıtlarını göster": Aramalar sekmesini açar -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="vnd.android.cursor.dir/calls" />
+            </intent-filter>
             <!-- Donanım / sistem "ara" düğmesi -->
             <intent-filter>
                 <action android:name="android.intent.action.CALL_BUTTON" />

@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.mb.contact.app.data.AppSettings
+import com.mb.contact.app.data.RecentsTarget
 import com.mb.contact.app.ui.PreviewActiveCallScreen
 import com.mb.contact.app.ui.AppTheme
 import com.mb.contact.app.ui.CallParty
@@ -44,6 +45,9 @@ class MainActivity : ComponentActivity() {
     /** Harici DIAL / tel: / CALL_BUTTON isteğinden gelen numara ("" = yalnızca tuş takımını aç). */
     private var pendingDial by mutableStateOf<String?>(null)
     private var isDefaultDialer by mutableStateOf(false)
+
+    /** Bildirimden gelen "Aramalar sekmesini aç ve son cevapsız aramaya kaydır" isteği (işlenince sıfırlanır). */
+    private var pendingRecents by mutableStateOf<RecentsTarget?>(null)
 
     /** Son rol isteği Ayarlar'daki düğmeden mi geldi? (Reddedilirse sistem ayarlarına yönlendirilir.) */
     private var manualRequest = false
@@ -68,6 +72,7 @@ class MainActivity : ComponentActivity() {
         vm.warmUp()
         isDefaultDialer = DialerRole.isDefault(this)
         handleDialIntent(intent)
+        handleRecentsIntent(intent)
         // Yalnızca ilk açılışta (döndürme vb. yeniden oluşturmada değil) varsayılan uygulama olmayı iste.
         if (savedInstanceState == null && !isDefaultDialer) startDialerSetup()
         setContent {
@@ -79,6 +84,8 @@ class MainActivity : ComponentActivity() {
                         settings = s,
                         pendingDial = pendingDial,
                         onDialConsumed = { pendingDial = null },
+                        pendingRecents = pendingRecents,
+                        onRecentsConsumed = { pendingRecents = null },
                         isDefaultDialer = isDefaultDialer,
                         onRequestDialer = { requestDialerRole(manual = true) }
                     )
@@ -91,11 +98,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDialIntent(intent)
+        handleRecentsIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
         isDefaultDialer = DialerRole.isDefault(this)
+    }
+
+    /** Cevapsız arama bildirimi Intent'i: verisi okunur ve Intent'ten silinir (tekrar tetiklenmesin). */
+    private fun handleRecentsIntent(intent: Intent?) {
+        RecentsTarget.consumeFrom(intent)?.let { pendingRecents = it }
     }
 
     private fun handleDialIntent(intent: Intent?) {
@@ -176,6 +189,8 @@ private fun AppRoot(
     settings: AppSettings,
     pendingDial: String?,
     onDialConsumed: () -> Unit,
+    pendingRecents: RecentsTarget?,
+    onRecentsConsumed: () -> Unit,
     isDefaultDialer: Boolean,
     onRequestDialer: () -> Unit
 ) {
@@ -188,6 +203,13 @@ private fun AppRoot(
     // Harici arama isteği gelince ana ekrana dön (HomeScreen tuş takımını açar).
     LaunchedEffect(pendingDial) {
         if (pendingDial != null) screen = "home"
+    }
+    // Cevapsız arama bildirimi: ana ekrana dön ve Aramalar sekmesini aç (kaydırmayı CallsScreen yapar).
+    LaunchedEffect(pendingRecents) {
+        if (pendingRecents != null) {
+            screen = "home"
+            tab = HomeTabs.RECENTS
+        }
     }
     // Önizleme/test kişisi: rehberdeki ilk numaralı kişi; rehber boşsa örnek kişi.
     val callParty = remember(screen, vm.contacts) {
@@ -263,7 +285,9 @@ private fun AppRoot(
                 screen = "manage"
             },
             initialDial = pendingDial,
-            onDialConsumed = onDialConsumed
+            onDialConsumed = onDialConsumed,
+            recentsTarget = pendingRecents,
+            onRecentsConsumed = onRecentsConsumed
         )
     }
 

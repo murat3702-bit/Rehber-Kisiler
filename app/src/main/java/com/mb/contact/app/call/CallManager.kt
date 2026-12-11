@@ -9,6 +9,7 @@ import android.provider.CallLog
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.DisconnectCause
 import android.telecom.InCallService
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
@@ -86,8 +87,12 @@ object CallManager {
     /** Giden (arama aşamasındaki) çağrılar: bağlanmadan kaldırılırsa "iptal" titreşimi verilir. */
     private val dialed = HashSet<Call>()
 
+    /** Çalmış (RINGING olmuş) gelen çağrılar: cevaplanmadan bitenler için cevapsız arama bildirimi. */
+    private val rang = HashSet<Call>()
+
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
+            if (state == Call.STATE_RINGING) rang.add(call)
             if (state == Call.STATE_DIALING || state == Call.STATE_CONNECTING) dialed.add(call)
             if (state == Call.STATE_ACTIVE && activated.add(call)) vibrate(answered = true)
             if ((state == Call.STATE_DISCONNECTED || state == Call.STATE_DISCONNECTING) && call === recordingCall) {
@@ -147,6 +152,7 @@ object CallManager {
     fun onCallAdded(call: Call) {
         if (call in calls) return
         calls.add(call)
+        if (call.details.state == Call.STATE_RINGING) rang.add(call)
         if (call.details.state == Call.STATE_ACTIVE) activated.add(call)
         else if (call.details.callDirection == Call.Details.DIRECTION_OUTGOING ||
             call.details.state == Call.STATE_DIALING || call.details.state == Call.STATE_CONNECTING
@@ -172,11 +178,28 @@ object CallManager {
         calls.remove(call)
         if (call === recordingCall) finishRecording()
         val wasDialed = dialed.remove(call)
+        val wasRinging = rang.remove(call)
+        val wasAnswered = call in activated
+        if (wasRinging && !wasAnswered) notifyMissedIfNeeded(call)
         if (activated.remove(call)) vibrate(answered = false)
         else if (wasDialed && appContext != null) CallVibrator.canceled(appContext!!)
         parties.remove(call)
         lastTexts.remove(call)
         refresh()
+    }
+
+    /** Cevaplanmadan biten gelen çağrı (neden: MISSED) için bildirim; dokununca Aramalar sekmesi açılır. */
+    private fun notifyMissedIfNeeded(call: Call) {
+        try {
+            val ctx = appContext ?: return
+            if (call.details.disconnectCause?.code != DisconnectCause.MISSED) return
+            val party = parties[call] ?: partyFromDetails(call, null)
+            val number = party.number.ifBlank { numberOf(call) }
+            val name = if (party.name == party.number) "" else party.name
+            CallNotifier.showMissed(ctx, number, name, System.currentTimeMillis())
+        } catch (e: Exception) {
+            // bildirim hiçbir koşulda servisi düşürmesin
+        }
     }
 
     private fun vibrate(answered: Boolean) {

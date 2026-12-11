@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import com.mb.contact.app.MainViewModel
 import com.mb.contact.app.data.AppSettings
+import com.mb.contact.app.data.RecentsTarget
 
 /**
  * Sekme kimlikleri. Eski kayıtlı değerler (0 = Aramalar, 1 = Kişiler) bozulmasın diye
@@ -103,7 +104,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenManage: () -> Unit,
     initialDial: String? = null,
-    onDialConsumed: () -> Unit = {}
+    onDialConsumed: () -> Unit = {},
+    recentsTarget: RecentsTarget? = null,
+    onRecentsConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -117,6 +120,10 @@ fun HomeScreen(
     // Harici DIAL / tel: / CALL_BUTTON isteği: Tuş takımı sekmesini (numara yazılı) aç.
     LaunchedEffect(initialDial) {
         if (initialDial != null) onTabChange(HomeTabs.KEYPAD)
+    }
+    // Cevapsız arama bildirimi: Aramalar sekmesini aç (kaydırma CallsScreen'de, sonra hedef sıfırlanır).
+    LaunchedEffect(recentsTarget) {
+        if (recentsTarget != null) onTabChange(HomeTabs.RECENTS)
     }
     // Tuş takımında canlı rehber eşleşmesi için kişiler (izin varsa) arka planda hazır tutulur.
     LaunchedEffect(tab) {
@@ -168,7 +175,9 @@ fun HomeScreen(
                             HomeTabs.RECENTS -> CallsScreen(
                                 vm = vm,
                                 settings = settings,
-                                directCall = directCall
+                                directCall = directCall,
+                                focusTarget = recentsTarget,
+                                onFocusConsumed = onRecentsConsumed
                             )
                             else -> ContactsTab(
                                 vm = vm,

@@ -50,6 +50,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import com.mb.contact.app.data.RecentsTarget
+import com.mb.contact.app.data.pickMissedEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +98,7 @@ import com.mb.contact.app.data.CallGroup
 import com.mb.contact.app.data.callDay
 import com.mb.contact.app.data.dayTitle
 import com.mb.contact.app.data.displayPhone
+import com.mb.contact.app.data.normalizePhone
 import com.mb.contact.app.data.timeText
 import com.mb.contact.app.data.isMissed
 import com.mb.contact.app.data.typeLabel
@@ -144,10 +154,14 @@ private fun isBlockedType(type: Int): Boolean = type == CallLog.Calls.BLOCKED_TY
 fun CallsScreen(
     vm: MainViewModel,
     settings: AppSettings,
-    directCall: (String) -> Unit
+    directCall: (String) -> Unit,
+    /** Cevapsız arama bildirimi: ilgili son cevapsız aramaya kaydır (işlenince [onFocusConsumed] çağrılır). */
+    focusTarget: RecentsTarget? = null,
+    onFocusConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
+    val listState = rememberLazyListState()
 
     var hasPermission by remember { mutableStateOf(callLogGranted(context)) }
     var asked by remember { mutableStateOf(false) }
@@ -280,6 +294,64 @@ fun CallsScreen(
         confirmDeleteKey?.let { k -> groups.firstOrNull { it.key == k } }
     }
 
+    // ---- Bildirimden gelen yönlendirme: aramayı süz/aç durumlarını temizle, hedef satıra kaydır ----
+    val currentDays by rememberUpdatedState(days)
+    val currentCalls by rememberUpdatedState(vm.calls)
+    LaunchedEffect(focusTarget) {
+        if (focusTarget != null) {
+            searchActive = false
+            query = ""
+            selectedGroupKey = null
+            menuGroupKey = null
+            confirmDeleteKey = null
+        }
+    }
+    LaunchedEffect(focusTarget, hasPermission, vm.callsLoaded, searchActive, query) {
+        val target = focusTarget ?: return@LaunchedEffect
+        if (searchActive || query.isNotEmpty()) return@LaunchedEffect // önce süzme temizlensin
+        if (!hasPermission) {
+            onFocusConsumed()
+            return@LaunchedEffect
+        }
+        if (!vm.callsLoaded) return@LaunchedEffect
+        try {
+            var entry = pickMissedEntry(currentCalls, target)
+            val stale = entry == null ||
+                (target.number.isNotBlank() && entry.normalized != normalizePhone(target.number)) ||
+                (target.time > 0L && kotlin.math.abs(entry.date - target.time) > 120_000L)
+            if (stale) {
+                // Sistem çağrı kaydını yazmayı henüz bitirmemiş olabilir: bir kez yeniden oku.
+                vm.loadCalls()
+                delay(1200)
+                entry = pickMissedEntry(currentCalls, target)
+            }
+            // Satır dizini: her gün için 1 başlık + o günün satırları.
+            var index = 0
+            var found = -1
+            val picked = entry
+            if (picked != null) {
+                val day = callDay(picked.date)
+                loop@ for ((d, rows) in currentDays) {
+                    index++ // gün başlığı
+                    for (row in rows) {
+                        if (d == day && row.entries.any { it.id == picked.id }) {
+                            found = index
+                            break@loop
+                        }
+                        index++
+                    }
+                }
+            }
+            withTimeoutOrNull(2_000) { snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 } }
+            listState.scrollToItem(if (found >= 0) found else 0)
+        } catch (e: CancellationException) {
+            throw e // yeni hedef / ekran değişimi: bu işlem iptal, hedef sıfırlanmaz
+        } catch (e: Exception) {
+            // kaydırma hatası uygulamayı düşürmesin
+        }
+        onFocusConsumed() // aynı yönlendirme bir daha işlenmesin
+    }
+
     Box(Modifier.fillMaxSize()) {
         // Liste tam ekran; üst ikon şeridi onun üstünde yüzer (liste şeridin altından kayar).
         Box(Modifier.fillMaxSize()) {
@@ -345,6 +417,7 @@ fun CallsScreen(
                 }
                 // Alt boşluk: yüzen kapsül alt çubuk son satırı kapatmasın.
                 else -> LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(
                         top = topBarInset(),
                         bottom = LocalBottomBarInset.current + 8.dp
