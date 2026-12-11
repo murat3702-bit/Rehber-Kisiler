@@ -33,7 +33,9 @@ data class EditField(
     val dataIds: List<Long>,
     val value: String,
     val type: Int,
-    val label: String?
+    val label: String?,
+    /** Yalnızca telefon satırlarında anlamlı: bu numara rehberde varsayılan (IS_PRIMARY) mı. */
+    val isDefault: Boolean = false
 )
 
 /** Düzenlenen kişinin tüm alanları (özgün hâl okunur, düzenlenen hâlle karşılaştırılıp yazılır). */
@@ -97,6 +99,19 @@ object ContactEditing {
         Website.TYPE_HOME to "Ev",
         Website.TYPE_OTHER to "Diğer"
     )
+
+    /** Boş olmayan telefonlar arasında varsayılan olan; işaretli yoksa ilk numara. */
+    fun resolveDefault(phones: List<EditField>): EditField? {
+        val filled = phones.filter { it.value.isNotBlank() }
+        return filled.firstOrNull { it.isDefault } ?: filled.firstOrNull()
+    }
+
+    /** Birden fazla numara varken varsayılan seçim özgün hâlden farklıysa true. */
+    fun defaultPhoneChanged(orig: ContactEditData, edited: ContactEditData): Boolean {
+        if (edited.phones.count { it.value.isNotBlank() } < 2) return false
+        val newDef = resolveDefault(edited.phones) ?: return false
+        return resolveDefault(orig.phones)?.localId != newDef.localId
+    }
 
     private val birthdayRegex = Regex("""^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?$""")
 
@@ -221,9 +236,10 @@ object ContactEditing {
                 for (r in src) {
                     val k = keyOf(r.d1.trim())
                     val prev = out[k]
+                    val flagged = mime == Phone.CONTENT_ITEM_TYPE && (r.super_ || r.primary)
                     out[k] = if (prev == null) {
-                        EditField(counter++, listOf(r.dataId), r.d1.trim(), r.d2, r.d3)
-                    } else prev.copy(dataIds = prev.dataIds + r.dataId)
+                        EditField(counter++, listOf(r.dataId), r.d1.trim(), r.d2, r.d3, flagged)
+                    } else prev.copy(dataIds = prev.dataIds + r.dataId, isDefault = prev.isDefault || flagged)
                 }
                 return out.values.toList()
             }
@@ -234,7 +250,11 @@ object ContactEditing {
                 nameRowId = nameRow?.dataId,
                 given = given,
                 family = family,
-                phones = group(Phone.CONTENT_ITEM_TYPE) { normalizePhone(it).ifEmpty { it } },
+                phones = group(Phone.CONTENT_ITEM_TYPE) { normalizePhone(it).ifEmpty { it } }.let { list ->
+                    // Tam olarak bir varsayılan: işaretli ilk satır, yoksa ilk satır (kişi kartındaki sıra).
+                    val di = list.indexOfFirst { it.isDefault }.coerceAtLeast(0)
+                    list.mapIndexed { i, f -> f.copy(isDefault = i == di) }
+                },
                 emails = group(Email.CONTENT_ITEM_TYPE) { it.lowercase() },
                 addresses = group(StructuredPostal.CONTENT_ITEM_TYPE) { it },
                 websites = group(Website.CONTENT_ITEM_TYPE) { it.lowercase() },
@@ -367,7 +387,8 @@ object ContactEditing {
                 valueCol: String,
                 typeCol: String,
                 labelCol: String,
-                customType: Int
+                customType: Int,
+                newDefaultId: Long? = null
             ) {
                 val newById = newList.associateBy { it.localId }
                 // Silinen satırlar
@@ -386,16 +407,44 @@ object ContactEditing {
                         Phone.TYPE_OTHER
                     } else n.type
                     if (o == null || o.dataIds.isEmpty()) {
-                        insert(mime, valueCol to v, typeCol to type, labelCol to label)
+                        // Yeni eklenen numara varsayılan seçildiyse bayrak satırla birlikte yazılır.
+                        val flags: Array<Pair<String, Any?>> = if (newDefaultId != null && n.localId == newDefaultId) {
+                            arrayOf(
+                                ContactsContract.Data.IS_PRIMARY to 1,
+                                ContactsContract.Data.IS_SUPER_PRIMARY to 1
+                            )
+                        } else emptyArray()
+                        insert(mime, valueCol to v, typeCol to type, labelCol to label, *flags)
                     } else if (o.value != v || o.type != type || o.label != label) {
                         o.dataIds.forEach { update(it, valueCol to v, typeCol to type, labelCol to label) }
                     }
                 }
             }
+            // Varsayılan numara (IS_PRIMARY / IS_SUPER_PRIMARY): yalnızca seçim değiştiyse yazılır.
+            val phoneDefaultChanged = defaultPhoneChanged(orig, edited)
+            val newDefault = if (phoneDefaultChanged) resolveDefault(edited.phones) else null
             diffFields(
                 Phone.CONTENT_ITEM_TYPE, orig.phones, edited.phones,
-                Phone.NUMBER, Phone.TYPE, Phone.LABEL, Phone.TYPE_CUSTOM
+                Phone.NUMBER, Phone.TYPE, Phone.LABEL, Phone.TYPE_CUSTOM,
+                newDefaultId = newDefault?.localId
             )
+            if (newDefault != null) {
+                // Önce diğer satırların işareti kaldırılır, sonra seçilen satıra yazılır (mevcut satırlar).
+                val existing = edited.phones.filter { it.value.isNotBlank() }
+                    .mapNotNull { f -> orig.phones.firstOrNull { it.localId == f.localId }?.let { f to it } }
+                for ((f, o) in existing) {
+                    if (f.localId == newDefault.localId) continue
+                    o.dataIds.forEach {
+                        update(it, ContactsContract.Data.IS_PRIMARY to 0, ContactsContract.Data.IS_SUPER_PRIMARY to 0)
+                    }
+                }
+                for ((f, o) in existing) {
+                    if (f.localId != newDefault.localId) continue
+                    o.dataIds.forEach {
+                        update(it, ContactsContract.Data.IS_PRIMARY to 1, ContactsContract.Data.IS_SUPER_PRIMARY to 1)
+                    }
+                }
+            }
             diffFields(
                 Email.CONTENT_ITEM_TYPE, orig.emails, edited.emails,
                 Email.ADDRESS, Email.TYPE, Email.LABEL, Email.TYPE_CUSTOM

@@ -40,6 +40,11 @@ class DefaultPhoneOverrides(context: Context) {
         prefs.edit().putString("c$contactId", key).apply()
     }
 
+    /** Kişinin uygulama içi varsayılan numara kaydını siler (düzenleyiciden rehbere yazıldıktan sonra). */
+    fun clear(contactId: Long) {
+        prefs.edit().remove("c$contactId").apply()
+    }
+
     /** Yalnızca kayıt hâlâ [key] ise siler (arada başka numara seçildiyse yenisini korur). */
     fun remove(contactId: Long, key: String) {
         if (prefs.getString("c$contactId", null) == key) prefs.edit().remove("c$contactId").apply()
