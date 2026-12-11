@@ -320,6 +320,25 @@ object AppIcons {
         )
     }
 
+    /** Çizgili yıldız (Favoriye ekle). */
+    val StarOutline: ImageVector by lazy {
+        outlineIcon(
+            "StarOutline",
+            "M12,3.4L14.6,9L20.6,9.7L16.1,13.8L17.4,19.7L12,16.7L6.6,19.7L7.9,13.8L3.4,9.7L9.4,9Z",
+            strokeWidth = 1.9f
+        )
+    }
+
+    /** Çizgili çöp kutusu (Sil). */
+    val TrashOutline: ImageVector by lazy {
+        outlineIcon(
+            "TrashOutline",
+            "M4,7H20M10,11V17M14,11V17M6,7L7,19C7.1,20.1 8,21 9.1,21H14.9C16,21 16.9,20.1 17,19L18,7" +
+                "M9,7V4.6C9,4.3 9.3,4 9.6,4H14.4C14.7,4 15,4.3 15,4.6V7",
+            strokeWidth = 1.9f
+        )
+    }
+
     /** Çöp kutusu (sil). */
     val Delete: ImageVector by lazy {
         simpleIcon(

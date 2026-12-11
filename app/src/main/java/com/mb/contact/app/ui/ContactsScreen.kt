@@ -71,6 +71,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -382,14 +385,40 @@ fun ContactsTab(
     favConfirmContact?.let { c ->
         val isFav = c.id in favoriteIds
         val dismissConfirm = { favConfirmId = null }
-        AlertDialog(
+        // Kompakt, yuvarlak köşeli kart: üstte kişi adı, ince ayırıcı, altında ikonlu iki satır.
+        // Menü dışına dokunulunca (veya geri tuşuyla) kapanır; "İptal" düğmesi yoktur.
+        Dialog(
             onDismissRequest = dismissConfirm,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(c.name) },
-            text = {
-                Column {
-                    TextButton(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+                usePlatformDefaultWidth = false
+            )
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 36.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text(
+                        text = c.name,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    LongPressMenuRow(
+                        icon = if (isFav) Icons.Rounded.Star else AppIcons.StarOutline,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        label = if (isFav) "Favoriden çıkar" else "Favoriye ekle",
+                        labelColor = MaterialTheme.colorScheme.onSurface,
                         onClick = {
                             val nowFavorite = vm.toggleFavorite(c.id)
                             Toast.makeText(
@@ -400,20 +429,20 @@ fun ContactsTab(
                             ).show()
                             dismissConfirm()
                         }
-                    ) { Text(if (isFav) "Favoriden çıkar" else "Favoriye ekle", fontSize = 18.sp) }
-                    TextButton(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    )
+                    LongPressMenuRow(
+                        icon = AppIcons.TrashOutline,
+                        iconTint = MaterialTheme.colorScheme.error,
+                        label = "Sil",
+                        labelColor = MaterialTheme.colorScheme.error,
                         onClick = {
                             deleteConfirmId = c.id
                             dismissConfirm()
                         }
-                    ) { Text("Sil", fontSize = 18.sp, color = MaterialTheme.colorScheme.error) }
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = dismissConfirm) { Text("İptal") }
             }
-        )
+        }
     }
 
     contacts.firstOrNull { it.id == deleteConfirmId }?.let { c ->
@@ -449,6 +478,33 @@ fun ContactsTab(
                 selectedKey = null
             }
         )
+    }
+}
+
+/** Uzun basma kartındaki sola hizalı ikon + metin satırı. */
+@Composable
+private fun LongPressMenuRow(
+    icon: ImageVector,
+    iconTint: Color,
+    label: String,
+    labelColor: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(28.dp)
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(text = label, color = labelColor, fontSize = 20.sp)
     }
 }
 
