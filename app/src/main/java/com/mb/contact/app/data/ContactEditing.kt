@@ -422,9 +422,17 @@ object ContactEditing {
                 prefix != orig.prefix.trim() || middle != orig.middle.trim() || suffix != orig.suffix.trim()
             // Değişiklik varsa tüm parçalar birlikte yazılır; sağlayıcı görünen adı hepsinden üretir.
             if (nameChanged) {
+                // İsim değişince Android bağlı kayıtları ayırıp ikinci bir kişi gösterebilir.
+                if (!isNew) {
+                    keepTogether(context, orig.contactId, raw, ops)
+                    // Aynı eski adı taşıyan diğer (yazılabilir) kopyalar da güncellenir.
+                    orig.nameRowId?.let { id -> sameNameRows(context, orig.contactId, id) }
+                        ?.forEach { update(it, *nameValues) }
+                }
                 val id = orig.nameRowId
                 if (id != null) {
-                    update(id, *nameValues)
+                    // Görünen ad bu satırdan alınsın.
+                    update(id, *nameValues, ContactsContract.Data.IS_SUPER_PRIMARY to 1)
                 } else if (nameValues.any { it.second != null }) {
                     insert(StructuredName.CONTENT_ITEM_TYPE, *nameValues)
                 }
@@ -573,6 +581,54 @@ object ContactEditing {
                 EditSaveResult.Failed(e.message) to null
             }
         }
+
+    /** Kişiyi oluşturan tüm ham kayıtları "birlikte tut" olarak işaretler (verilerine dokunmaz). */
+    private fun keepTogether(
+        context: Context,
+        contactId: Long,
+        mainRawId: Long,
+        ops: ArrayList<ContentProviderOperation>
+    ) {
+        val others = ArrayList<Long>()
+        context.contentResolver.query(
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(ContactsContract.RawContacts._ID),
+            "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+            arrayOf(contactId.toString()), null
+        )?.use { c ->
+            while (c.moveToNext()) if (c.getLong(0) != mainRawId) others += c.getLong(0)
+        }
+        for (other in others) {
+            ops += ContentProviderOperation.newUpdate(ContactsContract.AggregationExceptions.CONTENT_URI)
+                .withValue(
+                    ContactsContract.AggregationExceptions.TYPE,
+                    ContactsContract.AggregationExceptions.TYPE_KEEP_TOGETHER
+                )
+                .withValue(ContactsContract.AggregationExceptions.RAW_CONTACT_ID1, mainRawId)
+                .withValue(ContactsContract.AggregationExceptions.RAW_CONTACT_ID2, other)
+                .build()
+        }
+    }
+
+    /** [nameRowId] ile aynı görünen adı taşıyan diğer ad satırları (WhatsApp kayıtları hariç). */
+    private fun sameNameRows(context: Context, contactId: Long, nameRowId: Long): List<Long> {
+        val rows = ArrayList<Pair<Long, String>>()
+        var current: String? = null
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DATA1, ContactsContract.RawContacts.ACCOUNT_TYPE),
+            "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
+            arrayOf(contactId.toString(), StructuredName.CONTENT_ITEM_TYPE), null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val name = foldSearch(c.getString(1)?.trim().orEmpty())
+                if (id == nameRowId) current = name
+                else if (c.getString(2) !in readOnlyAccounts) rows += id to name
+            }
+        }
+        return rows.filter { it.second == current }.map { it.first }
+    }
 
     private fun contactIdOfRaw(context: Context, rawUri: android.net.Uri): Long? = runCatching {
         context.contentResolver.query(
