@@ -248,13 +248,6 @@ private fun startSafely(context: Context, intent: Intent): Boolean =
         false
     }
 
-fun addContact(context: Context) {
-    com.mb.contact.app.data.PhoneFormatHook.arm()
-    if (!startSafely(context, Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))) {
-        toast(context, "Kişi ekleme ekranı açılamadı")
-    }
-}
-
 fun openContactsApp(context: Context) {
     if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))) {
         toast(context, "Rehber uygulaması bulunamadı")

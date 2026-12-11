@@ -77,6 +77,7 @@ import com.mb.contact.app.data.EditField
 import com.mb.contact.app.data.EditSaveResult
 import com.mb.contact.app.data.PhoneFormatHook
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Uygulama içi kişi düzenleme penceresinin durumu. Harici (sistem) Kişiler uygulaması olmadan
@@ -86,29 +87,43 @@ object ContactEditorState {
     var target by mutableStateOf<Contact?>(null)
         private set
 
+    /** Yeni kişi ekleme penceresi açık mı. */
+    var creating by mutableStateOf(false)
+        private set
+
+    fun openNew() {
+        PhoneFormatHook.arm()
+        target = null
+        creating = true
+    }
+
     fun open(contact: Contact) {
         // Kayıttan sonra numara biçimi otomatik uygulanır (harici düzenlemedeki davranışla aynı).
         PhoneFormatHook.arm()
+        creating = false
         target = contact
     }
 
     fun close() {
         target = null
+        creating = false
     }
 }
 
 /** Uygulamanın kökünde bir kez çağrılır; [ContactEditorState.open] ile açılan düzenleyiciyi gösterir. */
 @Composable
 fun ContactEditorHost(vm: MainViewModel, settings: AppSettings) {
-    val contact = ContactEditorState.target ?: return
-    key(contact.id) {
+    val contact = ContactEditorState.target
+    if (contact == null && !ContactEditorState.creating) return
+    key(contact?.id) {
         ContactEditorDialog(contact, vm, settings, onClose = { ContactEditorState.close() })
     }
 }
 
 @Composable
 private fun ContactEditorDialog(
-    contact: Contact,
+    /** null: yeni kişi. */
+    contact: Contact?,
     vm: MainViewModel,
     settings: AppSettings,
     onClose: () -> Unit
@@ -156,7 +171,11 @@ private fun ContactEditorDialog(
         }
     }
 
-    LaunchedEffect(contact.id) {
+    LaunchedEffect(contact?.id) {
+        if (contact == null) {
+            orig = ContactEditing.blank()
+            return@LaunchedEffect
+        }
         origRingtone = ContactRingtone.load(context, contact.id)
         ringtone = origRingtone
         val d = ContactEditing.load(context, contact.id)
@@ -184,7 +203,11 @@ private fun ContactEditorDialog(
         company = company, title = title, note = note
     )
 
-    val dirty = orig != null && (edited() != orig || ringtone != origRingtone)
+    // Yeni kişide fotoğraf, "Kaydet"e kadar bellekte tutulur (önizleme önbellek dosyasından).
+    var newPhoto by remember { mutableStateOf<ByteArray?>(null) }
+    var newPhotoUri by remember { mutableStateOf<String?>(null) }
+
+    val dirty = orig != null && (edited() != orig || ringtone != origRingtone || newPhoto != null)
     val notEditable = orig != null && orig?.targetRawId == null
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -205,15 +228,21 @@ private fun ContactEditorDialog(
         }
         saving = true
         scope.launch {
-            val result = ContactEditing.save(context.applicationContext, o, e)
+            val (result, savedId) = if (contact == null) {
+                ContactEditing.create(context.applicationContext, e, newPhoto)
+            } else {
+                ContactEditing.save(context.applicationContext, o, e) to contact.id
+            }
             // Zil sesi kişi satırında tutulur; alanlardan ayrı kaydedilir.
             val ringtoneChanged = ringtone != origRingtone &&
                 (result == EditSaveResult.Saved || result == EditSaveResult.NoChange)
-            if (ringtoneChanged && !ContactRingtone.save(context.applicationContext, contact.id, ringtone)) {
+            if (ringtoneChanged &&
+                (savedId == null || !ContactRingtone.save(context.applicationContext, savedId, ringtone))
+            ) {
                 saving = false
                 if (result == EditSaveResult.Saved) vm.loadContacts()
                 // Diğer alanlar yazıldı; düzenleyici güncel veriyle yeniden açılsın diye kapatılır.
-                toast("Zil sesi kaydedilemedi")
+                toast(if (contact == null) "Kişi kaydedildi, zil sesi atanamadı" else "Zil sesi kaydedilemedi")
                 onClose()
                 return@launch
             }
@@ -248,9 +277,10 @@ private fun ContactEditorDialog(
     }
 
     // Fotoğraf, onaylandığı anda kaydedilir (alttaki alanlardan bağımsız).
-    val photoUri by produceState(contact.photoUri, contact.id, AvatarCache.version) {
-        value = ContactPhoto.fullUri(context, contact.id)
+    val storedPhotoUri by produceState(contact?.photoUri, contact?.id, AvatarCache.version) {
+        value = contact?.let { ContactPhoto.fullUri(context, it.id) }
     }
+    val photoUri = if (contact == null) newPhotoUri else storedPhotoUri
     var cropSource by remember { mutableStateOf<Uri?>(null) }
     var photoAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var photoMenu by remember { mutableStateOf(false) }
@@ -328,7 +358,7 @@ private fun ContactEditorDialog(
                         Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = colors.onSurface)
                     }
                     Text(
-                        text = "Kişiyi düzenle",
+                        text = if (contact == null) "Yeni kişi" else "Kişiyi düzenle",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface,
@@ -374,7 +404,7 @@ private fun ContactEditorDialog(
                                         onClickLabel = "Fotoğrafı değiştir"
                                     ) { photoMenu = true }
                                 ) {
-                                    Avatar(name = contact.name, photoUri = photoUri, size = 96.dp, highRes = true)
+                                    Avatar(name = contact?.name ?: given, photoUri = photoUri, size = 96.dp, highRes = true)
                                 }
                                 DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
                                     DropdownMenuItem(
@@ -390,8 +420,13 @@ private fun ContactEditorDialog(
                                             text = { Text("Fotoğrafı kaldır", fontSize = 18.sp) },
                                             onClick = {
                                                 photoMenu = false
-                                                writePhoto("Fotoğraf kaldırıldı") {
-                                                    ContactPhoto.remove(context.applicationContext, contact.id)
+                                                if (contact == null) {
+                                                    newPhoto = null
+                                                    newPhotoUri = null
+                                                } else {
+                                                    writePhoto("Fotoğraf kaldırıldı") {
+                                                        ContactPhoto.remove(context.applicationContext, contact.id)
+                                                    }
                                                 }
                                             }
                                         )
@@ -528,7 +563,14 @@ private fun ContactEditorDialog(
             onConfirm = { jpeg ->
                 cropSource = null
                 val raw = orig?.targetRawId
-                if (raw != null) {
+                if (contact == null) {
+                    runCatching {
+                        val file = File(context.cacheDir, "yeni_kisi_${System.nanoTime()}.jpg")
+                        file.writeBytes(jpeg)
+                        newPhoto = jpeg
+                        newPhotoUri = Uri.fromFile(file).toString()
+                    }.onFailure { toast("Fotoğraf hazırlanamadı") }
+                } else if (raw != null) {
                     writePhoto("Fotoğraf kaydedildi") {
                         ContactPhoto.save(context.applicationContext, raw, jpeg)
                     }

@@ -473,7 +473,7 @@ private fun TopActionRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Yeni kişi: eski mavi + FAB'ın yerine, referanstaki gibi üst sağda.
-            IconButton(onClick = { addContact(context) }) {
+            IconButton(onClick = { ContactEditorState.openNew() }) {
                 Icon(Icons.Rounded.Add, contentDescription = "Yeni kişi ekle")
             }
             IconButton(onClick = onSearchOpen, enabled = canSearch) {
