@@ -1096,51 +1096,9 @@ private fun ContactDetailSheet(
     val labelColor = actionLabelColor(settings.darkTheme)
     val onVideoCall = rememberDirectVideoCall()
 
-    // Aktif numara = rehberdeki varsayılan numara (listede her zaman ilk sıradadır). Satır sırası,
-    // numara kümesi değişmedikçe sayfa açıkken sabit tutulur; böylece dokunulan numara yerinden
-    // oynamaz, yalnızca seçim işareti ona geçer.
-    val phoneSetKey = contact.phones.map { normalizePhone(it.number) }.sorted()
-    val displayPhones = remember(contact.id, phoneSetKey) { contact.phones }
+    // Aktif numara = rehberdeki varsayılan numara (listede her zaman ilk sıradadır). Varsayılan numara
+    // artık kişi düzenleme ekranından seçilir; kartta numara satırına dokunmak doğrudan o numarayı arar.
     val active: PhoneNumber? = contact.phones.firstOrNull()
-    val activeKey = active?.let { normalizePhone(it.number) }
-
-    // Varsayılan numara seçimi: önce uygulama içinde anında uygulanır, sonra rehbere yazılır.
-    // WRITE_CONTACTS yoksa bir kez istenir; reddedilir / yazılamazsa seçim uygulamada geçerli kalır.
-    var pendingDefault by remember { mutableStateOf<PhoneNumber?>(null) }
-    val inAppOnlyMsg = "Rehbere yazılamadı; varsayılan numara yalnızca uygulamada değişti"
-    val writeLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val phone = pendingDefault
-        pendingDefault = null
-        if (phone == null) return@rememberLauncherForActivityResult
-        if (granted) {
-            vm.syncDefaultPhone(contact.id, phone.number) { ok ->
-                if (!ok) Toast.makeText(context, inAppOnlyMsg, Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            Toast.makeText(
-                context,
-                "Rehber yazma izni verilmedi; varsayılan numara yalnızca uygulamada değişti",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-    val selectDefault: (PhoneNumber) -> Unit = select@{ phone ->
-        if (normalizePhone(phone.number) == activeKey) return@select
-        vm.setDefaultPhone(contact.id, phone.number)
-        val canWrite = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.WRITE_CONTACTS
-        ) == PackageManager.PERMISSION_GRANTED
-        if (canWrite) {
-            vm.syncDefaultPhone(contact.id, phone.number) { ok ->
-                if (!ok) Toast.makeText(context, inAppOnlyMsg, Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            pendingDefault = phone
-            writeLauncher.launch(Manifest.permission.WRITE_CONTACTS)
-        }
-    }
 
     // Detaylar kişiye dokununca arka planda çekilir; önbellekteyse ilk karede hazırdır.
     val details by produceState<ContactDetails?>(
@@ -1253,7 +1211,7 @@ private fun ContactDetailSheet(
                 )
             }
 
-            // Birden fazla numara varsa: hepsi listelenir, dokunulan numara aktif olur.
+            // Birden fazla numara varsa: hepsi listelenir, dokunulan numara doğrudan aranır.
             if (contact.phones.size > 1) {
                 Spacer(Modifier.height(24.dp))
                 Text(
@@ -1271,13 +1229,12 @@ private fun ContactDetailSheet(
                         .clip(RoundedCornerShape(14.dp))
                         .background(tileColor)
                 ) {
-                    displayPhones.forEach { phone ->
-                        PhoneChoiceRow(
+                    contact.phones.forEach { phone ->
+                        PhoneCallRow(
                             phone = phone,
-                            selected = normalizePhone(phone.number) == activeKey,
                             phoneSp = settings.phoneSp,
                             accent = iconTint,
-                            onSelect = { selectDefault(phone) }
+                            onCall = { onCall(phone.digits) }
                         )
                     }
                 }
@@ -1579,28 +1536,28 @@ private fun DetailRow(
     }
 }
 
-/** Kişi kartındaki seçilebilir numara satırı. */
+/** Kişi kartındaki numara satırı: dokununca doğrudan o numara aranır. */
 @Composable
-private fun PhoneChoiceRow(
+private fun PhoneCallRow(
     phone: PhoneNumber,
-    selected: Boolean,
     phoneSp: Int,
     accent: Color,
-    onSelect: () -> Unit
+    onCall: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
+            .clickable(role = Role.Button, onClickLabel = "Ara", onClick = onCall)
             .heightIn(min = 56.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = accent)
+        Icon(
+            imageVector = Icons.Rounded.Call,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.padding(10.dp).size(20.dp)
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -1608,7 +1565,7 @@ private fun PhoneChoiceRow(
                 text = phone.number,
                 fontSize = phoneSp.sp,
                 lineHeight = (phoneSp * 1.3f).sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (phone.isPrimary) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = colors.onSurface

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,6 +42,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -182,7 +185,7 @@ private fun ContactEditorDialog(
             val number = ContactEditorState.initialNumber
             if (number.isNotBlank()) {
                 phones.clear()
-                phones.add(EditField(0L, emptyList(), number, Phone.TYPE_MOBILE, null))
+                phones.add(EditField(0L, emptyList(), number, Phone.TYPE_MOBILE, null, isDefault = true))
             }
             return@LaunchedEffect
         }
@@ -242,6 +245,10 @@ private fun ContactEditorDialog(
                 ContactEditing.create(context.applicationContext, e, newPhoto)
             } else {
                 ContactEditing.save(context.applicationContext, o, e) to contact.id
+            }
+            // Varsayılan numara düzenleyiciden rehbere yazıldı: eski uygulama içi seçim geçersiz.
+            if (contact != null && result == EditSaveResult.Saved && ContactEditing.defaultPhoneChanged(o, e)) {
+                vm.clearDefaultPhoneOverride(contact.id)
             }
             // Zil sesi kişi satırında tutulur; alanlardan ayrı kaydedilir.
             val ringtoneChanged = ringtone != origRingtone &&
@@ -465,7 +472,8 @@ private fun ContactEditorDialog(
                             },
                             newId = { nextId++ },
                             customTypeCode = Phone.TYPE_CUSTOM,
-                            customPickType = Phone.TYPE_OTHER
+                            customPickType = Phone.TYPE_OTHER,
+                            defaultSelectable = true
                         )
                         FieldListEditor(
                             title = "E-posta",
@@ -670,7 +678,9 @@ private fun FieldListEditor(
     multiline: Boolean = false,
     /** Doluysa: [customPickType] menüden seçilince satır bu türe (TYPE_CUSTOM) geçer ve etiket yazılabilir olur. */
     customTypeCode: Int? = null,
-    customPickType: Int? = null
+    customPickType: Int? = null,
+    /** Doluysa: birden fazla satır varken her satırda "Varsayılan numara" seçimi gösterilir (telefon). */
+    defaultSelectable: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     SectionTitle(title)
@@ -686,7 +696,13 @@ private fun FieldListEditor(
                     singleLine = !multiline,
                     minLines = if (multiline) 2 else 1,
                     trailing = {
-                        IconButton(onClick = { fields.removeAt(index) }) {
+                        IconButton(onClick = {
+                            val removed = fields.removeAt(index)
+                            // Varsayılan numara silinirse seçim ilk kalan numaraya geçer.
+                            if (defaultSelectable && removed.isDefault && fields.isNotEmpty()) {
+                                fields[0] = fields[0].copy(isDefault = true)
+                            }
+                        }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Sil", tint = colors.onSurfaceVariant)
                         }
                     }
@@ -740,6 +756,29 @@ private fun FieldListEditor(
                             Spacer(Modifier.width(2.dp))
                             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(20.dp))
                         }
+                    }
+                }
+                if (defaultSelectable && fields.size > 1) {
+                    // Varsayılan numara: Kaydet'te rehbere IS_PRIMARY / IS_SUPER_PRIMARY olarak yazılır.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = f.isDefault,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    fields.indices.forEach { i ->
+                                        val cur = fields[i]
+                                        if (cur.isDefault != (i == index)) fields[i] = cur.copy(isDefault = i == index)
+                                    }
+                                }
+                            )
+                            .padding(start = 4.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = f.isDefault, onClick = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Varsayılan numara", fontSize = 16.sp, color = colors.onSurface)
                     }
                 }
             }
