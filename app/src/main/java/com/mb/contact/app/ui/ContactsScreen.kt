@@ -892,13 +892,15 @@ private fun ContactRow(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (contact.phones.size > 1) {
-                    Text(
-                        text = "+${contact.phones.size - 1} numara daha",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            }
+            if (contact.organizationLine.isNotEmpty()) {
+                Text(
+                    text = contact.organizationLine,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         if (settings.showCallIcon && contact.hasPhone) {
