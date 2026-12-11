@@ -379,11 +379,16 @@ object ContactEditing {
                     val v = n.value.trim()
                     if (v.isEmpty()) continue
                     val o = origList.firstOrNull { it.localId == n.localId }
-                    val label = if (n.type == customType) n.label?.takeIf { it.isNotBlank() } else null
+                    val label = if (n.type == customType) n.label?.trim()?.takeIf { it.isNotEmpty() } else null
+                    // Telefonda "Diğer" seçilip etiket boş bırakıldıysa sistemin "Özel" yazısı çıkmasın:
+                    // TYPE_OTHER olarak kaydedilir. Etiket doluysa TYPE_CUSTOM + LABEL yazılır.
+                    val type = if (mime == Phone.CONTENT_ITEM_TYPE && n.type == customType && label == null) {
+                        Phone.TYPE_OTHER
+                    } else n.type
                     if (o == null || o.dataIds.isEmpty()) {
-                        insert(mime, valueCol to v, typeCol to n.type, labelCol to label)
-                    } else if (o.value != v || o.type != n.type || o.label != n.label) {
-                        o.dataIds.forEach { update(it, valueCol to v, typeCol to n.type, labelCol to label) }
+                        insert(mime, valueCol to v, typeCol to type, labelCol to label)
+                    } else if (o.value != v || o.type != type || o.label != label) {
+                        o.dataIds.forEach { update(it, valueCol to v, typeCol to type, labelCol to label) }
                     }
                 }
             }
