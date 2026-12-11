@@ -145,6 +145,9 @@ private fun ContactEditorDialog(
     var loadFailed by remember { mutableStateOf(false) }
     var given by remember { mutableStateOf("") }
     var family by remember { mutableStateOf("") }
+    var prefix by remember { mutableStateOf("") }
+    var middle by remember { mutableStateOf("") }
+    var suffix by remember { mutableStateOf("") }
     val phones = remember { mutableStateListOf<EditField>() }
     val emails = remember { mutableStateListOf<EditField>() }
     val addresses = remember { mutableStateListOf<EditField>() }
@@ -198,6 +201,9 @@ private fun ContactEditorDialog(
         }
         given = d.given
         family = d.family
+        prefix = d.prefix
+        middle = d.middle
+        suffix = d.suffix
         phones.clear(); phones.addAll(d.phones)
         emails.clear(); emails.addAll(d.emails)
         addresses.clear(); addresses.addAll(d.addresses)
@@ -210,7 +216,7 @@ private fun ContactEditorDialog(
     }
 
     fun edited(): ContactEditData? = orig?.copy(
-        given = given, family = family,
+        given = given, family = family, prefix = prefix, middle = middle, suffix = suffix,
         phones = phones.toList(), emails = emails.toList(),
         addresses = addresses.toList(), websites = websites.toList(), birthday = birthday,
         company = company, title = title, note = note
@@ -228,7 +234,8 @@ private fun ContactEditorDialog(
     fun runSave() {
         val o = orig ?: return
         val e = edited() ?: return
-        val hasContent = e.given.isNotBlank() || e.family.isNotBlank() || e.company.isNotBlank() ||
+        val hasContent = e.given.isNotBlank() || e.family.isNotBlank() ||
+            e.prefix.isNotBlank() || e.middle.isNotBlank() || e.suffix.isNotBlank() || e.company.isNotBlank() ||
             e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() } ||
             e.addresses.any { it.value.isNotBlank() } || e.websites.any { it.value.isNotBlank() }
         if (!hasContent) {
@@ -452,8 +459,18 @@ private fun ContactEditorDialog(
                             }
                         }
                         SectionTitle("Ad")
+                        // Ek ad alanları yalnızca kayıtta doluysa görünür.
+                        if (orig?.prefix?.isNotEmpty() == true) {
+                            EditorTextField(prefix, { prefix = it }, "Ön ek", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        }
                         EditorTextField(given, { given = it }, "Ad", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        if (orig?.middle?.isNotEmpty() == true) {
+                            EditorTextField(middle, { middle = it }, "İkinci ad", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        }
                         EditorTextField(family, { family = it }, "Soyad", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        if (orig?.suffix?.isNotEmpty() == true) {
+                            EditorTextField(suffix, { suffix = it }, "Ek ad (son ek)", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        }
 
                         FieldListEditor(
                             title = "Telefon",
