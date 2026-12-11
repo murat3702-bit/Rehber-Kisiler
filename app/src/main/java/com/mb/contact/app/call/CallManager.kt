@@ -83,8 +83,12 @@ object CallManager {
     /** Cevaplanmış (bir kez ACTIVE olmuş) çağrılar: titreşim tekrarını ve "bitti" titreşimini yönetir. */
     private val activated = HashSet<Call>()
 
+    /** Giden (arama aşamasındaki) çağrılar: bağlanmadan kaldırılırsa "iptal" titreşimi verilir. */
+    private val dialed = HashSet<Call>()
+
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
+            if (state == Call.STATE_DIALING || state == Call.STATE_CONNECTING) dialed.add(call)
             if (state == Call.STATE_ACTIVE && activated.add(call)) vibrate(answered = true)
             if ((state == Call.STATE_DISCONNECTED || state == Call.STATE_DISCONNECTING) && call === recordingCall) {
                 finishRecording()
@@ -107,6 +111,7 @@ object CallManager {
             try {
                 repo.settingsFlow.collect {
                     vibrateEnabled = it.vibrateOnCall
+                    CallVibrator.dialEnabled = it.vibrateOnDial
                     recordFolderUri = it.recordFolderUri
                     boostCallVolume = it.boostCallVolume
                     recordGainLevel = it.recordGainLevel
@@ -143,6 +148,9 @@ object CallManager {
         if (call in calls) return
         calls.add(call)
         if (call.details.state == Call.STATE_ACTIVE) activated.add(call)
+        else if (call.details.callDirection == Call.Details.DIRECTION_OUTGOING ||
+            call.details.state == Call.STATE_DIALING || call.details.state == Call.STATE_CONNECTING
+        ) dialed.add(call)
         call.registerCallback(callback)
         parties[call] = partyFromDetails(call, null)
         refresh()
@@ -163,7 +171,9 @@ object CallManager {
         }
         calls.remove(call)
         if (call === recordingCall) finishRecording()
+        val wasDialed = dialed.remove(call)
         if (activated.remove(call)) vibrate(answered = false)
+        else if (wasDialed && appContext != null) CallVibrator.canceled(appContext!!)
         parties.remove(call)
         lastTexts.remove(call)
         refresh()
