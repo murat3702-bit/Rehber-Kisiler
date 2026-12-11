@@ -397,7 +397,8 @@ object ContactEditing {
                 val b = ContentProviderOperation.newUpdate(data)
                     .withSelection("${ContactsContract.Data._ID} = ?", arrayOf(id.toString()))
                 kv.forEach { (k, v) -> b.withValue(k, v) }
-                ops += b.build()
+                // Satır bulunamazsa sessizce "kaydedildi" denmesin; tüm işlem geri alınır.
+                ops += b.withExpectedCount(1).build()
             }
             fun delete(id: Long) {
                 ops += ContentProviderOperation.newDelete(data)
@@ -575,6 +576,8 @@ object ContactEditing {
                 val results = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
                 val newId = if (isNew) results.firstOrNull()?.uri?.let { contactIdOfRaw(context, it) } else null
                 EditSaveResult.Saved to newId
+            } catch (e: android.content.OperationApplicationException) {
+                EditSaveResult.Failed("kayıt bu sırada değişmiş, ekranı kapatıp yeniden açın") to null
             } catch (e: SecurityException) {
                 EditSaveResult.NoPermission to null
             } catch (e: Exception) {
