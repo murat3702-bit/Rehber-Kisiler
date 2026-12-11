@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import android.net.Uri
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -108,9 +109,19 @@ fun ButtonLabel(text: String) {
  * Avatar önbelleği: aynı fotoğraf kaydırırken tekrar tekrar çözülmesin. Bitmap'ler en fazla ~192 px'e
  * (liste avatarı 56 dp, kart avatarı 72 dp için yeterli) küçültülerek (inSampleSize) çözülür; çözülemeyen adresler de hatırlanır.
  */
-private object AvatarCache {
+internal object AvatarCache {
     private const val TARGET_PX = 192
     private val cache = LruCache<String, ImageBitmap>(300)
+
+    /** Fotoğraf değişince artar: URI aynı kalsa da avatarlar yeniden okunur. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    fun invalidate() {
+        cache.evictAll()
+        synchronized(this) { missing.clear() }
+        version++
+    }
     private val missing = HashSet<String>()
 
     /** Büyük avatarlar (arama ekranı) ayrı anahtarla, kendi boyutlarına göre çözülür. */
@@ -158,7 +169,7 @@ fun Avatar(name: String, photoUri: String?, size: Dp, highRes: Boolean = false) 
     // Önbellekte varsa ilk karede hazır gelir: kaydırırken yanıp sönme / yeniden çözme olmaz.
     val bitmap by produceState<ImageBitmap?>(
         initialValue = photoUri?.let { AvatarCache.get(it, targetPx) },
-        photoUri, targetPx
+        photoUri, targetPx, AvatarCache.version
     ) {
         val uri = photoUri
         if (uri == null) {

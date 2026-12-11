@@ -121,6 +121,7 @@ import com.mb.contact.app.MainViewModel
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.Contact
 import com.mb.contact.app.data.ContactDetails
+import com.mb.contact.app.data.ContactPhoto
 import com.mb.contact.app.data.ContactRingtone
 import com.mb.contact.app.data.ContactEntry
 import com.mb.contact.app.data.DetailItem
@@ -1153,6 +1154,11 @@ private fun ContactDetailSheet(
         value = ContactRingtone.load(context, contact.id)?.let { ContactRingtone.title(context, it) }
     }
 
+    // Kartta tam boy fotoğraf; düzenleme sonrası yenilenir.
+    val cardPhoto by produceState(contact.photoUri, contact.id, vm.detailsVersion, AvatarCache.version) {
+        value = ContactPhoto.fullUri(context, contact.id)
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1166,7 +1172,7 @@ private fun ContactDetailSheet(
                 .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Avatar(name = contact.name, photoUri = contact.photoUri, size = 72.dp)
+            Avatar(name = contact.name, photoUri = cardPhoto, size = 72.dp, highRes = true)
             Spacer(Modifier.height(12.dp))
             Text(
                 text = contact.name,

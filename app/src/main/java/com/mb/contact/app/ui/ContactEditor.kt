@@ -4,12 +4,14 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,6 +71,7 @@ import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.Contact
 import com.mb.contact.app.data.ContactEditData
 import com.mb.contact.app.data.ContactEditing
+import com.mb.contact.app.data.ContactPhoto
 import com.mb.contact.app.data.ContactRingtone
 import com.mb.contact.app.data.EditField
 import com.mb.contact.app.data.EditSaveResult
@@ -243,6 +247,49 @@ private fun ContactEditorDialog(
         if (granted) runSave() else toast("Rehbere yazma izni verilmedi; kişi kaydedilemedi")
     }
 
+    // Fotoğraf, onaylandığı anda kaydedilir (alttaki alanlardan bağımsız).
+    val photoUri by produceState(contact.photoUri, contact.id, AvatarCache.version) {
+        value = ContactPhoto.fullUri(context, contact.id)
+    }
+    var cropSource by remember { mutableStateOf<Uri?>(null) }
+    var photoAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var photoMenu by remember { mutableStateOf(false) }
+
+    val photoPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) photoAction?.invoke() else toast("Rehbere yazma izni verilmedi; fotoğraf değişmedi")
+        photoAction = null
+    }
+
+    fun writePhoto(done: String, block: suspend () -> Boolean) {
+        val action = {
+            saving = true
+            scope.launch {
+                val ok = block()
+                saving = false
+                if (ok) {
+                    AvatarCache.invalidate()
+                    vm.loadContacts()
+                }
+                toast(if (ok) done else "Fotoğraf değiştirilemedi")
+            }
+            Unit
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            action()
+        } else {
+            photoAction = action
+            photoPermission.launch(Manifest.permission.WRITE_CONTACTS)
+        }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        cropSource = uri
+    }
+
     val onSaveClick: () -> Unit = {
         val canWrite = ContextCompat.checkSelfPermission(
             context, Manifest.permission.WRITE_CONTACTS
@@ -315,6 +362,42 @@ private fun ContactEditorDialog(
                                 fontSize = 15.sp,
                                 color = colors.error
                             )
+                        }
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box {
+                                Box(
+                                    Modifier.clickable(
+                                        enabled = !notEditable && !saving,
+                                        onClickLabel = "Fotoğrafı değiştir"
+                                    ) { photoMenu = true }
+                                ) {
+                                    Avatar(name = contact.name, photoUri = photoUri, size = 96.dp, highRes = true)
+                                }
+                                DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Görsel seç", fontSize = 18.sp) },
+                                        onClick = {
+                                            photoMenu = false
+                                            runCatching { photoPicker.launch("image/*") }
+                                                .onFailure { toast("Dosya seçici açılamadı") }
+                                        }
+                                    )
+                                    if (photoUri != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Fotoğrafı kaldır", fontSize = 18.sp) },
+                                            onClick = {
+                                                photoMenu = false
+                                                writePhoto("Fotoğraf kaldırıldı") {
+                                                    ContactPhoto.remove(context.applicationContext, contact.id)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                         SectionTitle("Ad")
                         EditorTextField(given, { given = it }, "Ad", fieldSp, capitalization = KeyboardCapitalization.Words)
@@ -436,6 +519,22 @@ private fun ContactEditorDialog(
                 }
             }
         }
+    }
+
+    cropSource?.let { source ->
+        PhotoCropDialog(
+            uri = source,
+            onCancel = { cropSource = null },
+            onConfirm = { jpeg ->
+                cropSource = null
+                val raw = orig?.targetRawId
+                if (raw != null) {
+                    writePhoto("Fotoğraf kaydedildi") {
+                        ContactPhoto.save(context.applicationContext, raw, jpeg)
+                    }
+                }
+            }
+        )
     }
 
     if (confirmDiscard) {
