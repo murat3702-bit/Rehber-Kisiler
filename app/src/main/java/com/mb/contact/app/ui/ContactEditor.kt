@@ -463,7 +463,9 @@ private fun ContactEditorDialog(
                                         Phone.getTypeLabel(context.resources, f.type, f.label).toString()
                                     }.getOrDefault("Diğer")
                             },
-                            newId = { nextId++ }
+                            newId = { nextId++ },
+                            customTypeCode = Phone.TYPE_CUSTOM,
+                            customPickType = Phone.TYPE_OTHER
                         )
                         FieldListEditor(
                             title = "E-posta",
@@ -665,7 +667,10 @@ private fun FieldListEditor(
     fieldSp: androidx.compose.ui.unit.TextUnit,
     typeLabelOf: (EditField) -> String,
     newId: () -> Long,
-    multiline: Boolean = false
+    multiline: Boolean = false,
+    /** Doluysa: [customPickType] menüden seçilince satır bu türe (TYPE_CUSTOM) geçer ve etiket yazılabilir olur. */
+    customTypeCode: Int? = null,
+    customPickType: Int? = null
 ) {
     val colors = MaterialTheme.colorScheme
     SectionTitle(title)
@@ -687,21 +692,53 @@ private fun FieldListEditor(
                     }
                 )
                 var open by remember { mutableStateOf(false) }
-                Box {
-                    TextButton(onClick = { open = true }) {
-                        Text(typeLabelOf(f), fontSize = 16.sp)
-                        Spacer(Modifier.width(2.dp))
-                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(20.dp))
+                val isCustom = customTypeCode != null && f.type == customTypeCode
+                @Composable
+                fun TypeMenu(content: @Composable () -> Unit) {
+                    Box {
+                        content()
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            types.forEach { (t, name) ->
+                                DropdownMenuItem(
+                                    text = { Text(name, fontSize = 18.sp) },
+                                    onClick = {
+                                        fields[index] = if (customTypeCode != null && t == customPickType) {
+                                            // "Diğer": etiket düzenlenebilir metin kutusuna dönüşür.
+                                            f.copy(type = customTypeCode, label = f.label.orEmpty())
+                                        } else f.copy(type = t, label = null)
+                                        open = false
+                                    }
+                                )
+                            }
+                        }
                     }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        types.forEach { (t, name) ->
-                            DropdownMenuItem(
-                                text = { Text(name, fontSize = 18.sp) },
-                                onClick = {
-                                    fields[index] = f.copy(type = t, label = null)
-                                    open = false
+                }
+                if (isCustom) {
+                    // Özel etiket (ör. "Büro", "Beşiktaş Şube"): kaydederken TYPE_CUSTOM + LABEL yazılır.
+                    EditorTextField(
+                        value = f.label.orEmpty(),
+                        onValueChange = { fields[index] = f.copy(label = it) },
+                        label = "Etiket (ör. Büro)",
+                        fontSize = fieldSp,
+                        capitalization = KeyboardCapitalization.Words,
+                        trailing = {
+                            TypeMenu {
+                                IconButton(onClick = { open = true }) {
+                                    Icon(
+                                        Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "Türü değiştir (Mobil / Ev / İş)",
+                                        tint = colors.onSurfaceVariant
+                                    )
                                 }
-                            )
+                            }
+                        }
+                    )
+                } else {
+                    TypeMenu {
+                        TextButton(onClick = { open = true }) {
+                            Text(typeLabelOf(f), fontSize = 16.sp)
+                            Spacer(Modifier.width(2.dp))
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
