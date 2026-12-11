@@ -1,5 +1,6 @@
 package com.mb.contact.app.data
 
+import android.content.ContentProviderOperation
 import android.content.Context
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Organization
@@ -144,6 +145,75 @@ object ContactsRepository {
         return if (only.length > 10) only.takeLast(10) else only
     }
 
+    /** Yeniden bağlanması denenmiş WhatsApp ham kişileri (yenileme döngüsü oluşmasın). */
+    private val relinkTried = java.util.Collections.synchronizedSet(HashSet<Long>())
+
+    /**
+     * Yalnızca WhatsApp kaydından oluşan kişiler listeden çıkarılır. Numarası tek bir rehber kişisiyle
+     * eşleşenler (düzenleme / WhatsApp eşitlemesi sonrası kopmuş kayıt) o kişiye yeniden bağlanır.
+     * Okuma ya da yazma başarısız olursa liste yine döner.
+     */
+    private fun hideWhatsAppOnly(context: Context, builders: LinkedHashMap<Long, Builder>) {
+        val waRaws = HashMap<Long, MutableList<Long>>()
+        val ownRaw = HashMap<Long, Long>()
+        val read = runCatching {
+            context.contentResolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.RawContacts._ID,
+                    ContactsContract.RawContacts.CONTACT_ID,
+                    ContactsContract.RawContacts.ACCOUNT_TYPE
+                ),
+                "${ContactsContract.RawContacts.DELETED} = 0", null, null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val raw = c.getLong(0)
+                    val contactId = c.getLong(1)
+                    val type = c.getString(2)
+                    if (type == WA_PACKAGE || type == WA_BUSINESS_PACKAGE) {
+                        waRaws.getOrPut(contactId) { ArrayList() } += raw
+                    } else {
+                        ownRaw.putIfAbsent(contactId, raw)
+                    }
+                }
+            }
+        }
+        if (read.isFailure) return
+
+        val orphans = waRaws.keys.filter { it !in ownRaw }.mapNotNull { builders.remove(it) }
+        if (orphans.isEmpty()) return
+
+        val owners = HashMap<String, MutableSet<Long>>()
+        for (b in builders.values) {
+            if (b.id !in ownRaw) continue
+            for (p in b.phones) owners.getOrPut(dedupeKey(p.digits)) { HashSet() } += b.id
+        }
+        for (orphan in orphans) {
+            val target = orphan.phones
+                .map { dedupeKey(it.digits) }
+                .filter { it.length >= 10 }
+                .flatMap { owners[it].orEmpty() }
+                .toSet()
+                .singleOrNull() ?: continue
+            val main = ownRaw[target] ?: continue
+            val ops = ArrayList<ContentProviderOperation>()
+            for (raw in waRaws[orphan.id].orEmpty()) {
+                if (!relinkTried.add(raw)) continue
+                ops += ContentProviderOperation.newUpdate(ContactsContract.AggregationExceptions.CONTENT_URI)
+                    .withValue(
+                        ContactsContract.AggregationExceptions.TYPE,
+                        ContactsContract.AggregationExceptions.TYPE_KEEP_TOGETHER
+                    )
+                    .withValue(ContactsContract.AggregationExceptions.RAW_CONTACT_ID1, main)
+                    .withValue(ContactsContract.AggregationExceptions.RAW_CONTACT_ID2, raw)
+                    .build()
+            }
+            if (ops.isNotEmpty()) {
+                runCatching { context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops) }
+            }
+        }
+    }
+
     /**
      * Rehberdeki TÜM kişileri (numarası olan/olmayan) üç toplu sorguyla okur:
      * kişiler, telefon numaraları ve yapısal ad (ad/soyad). Ham ad sırasıyla (Türkçe A–Z) döner;
@@ -272,6 +342,7 @@ object ContactsRepository {
                     b.family = c.getString(3)?.trim()?.takeIf { it.isNotEmpty() }
                 }
             }
+            hideWhatsAppOnly(context, builders)
         } catch (e: SecurityException) {
             return@withContext emptyList<Contact>()
         } catch (e: Exception) {
