@@ -367,6 +367,13 @@ fun SettingsScreen(
                 )
                 CardDivider()
                 SwitchRow(
+                    title = "Arama ve iptal titreşimi",
+                    subtitle = "Arama başlatıldığında ve bağlanmadan iptal edildiğinde kısa titreşim verir.",
+                    checked = settings.vibrateOnDial,
+                    onCheckedChange = { onChange(settings.copy(vibrateOnDial = it)) }
+                )
+                CardDivider()
+                SwitchRow(
                     title = "Aramalarda kişi resmini göster",
                     subtitle = "Gelen arama ve konuşma ekranında rehberde kayıtlı resim gösterilir.",
                     checked = settings.showPhotoInCalls,

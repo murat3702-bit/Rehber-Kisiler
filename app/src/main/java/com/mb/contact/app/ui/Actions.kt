@@ -102,6 +102,8 @@ fun dial(context: Context, number: String) {
 
 @SuppressLint("MissingPermission")
 fun placeCall(context: Context, number: String) {
+    // "Arama ve iptal titreşimi" açıksa aramaya geçişte kısa titreşim (kapalıysa CallVibrator vermez).
+    com.mb.contact.app.call.CallVibrator.dialing(context)
     val uri = telUri(number)
     val callIntent = Intent(Intent.ACTION_CALL, uri)
 
