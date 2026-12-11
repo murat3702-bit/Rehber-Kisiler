@@ -59,7 +59,11 @@ data class ContactEditData(
     val company: String,
     val title: String,
     val noteRowId: Long?,
-    val note: String
+    val note: String,
+    /** Ek ad parçaları (ön ek / ikinci ad / son ek); çoğu kişide boştur. */
+    val prefix: String = "",
+    val middle: String = "",
+    val suffix: String = ""
 )
 
 sealed interface EditSaveResult {
@@ -214,7 +218,10 @@ object ContactEditing {
                 }
             }
 
-            val nameRow = rows.firstOrNull { it.mime == StructuredName.CONTENT_ITEM_TYPE }
+            // Listede görünen adı veren ham kişinin ad satırı öncelikli.
+            val nameRawId = displayNameRawId(context, contactId)
+            val nameRows = rows.filter { it.mime == StructuredName.CONTENT_ITEM_TYPE }
+            val nameRow = nameRows.firstOrNull { it.rawId == nameRawId } ?: nameRows.firstOrNull()
             val orgRow = rows.firstOrNull { it.mime == Organization.CONTENT_ITEM_TYPE }
             val noteRow = rows.firstOrNull { it.mime == Note.CONTENT_ITEM_TYPE }
             val birthdayRow = rows.firstOrNull {
@@ -222,11 +229,21 @@ object ContactEditing {
             }
             val target = nameRow?.rawId?.takeIf { it in rawIds } ?: rawIds.firstOrNull()
 
-            // StructuredName: DATA2 = GIVEN_NAME, DATA3 = FAMILY_NAME (metin olarak ayrıca okunur).
+            // StructuredName parçaları metin olarak ayrıca okunur.
             val names = readNameParts(context, nameRow?.dataId)
-            var given = names.first
-            val family = names.second
-            if (given.isBlank() && family.isBlank() && nameRow != null) given = nameRow.d1
+            var given = names.given
+            val family = names.family
+            var suffix = names.suffix
+            val parts = listOf(names.prefix, given, names.middle, family, suffix)
+            if (nameRow != null) {
+                if (parts.all { it.isBlank() }) {
+                    given = nameRow.d1
+                } else {
+                    // Yalnızca görünen adda (DATA1) kalmış kelimeler kaybolmasın: son eke alınır.
+                    val extra = missingWords(nameRow.d1, parts)
+                    if (extra.isNotEmpty()) suffix = listOf(suffix, extra).filter { it.isNotBlank() }.joinToString(" ")
+                }
+            }
 
             var counter = 0L
             fun group(mime: String, keyOf: (String) -> String): List<EditField> {
@@ -264,7 +281,10 @@ object ContactEditing {
                 company = orgRow?.d1?.trim().orEmpty(),
                 title = orgRow?.d4?.trim().orEmpty(),
                 noteRowId = noteRow?.dataId,
-                note = noteRow?.d1.orEmpty()
+                note = noteRow?.d1.orEmpty(),
+                prefix = names.prefix,
+                middle = names.middle,
+                suffix = suffix
             )
         } catch (e: SecurityException) {
             null
@@ -273,23 +293,49 @@ object ContactEditing {
         }
     }
 
-    /** Ad satırının ad / soyad metinleri (DATA2 / DATA3 metin olarak). */
-    private fun readNameParts(context: Context, dataId: Long?): Pair<String, String> {
-        if (dataId == null) return "" to ""
+    private data class NameParts(
+        val prefix: String = "",
+        val given: String = "",
+        val middle: String = "",
+        val family: String = "",
+        val suffix: String = ""
+    )
+
+    /** Ad satırının tüm ad parçaları. */
+    private fun readNameParts(context: Context, dataId: Long?): NameParts {
+        if (dataId == null) return NameParts()
         return try {
             context.contentResolver.query(
                 ContactsContract.Data.CONTENT_URI,
-                arrayOf(StructuredName.GIVEN_NAME, StructuredName.FAMILY_NAME),
+                arrayOf(
+                    StructuredName.PREFIX, StructuredName.GIVEN_NAME, StructuredName.MIDDLE_NAME,
+                    StructuredName.FAMILY_NAME, StructuredName.SUFFIX
+                ),
                 "${ContactsContract.Data._ID} = ?",
                 arrayOf(dataId.toString()),
                 null
             )?.use { c ->
-                if (c.moveToFirst()) (c.getString(0)?.trim().orEmpty() to c.getString(1)?.trim().orEmpty())
-                else "" to ""
-            } ?: ("" to "")
+                if (!c.moveToFirst()) return@use NameParts()
+                fun text(i: Int) = c.getString(i)?.trim().orEmpty()
+                NameParts(text(0), text(1), text(2), text(3), text(4))
+            } ?: NameParts()
         } catch (e: Exception) {
-            "" to ""
+            NameParts()
         }
+    }
+
+    private fun displayNameRawId(context: Context, contactId: Long): Long? = runCatching {
+        context.contentResolver.query(
+            android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId),
+            arrayOf(ContactsContract.Contacts.NAME_RAW_CONTACT_ID), null, null, null
+        )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    }.getOrNull()
+
+    /** [display] içinde olup ad parçalarının hiçbirinde geçmeyen kelimeler. */
+    private fun missingWords(display: String, parts: List<String>): String {
+        fun words(s: String) = s.split(' ', ',').filter { w -> w.any { it.isLetterOrDigit() } }
+        val known = parts.flatMap { words(it) }.map { foldSearch(it.trim('.')) }.toHashSet()
+        return words(display).filter { foldSearch(it.trim('.')) !in known }.joinToString(" ")
     }
 
     /**
@@ -362,20 +408,25 @@ object ContactEditing {
             // ---- Ad
             val given = edited.given.trim()
             val family = edited.family.trim()
-            if (given != orig.given.trim() || family != orig.family.trim()) {
+            val prefix = edited.prefix.trim()
+            val middle = edited.middle.trim()
+            val suffix = edited.suffix.trim()
+            val nameValues = arrayOf(
+                StructuredName.PREFIX to prefix.ifEmpty { null },
+                StructuredName.GIVEN_NAME to given.ifEmpty { null },
+                StructuredName.MIDDLE_NAME to middle.ifEmpty { null },
+                StructuredName.FAMILY_NAME to family.ifEmpty { null },
+                StructuredName.SUFFIX to suffix.ifEmpty { null }
+            )
+            val nameChanged = given != orig.given.trim() || family != orig.family.trim() ||
+                prefix != orig.prefix.trim() || middle != orig.middle.trim() || suffix != orig.suffix.trim()
+            // Değişiklik varsa tüm parçalar birlikte yazılır; sağlayıcı görünen adı hepsinden üretir.
+            if (nameChanged) {
                 val id = orig.nameRowId
                 if (id != null) {
-                    update(
-                        id,
-                        StructuredName.GIVEN_NAME to given.ifEmpty { null },
-                        StructuredName.FAMILY_NAME to family.ifEmpty { null }
-                    )
-                } else if (given.isNotEmpty() || family.isNotEmpty()) {
-                    insert(
-                        StructuredName.CONTENT_ITEM_TYPE,
-                        StructuredName.GIVEN_NAME to given.ifEmpty { null },
-                        StructuredName.FAMILY_NAME to family.ifEmpty { null }
-                    )
+                    update(id, *nameValues)
+                } else if (nameValues.any { it.second != null }) {
+                    insert(StructuredName.CONTENT_ITEM_TYPE, *nameValues)
                 }
             }
 
