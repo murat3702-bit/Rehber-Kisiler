@@ -11,6 +11,20 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+/** Gelen arama ekranındaki kişi resmi görünümü (Ayarlar'da kalıcı). */
+enum class CallAvatarMode(val id: Int) {
+    /** Avatar alanı hiç görünmez. */
+    OFF(0),
+    /** Mevcut boyut (1.0 kat). */
+    NORMAL(1),
+    /** Mevcut boyutun 1.5 katı. */
+    LARGE(2);
+
+    companion object {
+        fun fromId(id: Int?): CallAvatarMode = values().firstOrNull { it.id == id } ?: NORMAL
+    }
+}
+
 data class AppSettings(
     val nameSp: Int = NAME_DEFAULT,
     val phoneSp: Int = PHONE_DEFAULT,
@@ -36,8 +50,8 @@ data class AppSettings(
     val vibrateOnCall: Boolean = true,
     /** Numaraya tıklanıp arama başlatıldığında ve çağrı bağlanmadan iptal edildiğinde kısa titreşim. */
     val vibrateOnDial: Boolean = true,
-    /** Gelen arama ve konuşma ekranında rehberde kayıtlı kişi resmi gösterilsin mi. */
-    val showPhotoInCalls: Boolean = true,
+    /** Gelen arama ekranındaki kişi resmi: Avatar Yok / Normal / Büyük. */
+    val callAvatarMode: CallAvatarMode = CallAvatarMode.NORMAL,
     /** Görüşme kaydı: Aktif (true) ise konuşma ekranında kayıt düğmesi görünür. Varsayılan Pasif. */
     val callRecording: Boolean = false,
     /** Kullanıcının seçtiği kayıt klasörü (SAF ağaç URI'si); boşsa varsayılan klasör kullanılır. */
@@ -80,6 +94,9 @@ data class AppSettings(
     }
 
     /** Her değer kendi aralığına sabitlenmiş kopya (okurken ve kaydederken kullanılır). */
+    /** Konuşma ekranında kişi resmi: "Avatar Yok" dışındaki seçeneklerde (eski ayarla aynı davranış) görünür. */
+    val showPhotoInCalls: Boolean get() = callAvatarMode != CallAvatarMode.OFF
+
     fun clamped(): AppSettings = copy(
         nameSp = clampName(nameSp),
         phoneSp = clampPhone(phoneSp),
@@ -108,7 +125,8 @@ class SettingsRepository(private val context: Context) {
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
         val VIBRATE_ON_CALL = booleanPreferencesKey("vibrate_on_call")
         val VIBRATE_ON_DIAL = booleanPreferencesKey("vibrate_on_dial")
-        val SHOW_PHOTO_IN_CALLS = booleanPreferencesKey("show_photo_in_calls")
+        val SHOW_PHOTO_IN_CALLS = booleanPreferencesKey("show_photo_in_calls") // eski ayar (geçiş için okunur)
+        val CALL_AVATAR_MODE = intPreferencesKey("call_avatar_mode")
         val CALL_RECORDING = booleanPreferencesKey("call_recording")
         val RECORD_FOLDER_URI = stringPreferencesKey("record_folder_uri")
         val RECORD_FOLDER_NAME = stringPreferencesKey("record_folder_name")
@@ -134,7 +152,9 @@ class SettingsRepository(private val context: Context) {
             answerBySwipe = p[Keys.ANSWER_BY_SWIPE] ?: false,
             vibrateOnCall = p[Keys.VIBRATE_ON_CALL] ?: true,
             vibrateOnDial = p[Keys.VIBRATE_ON_DIAL] ?: true,
-            showPhotoInCalls = p[Keys.SHOW_PHOTO_IN_CALLS] ?: true,
+            // Yeni anahtar yoksa eski aç/kapat ayarı korunur: açık -> Normal, kapalı -> Avatar Yok.
+            callAvatarMode = p[Keys.CALL_AVATAR_MODE]?.let { CallAvatarMode.fromId(it) }
+                ?: if (p[Keys.SHOW_PHOTO_IN_CALLS] == false) CallAvatarMode.OFF else CallAvatarMode.NORMAL,
             callRecording = p[Keys.CALL_RECORDING] ?: false,
             recordFolderUri = p[Keys.RECORD_FOLDER_URI].orEmpty(),
             recordFolderName = p[Keys.RECORD_FOLDER_NAME].orEmpty(),
@@ -163,7 +183,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.ANSWER_BY_SWIPE] = s.answerBySwipe
             p[Keys.VIBRATE_ON_CALL] = s.vibrateOnCall
             p[Keys.VIBRATE_ON_DIAL] = s.vibrateOnDial
-            p[Keys.SHOW_PHOTO_IN_CALLS] = s.showPhotoInCalls
+            p[Keys.CALL_AVATAR_MODE] = s.callAvatarMode.id
             p[Keys.CALL_RECORDING] = s.callRecording
             p[Keys.RECORD_FOLDER_URI] = s.recordFolderUri
             p[Keys.RECORD_FOLDER_NAME] = s.recordFolderName
