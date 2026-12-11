@@ -56,6 +56,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -231,23 +233,36 @@ private fun ContactEditorDialog(
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
+    val focusManager = LocalFocusManager.current
+
     fun runSave() {
-        val o = orig ?: return
-        val e = edited() ?: return
-        val hasContent = e.given.isNotBlank() || e.family.isNotBlank() ||
-            e.prefix.isNotBlank() || e.middle.isNotBlank() || e.suffix.isNotBlank() || e.company.isNotBlank() ||
-            e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() } ||
-            e.addresses.any { it.value.isNotBlank() } || e.websites.any { it.value.isNotBlank() }
-        if (!hasContent) {
-            toast("Kaydetmek için bir ad veya numara girin")
-            return
-        }
-        if (e.birthday.isNotBlank() && ContactEditing.birthdayToIso(e.birthday) == null) {
-            toast("Doğum tarihi GG.AA.YYYY biçiminde olmalı (ör. 21.05.1967)")
-            return
-        }
+        // Çift basma: ilk kaydetme bitmeden ikincisi başlamaz.
+        if (saving) return
         saving = true
+        // Klavyede yarım kalan yazım alana işlensin.
+        focusManager.clearFocus()
         scope.launch {
+            withFrameNanos { }
+            val o = orig
+            val e = edited()
+            if (o == null || e == null) {
+                saving = false
+                return@launch
+            }
+            val hasContent = e.given.isNotBlank() || e.family.isNotBlank() ||
+                e.prefix.isNotBlank() || e.middle.isNotBlank() || e.suffix.isNotBlank() || e.company.isNotBlank() ||
+                e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() } ||
+                e.addresses.any { it.value.isNotBlank() } || e.websites.any { it.value.isNotBlank() }
+            if (!hasContent) {
+                toast("Kaydetmek için bir ad veya numara girin")
+                saving = false
+                return@launch
+            }
+            if (e.birthday.isNotBlank() && ContactEditing.birthdayToIso(e.birthday) == null) {
+                toast("Doğum tarihi GG.AA.YYYY biçiminde olmalı (ör. 21.05.1967)")
+                saving = false
+                return@launch
+            }
             val (result, savedId) = if (contact == null) {
                 ContactEditing.create(context.applicationContext, e, newPhoto)
             } else {
@@ -263,25 +278,24 @@ private fun ContactEditorDialog(
             if (ringtoneChanged &&
                 (savedId == null || !ContactRingtone.save(context.applicationContext, savedId, ringtone))
             ) {
-                saving = false
-                if (result == EditSaveResult.Saved) vm.loadContacts()
+                vm.reloadContactsAndWait()
                 // Diğer alanlar yazıldı; düzenleyici güncel veriyle yeniden açılsın diye kapatılır.
                 toast(if (contact == null) "Kişi kaydedildi, zil sesi atanamadı" else "Zil sesi kaydedilemedi")
                 onClose()
                 return@launch
             }
-            saving = false
+            if (result == EditSaveResult.Saved || ringtoneChanged) {
+                vm.reloadContactsAndWait()
+            } else {
+                saving = false
+            }
             when (result) {
                 EditSaveResult.Saved -> {
                     toast("Kişi kaydedildi")
-                    vm.loadContacts()
                     onClose()
                 }
                 EditSaveResult.NoChange -> {
-                    if (ringtoneChanged) {
-                        toast("Kişi kaydedildi")
-                        vm.loadContacts()
-                    }
+                    if (ringtoneChanged) toast("Kişi kaydedildi")
                     onClose()
                 }
                 EditSaveResult.NoPermission ->
