@@ -277,15 +277,53 @@ object ContactEditing {
      * Yeni kayıtlar [ContactEditData.targetRawId] ham kişisine eklenir; WhatsApp ham kişilerine dokunulmaz.
      */
     suspend fun save(context: Context, orig: ContactEditData, edited: ContactEditData): EditSaveResult =
+        write(context, orig, edited, isNew = false, photo = null).first
+
+    /** Yeni kişinin boş başlangıç hâli ([ContactEditData.targetRawId] yalnızca yer tutucudur). */
+    fun blank() = ContactEditData(
+        contactId = 0L, targetRawId = 0L, nameRowId = null, given = "", family = "",
+        phones = emptyList(), emails = emptyList(), addresses = emptyList(), websites = emptyList(),
+        birthdayRowId = null, birthday = "", orgRowId = null, company = "", title = "",
+        noteRowId = null, note = ""
+    )
+
+    /**
+     * Yeni ham kişiyi tüm alanları ve (varsa) fotoğrafıyla tek işlemde ekler.
+     * Başarılıysa ikinci değer yeni kişinin kimliğidir.
+     */
+    suspend fun create(context: Context, edited: ContactEditData, photo: ByteArray?): Pair<EditSaveResult, Long?> =
+        write(context, blank(), edited, isNew = true, photo = photo)
+
+    private suspend fun write(
+        context: Context,
+        orig: ContactEditData,
+        edited: ContactEditData,
+        isNew: Boolean,
+        photo: ByteArray?
+    ): Pair<EditSaveResult, Long?> =
         withContext(Dispatchers.IO) {
-            val raw = orig.targetRawId ?: return@withContext EditSaveResult.NotEditable
+            val raw = orig.targetRawId ?: return@withContext EditSaveResult.NotEditable to null
             val data = ContactsContract.Data.CONTENT_URI
             val ops = ArrayList<ContentProviderOperation>()
+            if (isNew) {
+                // Cihazın yerel hesabı (çoğu telefonda null/null).
+                ops += ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                    .withValue(
+                        ContactsContract.RawContacts.ACCOUNT_TYPE,
+                        ContactsContract.RawContacts.getLocalAccountType(context)
+                    )
+                    .withValue(
+                        ContactsContract.RawContacts.ACCOUNT_NAME,
+                        ContactsContract.RawContacts.getLocalAccountName(context)
+                    )
+                    .build()
+            }
 
             fun insert(mime: String, vararg kv: Pair<String, Any?>) {
                 val b = ContentProviderOperation.newInsert(data)
-                    .withValue(ContactsContract.Data.RAW_CONTACT_ID, raw)
                     .withValue(ContactsContract.Data.MIMETYPE, mime)
+                if (isNew) b.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                else b.withValue(ContactsContract.Data.RAW_CONTACT_ID, raw)
                 kv.forEach { (k, v) -> b.withValue(k, v) }
                 ops += b.build()
             }
@@ -372,7 +410,7 @@ object ContactEditing {
             val birthday = edited.birthday.trim()
             if (birthday != orig.birthday.trim()) {
                 val iso = if (birthday.isEmpty()) null else birthdayToIso(birthday)
-                    ?: return@withContext EditSaveResult.Failed("Doğum tarihi geçersiz")
+                    ?: return@withContext EditSaveResult.Failed("Doğum tarihi geçersiz") to null
                 val id = orig.birthdayRowId
                 when {
                     id != null && iso == null -> delete(id)
@@ -412,14 +450,28 @@ object ContactEditing {
                 }
             }
 
-            if (ops.isEmpty()) return@withContext EditSaveResult.NoChange
+            if (photo != null) {
+                insert(
+                    ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE,
+                    ContactsContract.CommonDataKinds.Photo.PHOTO to photo
+                )
+            }
+
+            if (ops.isEmpty()) return@withContext EditSaveResult.NoChange to null
             try {
-                context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
-                EditSaveResult.Saved
+                val results = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+                val newId = if (isNew) results.firstOrNull()?.uri?.let { contactIdOfRaw(context, it) } else null
+                EditSaveResult.Saved to newId
             } catch (e: SecurityException) {
-                EditSaveResult.NoPermission
+                EditSaveResult.NoPermission to null
             } catch (e: Exception) {
-                EditSaveResult.Failed(e.message)
+                EditSaveResult.Failed(e.message) to null
             }
         }
+
+    private fun contactIdOfRaw(context: Context, rawUri: android.net.Uri): Long? = runCatching {
+        context.contentResolver.query(
+            rawUri, arrayOf(ContactsContract.RawContacts.CONTACT_ID), null, null, null
+        )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    }.getOrNull()
 }
