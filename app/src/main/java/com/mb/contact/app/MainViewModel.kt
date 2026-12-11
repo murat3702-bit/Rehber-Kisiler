@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Engelleme sonucu: sistem listesine mi, yalnızca uygulama içi listeye mi yazıldı. */
 enum class BlockResult { SYSTEM, APP, MIXED }
@@ -308,6 +309,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun ensureCalls() {
         if (!callsRead && callsJob?.isActive != true) loadCalls()
+    }
+
+    /** Rehberi yeniden okur; liste (ve kart sürümü) güncellenene kadar bekler (en çok 5 sn). */
+    suspend fun reloadContactsAndWait() {
+        contactsReloadJob?.cancel()
+        loadContacts()
+        withTimeoutOrNull(5_000) {
+            // Araya başka bir yenileme girerse sonuncusu beklenir.
+            var job: Job?
+            do {
+                job = loadJob
+                job?.join()
+            } while (job !== loadJob)
+            modelJob?.join()
+        }
     }
 
     private fun scheduleContactsReload() {
