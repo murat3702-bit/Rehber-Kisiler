@@ -295,6 +295,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Düzenleyiciden varsayılan numara rehbere yazıldı: eski uygulama içi seçim artık geçersizdir. */
+    fun clearDefaultPhoneOverride(contactId: Long) {
+        phoneOverrides.clear(contactId)
+    }
+
     /** Rehber hiç okunmadıysa (ve okuma sürmüyorsa) okur; aksi halde önbellek kullanılır. */
     fun ensureContacts() {
         if (!contactsRead && loadJob?.isActive != true) loadContacts()
