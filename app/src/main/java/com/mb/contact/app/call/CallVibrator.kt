@@ -27,6 +27,23 @@ object CallVibrator {
         }
     }
 
+    /**
+     * "Arama ve iptal titreşimi" ayarı (Ayarlar). Arayüz (arama başlatma) ve [CallManager] (iptal) aynı
+     * süreçte çalıştığı için ayar akışlarından güncellenen tek bir bellek bayrağı yeterlidir.
+     */
+    @Volatile
+    var dialEnabled: Boolean = true
+
+    /** Numaraya tıklanıp arama başlatılırken çok kısa tek titreşim (ayar kapalıysa vermez). */
+    fun dialing(context: Context) {
+        if (dialEnabled) pulse(context, longArrayOf(0, 50))
+    }
+
+    /** Çağrı bağlanmadan iptal edildiğinde iki çok kısa titreşim (ayar kapalıysa vermez). */
+    fun canceled(context: Context) {
+        if (dialEnabled) pulse(context, longArrayOf(0, 50, 60, 50))
+    }
+
     /** Tek, kısa titreşim. */
     fun answered(context: Context) = pulse(context, longArrayOf(0, 120))
 
