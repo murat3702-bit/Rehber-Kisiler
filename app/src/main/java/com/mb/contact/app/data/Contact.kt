@@ -2,6 +2,7 @@ package com.mb.contact.app.data
 
 import android.content.Context
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import androidx.compose.runtime.Immutable
@@ -81,8 +82,14 @@ data class Contact(
     val givenName: String? = null,
     val familyName: String? = null,
     /** Sıralama ve harf başlığı için kullanılan metin (ada veya soyada göre). */
-    val sortName: String = name
+    val sortName: String = name,
+    /** Şirket ve ünvan (boşsa ""). */
+    val company: String = "",
+    val jobTitle: String = ""
 ) {
+    /** Liste satırında gösterilen "Şirket · Ünvan"; ikisi de boşsa "". */
+    val organizationLine: String = listOf(company, jobTitle).filter { it.isNotBlank() }.joinToString(" · ")
+
     /** Kişinin tüm telefon numaraları (sırasıyla, ilk eleman varsayılan numara). */
     val phoneNumbers: List<String> = phones.map { it.number }
 
@@ -127,6 +134,8 @@ object ContactsRepository {
         var given: String? = null
         var family: String? = null
         var middle: String? = null
+        var company = ""
+        var jobTitle = ""
     }
 
     /** Aynı numaranın farklı yazımlarını (0532..., +90532..., boşluklu) tek kabul etmek için. */
@@ -223,6 +232,25 @@ object ContactsRepository {
                     }
                 }
 
+            // Şirket / ünvan: birincil kayıt önce; ilk dolu kayıt kullanılır.
+            // Okunamazsa liste bu bilgi olmadan devam eder.
+            runCatching {
+                resolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    arrayOf(ContactsContract.Data.CONTACT_ID, Organization.COMPANY, Organization.TITLE),
+                    "${ContactsContract.Data.MIMETYPE} = ?",
+                    arrayOf(Organization.CONTENT_ITEM_TYPE),
+                    "${ContactsContract.Data.IS_SUPER_PRIMARY} DESC, ${ContactsContract.Data._ID} ASC"
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val builder = builders[c.getLong(0)] ?: continue
+                        if (builder.company.isNotEmpty() || builder.jobTitle.isNotEmpty()) continue
+                        builder.company = c.getString(1)?.trim().orEmpty()
+                        builder.jobTitle = c.getString(2)?.trim().orEmpty()
+                    }
+                }
+            }
+
             // 3) Yapısal ad (ad / ikinci ad / soyad): isim biçimi ve soyada göre sıralama için.
             resolver.query(
                 ContactsContract.Data.CONTENT_URI,
@@ -270,7 +298,9 @@ object ContactsRepository {
                 starred = b.starred,
                 displayName = b.name,
                 givenName = given,
-                familyName = b.family
+                familyName = b.family,
+                company = b.company,
+                jobTitle = b.jobTitle
             )
         }
     }
