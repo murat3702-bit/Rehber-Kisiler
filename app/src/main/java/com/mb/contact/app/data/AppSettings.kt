@@ -34,6 +34,8 @@ data class AppSettings(
     val answerBySwipe: Boolean = false,
     /** Görüşme cevaplandığında ve bittiğinde kısa titreşim. */
     val vibrateOnCall: Boolean = true,
+    /** Numaraya tıklanıp arama başlatıldığında ve çağrı bağlanmadan iptal edildiğinde kısa titreşim. */
+    val vibrateOnDial: Boolean = true,
     /** Gelen arama ve konuşma ekranında rehberde kayıtlı kişi resmi gösterilsin mi. */
     val showPhotoInCalls: Boolean = true,
     /** Görüşme kaydı: Aktif (true) ise konuşma ekranında kayıt düğmesi görünür. Varsayılan Pasif. */
@@ -105,6 +107,7 @@ class SettingsRepository(private val context: Context) {
         val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
         val VIBRATE_ON_CALL = booleanPreferencesKey("vibrate_on_call")
+        val VIBRATE_ON_DIAL = booleanPreferencesKey("vibrate_on_dial")
         val SHOW_PHOTO_IN_CALLS = booleanPreferencesKey("show_photo_in_calls")
         val CALL_RECORDING = booleanPreferencesKey("call_recording")
         val RECORD_FOLDER_URI = stringPreferencesKey("record_folder_uri")
@@ -130,6 +133,7 @@ class SettingsRepository(private val context: Context) {
             lastNameFirst = p[Keys.LAST_NAME_FIRST] ?: false,
             answerBySwipe = p[Keys.ANSWER_BY_SWIPE] ?: false,
             vibrateOnCall = p[Keys.VIBRATE_ON_CALL] ?: true,
+            vibrateOnDial = p[Keys.VIBRATE_ON_DIAL] ?: true,
             showPhotoInCalls = p[Keys.SHOW_PHOTO_IN_CALLS] ?: true,
             callRecording = p[Keys.CALL_RECORDING] ?: false,
             recordFolderUri = p[Keys.RECORD_FOLDER_URI].orEmpty(),
@@ -158,6 +162,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.LAST_NAME_FIRST] = s.lastNameFirst
             p[Keys.ANSWER_BY_SWIPE] = s.answerBySwipe
             p[Keys.VIBRATE_ON_CALL] = s.vibrateOnCall
+            p[Keys.VIBRATE_ON_DIAL] = s.vibrateOnDial
             p[Keys.SHOW_PHOTO_IN_CALLS] = s.showPhotoInCalls
             p[Keys.CALL_RECORDING] = s.callRecording
             p[Keys.RECORD_FOLDER_URI] = s.recordFolderUri
