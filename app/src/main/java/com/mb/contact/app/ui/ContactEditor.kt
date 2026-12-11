@@ -91,8 +91,13 @@ object ContactEditorState {
     var creating by mutableStateOf(false)
         private set
 
-    fun openNew() {
+    /** Yeni kişide telefon alanına önceden doldurulacak numara. */
+    var initialNumber = ""
+        private set
+
+    fun openNew(number: String = "") {
         PhoneFormatHook.arm()
+        initialNumber = number
         target = null
         creating = true
     }
@@ -174,6 +179,11 @@ private fun ContactEditorDialog(
     LaunchedEffect(contact?.id) {
         if (contact == null) {
             orig = ContactEditing.blank()
+            val number = ContactEditorState.initialNumber
+            if (number.isNotBlank()) {
+                phones.clear()
+                phones.add(EditField(0L, emptyList(), number, Phone.TYPE_MOBILE, null))
+            }
             return@LaunchedEffect
         }
         origRingtone = ContactRingtone.load(context, contact.id)

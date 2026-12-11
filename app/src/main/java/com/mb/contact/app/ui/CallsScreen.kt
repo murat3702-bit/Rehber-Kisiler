@@ -476,7 +476,7 @@ fun CallsScreen(
                 if (contact != null) {
                     editContact(context, contact)
                 } else {
-                    addContactWithNumber(context, g.latest.number)
+                    ContactEditorState.openNew(g.latest.number)
                 }
             },
             onDelete = {
@@ -638,20 +638,6 @@ private fun CallGroupRow(
 // ---------------------------------------------------------------------------------------------
 // Uzun basma menüsü: Engelle · Rehbere ekle · Sil
 // ---------------------------------------------------------------------------------------------
-
-/** Yeni kişi ekleme ekranını numara dolu olarak açar. */
-private fun addContactWithNumber(context: Context, number: String) {
-    com.mb.contact.app.data.PhoneFormatHook.arm()
-    val intent = Intent(android.provider.ContactsContract.Intents.Insert.ACTION).apply {
-        type = android.provider.ContactsContract.RawContacts.CONTENT_TYPE
-        putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, number)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Toast.makeText(context, "Rehber uygulaması bulunamadı", Toast.LENGTH_SHORT).show()
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
