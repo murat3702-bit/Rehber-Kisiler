@@ -158,9 +158,33 @@ object ContactEditing {
     )
 
     /** Kişiyi okur (IO). Okunamazsa null. */
-    suspend fun load(context: Context, contactId: Long): ContactEditData? = withContext(Dispatchers.IO) {
+    suspend fun load(
+        context: Context,
+        requestedContactId: Long,
+        lookupKey: String? = null
+    ): ContactEditData? = withContext(Dispatchers.IO) {
         try {
             val resolver = context.contentResolver
+            // WhatsApp eşitlemesi kişileri yeniden birleştirip CONTACT_ID'yi değiştirebilir; eski kimlik
+            // artık geçerli değilse kalıcı LOOKUP_KEY ile güncel kişiye ulaşılır.
+            val contactId = resolveContactId(context, requestedContactId, lookupKey)
+
+            // Düzenlenebilir ham kişiler: silinmemiş ve WhatsApp'a ait olmayan kayıtlar (yerel / Google vb.).
+            // Veriler yalnızca bunlardan okunur; böylece düzenleme hedefi hiçbir zaman WhatsApp olmaz.
+            val rawIds = ArrayList<Long>()
+            resolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE),
+                "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+                arrayOf(contactId.toString()),
+                "${ContactsContract.RawContacts._ID} ASC"
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getString(1) !in readOnlyAccounts) rawIds += c.getLong(0)
+                }
+            }
+            val editableRaws = rawIds.toHashSet()
+
             val rows = ArrayList<RawRow>()
             val mimes = arrayOf(
                 StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE,
@@ -187,7 +211,7 @@ object ContactEditing {
                 "${ContactsContract.Data._ID} ASC"
             )?.use { c ->
                 while (c.moveToNext()) {
-                    if (c.getString(8) in readOnlyAccounts) continue
+                    if (c.getLong(1) !in editableRaws) continue
                     val d2 = try { c.getInt(4) } catch (e: Exception) { 0 }
                     rows += RawRow(
                         dataId = c.getLong(0),
@@ -204,20 +228,6 @@ object ContactEditing {
                 }
             }
 
-            // Yazılabilir ham kişiler (WhatsApp hariç, silinmemiş).
-            val rawIds = ArrayList<Long>()
-            resolver.query(
-                ContactsContract.RawContacts.CONTENT_URI,
-                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE),
-                "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
-                arrayOf(contactId.toString()),
-                "${ContactsContract.RawContacts._ID} ASC"
-            )?.use { c ->
-                while (c.moveToNext()) {
-                    if (c.getString(1) !in readOnlyAccounts) rawIds += c.getLong(0)
-                }
-            }
-
             // Listede görünen adı veren ham kişinin ad satırı öncelikli.
             val nameRawId = displayNameRawId(context, contactId)
             val nameRows = rows.filter { it.mime == StructuredName.CONTENT_ITEM_TYPE }
@@ -227,7 +237,11 @@ object ContactEditing {
             val birthdayRow = rows.firstOrNull {
                 it.mime == Event.CONTENT_ITEM_TYPE && it.d2 == Event.TYPE_BIRTHDAY && it.d1.isNotBlank()
             }
-            val target = nameRow?.rawId?.takeIf { it in rawIds } ?: rawIds.firstOrNull()
+            // Hedef: ad satırını taşıyan düzenlenebilir ham kişi; yoksa veri taşıyan ilk düzenlenebilir
+            // ham kişi; o da yoksa ilk düzenlenebilir ham kişi. Hiçbiri yoksa null (salt WhatsApp).
+            val target = nameRow?.rawId?.takeIf { it in editableRaws }
+                ?: rawIds.firstOrNull { id -> rows.any { it.rawId == id } }
+                ?: rawIds.firstOrNull()
 
             // StructuredName parçaları metin olarak ayrıca okunur.
             val names = readNameParts(context, nameRow?.dataId)
@@ -292,6 +306,69 @@ object ContactEditing {
             null
         }
     }
+
+    /** [contactId] hâlâ geçerli (silinmemiş ham kişisi olan) bir kişiyse onu; değilse LOOKUP_KEY ile güncelini döndürür. */
+    private fun resolveContactId(context: Context, contactId: Long, lookupKey: String?): Long {
+        val resolver = context.contentResolver
+        fun alive(id: Long): Boolean = runCatching {
+            resolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID),
+                "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+                arrayOf(id.toString()), null
+            )?.use { it.moveToFirst() } == true
+        }.getOrDefault(false)
+        if (alive(contactId)) return contactId
+        if (lookupKey.isNullOrEmpty()) return contactId
+        return runCatching {
+            ContactsContract.Contacts.getLookupUri(contactId, lookupKey)
+                ?.let { ContactsContract.Contacts.lookupContact(resolver, it) }
+                ?.lastPathSegment?.toLongOrNull()
+        }.getOrNull() ?: contactId
+    }
+
+    /** [deleteContact] sonucu. */
+    sealed interface DeleteResult {
+        data object Deleted : DeleteResult
+        /** Kişi yalnızca WhatsApp'ın yönettiği kayıtlardan oluşuyor; rehberden silinmez. */
+        data object WhatsAppOnly : DeleteResult
+        data object Failed : DeleteResult
+    }
+
+    /**
+     * Kişiyi siler. Yalnızca düzenlenebilir (WhatsApp'a ait olmayan) ham kişiler silinir; WhatsApp'ın
+     * sistemce yönetilen ham kişilerine dokunulmaz. Kişi yalnızca WhatsApp kaydından oluşuyorsa hiçbir
+     * şey silinmez. Böylece aynı kişiye (veya yeniden birleşen başka bir kişiye) ait asıl kayıt zarar görmez.
+     */
+    suspend fun deleteContact(context: Context, contactId: Long, lookupKey: String?): DeleteResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val resolver = context.contentResolver
+                val id = resolveContactId(context, contactId, lookupKey)
+                val editable = ArrayList<Long>()
+                resolver.query(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE),
+                    "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+                    arrayOf(id.toString()), null
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        if (c.getString(1) !in readOnlyAccounts) editable += c.getLong(0)
+                    }
+                }
+                if (editable.isEmpty()) return@withContext DeleteResult.WhatsAppOnly
+                val ops = ArrayList<ContentProviderOperation>()
+                for (raw in editable) {
+                    ops += ContentProviderOperation.newDelete(
+                        android.content.ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, raw)
+                    ).build()
+                }
+                resolver.applyBatch(ContactsContract.AUTHORITY, ops)
+                DeleteResult.Deleted
+            } catch (e: Exception) {
+                DeleteResult.Failed
+            }
+        }
 
     private data class NameParts(
         val prefix: String = "",
