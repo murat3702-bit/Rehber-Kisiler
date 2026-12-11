@@ -190,7 +190,7 @@ object ContactEditing {
             val resolver = context.contentResolver
             // WhatsApp eşitlemesi kişileri yeniden birleştirip CONTACT_ID'yi değiştirebilir; eski kimlik
             // artık geçerli değilse kalıcı LOOKUP_KEY ile güncel kişiye ulaşılır.
-            val contactId = resolveContactId(context, requestedContactId, lookupKey)
+            val contactId = resolveEditableContactId(context, requestedContactId, lookupKey)
 
             // Düzenlenebilir ham kişiler: silinmemiş ve WhatsApp'a ait olmayan kayıtlar (yerel / Google vb.).
             // Veriler yalnızca bunlardan okunur; böylece düzenleme hedefi hiçbir zaman WhatsApp olmaz.
@@ -368,6 +368,34 @@ object ContactEditing {
         }.getOrNull() ?: contactId
     }
 
+    /**
+     * Düzenleme için güncel kişiyi bulur. Eski [contactId] hâlâ var ama yalnızca WhatsApp kaydı kalmışsa
+     * (kişi bölünmüş olabilir) kalıcı LOOKUP_KEY ile ulaşılan kişi, düzenlenebilir ham kişi taşıyorsa o seçilir.
+     * Silme bu işlevi KULLANMAZ: silme hiçbir zaman başka bir kişiye atlamaz.
+     */
+    private fun resolveEditableContactId(context: Context, contactId: Long, lookupKey: String?): Long {
+        fun hasEditable(id: Long): Boolean = runCatching {
+            context.contentResolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts.ACCOUNT_TYPE),
+                "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+                arrayOf(id.toString()), null
+            )?.use { c ->
+                var found = false
+                while (c.moveToNext()) if (c.getString(0) !in readOnlyAccounts) { found = true; break }
+                found
+            } == true
+        }.getOrDefault(false)
+        if (hasEditable(contactId)) return contactId
+        val viaLookup = if (lookupKey.isNullOrEmpty()) null else runCatching {
+            ContactsContract.Contacts.getLookupUri(contactId, lookupKey)
+                ?.let { ContactsContract.Contacts.lookupContact(context.contentResolver, it) }
+                ?.lastPathSegment?.toLongOrNull()
+        }.getOrNull()
+        if (viaLookup != null && hasEditable(viaLookup)) return viaLookup
+        return resolveContactId(context, contactId, lookupKey)
+    }
+
     /** [deleteContact] sonucu. */
     sealed interface DeleteResult {
         data object Deleted : DeleteResult
@@ -523,6 +551,12 @@ object ContactEditing {
                     .build()
             }
 
+            // Her kayıtta (yalnızca ad değişince değil): Android veri değişince ham kişileri yeniden
+            // birleştirirken karışık kaydı (rehber + WhatsApp) bölüp ikinci bir kişi gösterebilir.
+            // Bunu önlemek için kişinin tüm ham kişileri "birlikte tut" olarak işaretlenir.
+            val beforeRaws = if (isNew) emptyList() else rawIdsOf(context, orig.contactId)
+            if (!isNew) ops += keepTogetherOps(raw, beforeRaws)
+
             // ---- Ad
             val given = edited.given.trim()
             val family = edited.family.trim()
@@ -540,9 +574,7 @@ object ContactEditing {
                 prefix != orig.prefix.trim() || middle != orig.middle.trim() || suffix != orig.suffix.trim()
             // Değişiklik varsa tüm parçalar birlikte yazılır; sağlayıcı görünen adı hepsinden üretir.
             if (nameChanged) {
-                // İsim değişince Android bağlı kayıtları ayırıp ikinci bir kişi gösterebilir.
                 if (!isNew) {
-                    keepTogether(context, orig.contactId, raw, ops)
                     // Aynı eski adı taşıyan diğer (yazılabilir) kopyalar da güncellenir.
                     orig.nameRowId?.let { id -> sameNameRows(context, orig.contactId, id) }
                         ?.forEach { update(it, *nameValues) }
@@ -724,6 +756,8 @@ object ContactEditing {
             try {
                 val results = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
                 val newId = if (isNew) results.firstOrNull()?.uri?.let { contactIdOfRaw(context, it) } else null
+                // Güvence: kayıttan sonra ham kişiler yine de ayrıldıysa yeniden birleştirilir.
+                if (!isNew) rejoinIfSplit(context, beforeRaws, raw)
                 EditSaveResult.Saved to newId
             } catch (e: android.content.OperationApplicationException) {
                 EditSaveResult.Failed("kayıt bu sırada değişmiş, ekranı kapatıp yeniden açın") to null
@@ -734,24 +768,24 @@ object ContactEditing {
             }
         }
 
-    /** Kişiyi oluşturan tüm ham kayıtları "birlikte tut" olarak işaretler (verilerine dokunmaz). */
-    private fun keepTogether(
-        context: Context,
-        contactId: Long,
-        mainRawId: Long,
-        ops: ArrayList<ContentProviderOperation>
-    ) {
-        val others = ArrayList<Long>()
-        context.contentResolver.query(
-            ContactsContract.RawContacts.CONTENT_URI,
-            arrayOf(ContactsContract.RawContacts._ID),
-            "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
-            arrayOf(contactId.toString()), null
-        )?.use { c ->
-            while (c.moveToNext()) if (c.getLong(0) != mainRawId) others += c.getLong(0)
+    /** Kişiyi oluşturan silinmemiş tüm ham kişilerin kimlikleri (WhatsApp dahil). */
+    private fun rawIdsOf(context: Context, contactId: Long): List<Long> {
+        val out = ArrayList<Long>()
+        runCatching {
+            context.contentResolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID),
+                "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+                arrayOf(contactId.toString()), null
+            )?.use { c -> while (c.moveToNext()) out += c.getLong(0) }
         }
-        for (other in others) {
-            ops += ContentProviderOperation.newUpdate(ContactsContract.AggregationExceptions.CONTENT_URI)
+        return out
+    }
+
+    /** [mainRawId] ile [raws] içindeki diğer ham kişileri "birlikte tut" olarak işaretler (verilerine dokunmaz). */
+    private fun keepTogetherOps(mainRawId: Long, raws: List<Long>): List<ContentProviderOperation> =
+        raws.filter { it != mainRawId }.map { other ->
+            ContentProviderOperation.newUpdate(ContactsContract.AggregationExceptions.CONTENT_URI)
                 .withValue(
                     ContactsContract.AggregationExceptions.TYPE,
                     ContactsContract.AggregationExceptions.TYPE_KEEP_TOGETHER
@@ -759,6 +793,26 @@ object ContactEditing {
                 .withValue(ContactsContract.AggregationExceptions.RAW_CONTACT_ID1, mainRawId)
                 .withValue(ContactsContract.AggregationExceptions.RAW_CONTACT_ID2, other)
                 .build()
+        }
+
+    /** Kayıt öncesi aynı kişide olan ham kişiler artık farklı kişilere dağıldıysa tekrar birleştirir. */
+    private fun rejoinIfSplit(context: Context, raws: List<Long>, mainRawId: Long) {
+        if (raws.size < 2) return
+        runCatching {
+            val owners = HashSet<Long>()
+            for (r in raws) {
+                context.contentResolver.query(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    arrayOf(ContactsContract.RawContacts.CONTACT_ID),
+                    "${ContactsContract.RawContacts._ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+                    arrayOf(r.toString()), null
+                )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) owners += c.getLong(0) }
+            }
+            if (owners.size > 1) {
+                context.contentResolver.applyBatch(
+                    ContactsContract.AUTHORITY, ArrayList(keepTogetherOps(mainRawId, raws))
+                )
+            }
         }
     }
 
