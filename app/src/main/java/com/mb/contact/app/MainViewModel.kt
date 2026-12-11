@@ -183,6 +183,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refreshView()
             // Her değişiklik anında ekrana yansır, arka planda kalıcı olarak yazılır.
             _settings.filterNotNull().distinctUntilChanged().collectLatest {
+                com.mb.contact.app.call.CallVibrator.dialEnabled = it.vibrateOnDial
                 settingsRepo.save(it)
             }
         }
