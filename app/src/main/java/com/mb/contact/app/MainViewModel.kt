@@ -554,6 +554,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isFavorite(id: Long): Boolean = id in favoriteIds
 
+    /** Kişinin CONTACT_ID'si yeniden birleşme yüzünden değiştiyse favori kaydı yeni kimliğe taşınır. */
+    fun migrateContactId(oldId: Long, newId: Long) {
+        if (oldId == newId || oldId !in favoriteIds || newId in favoriteIds) return
+        updateFavorites(favoriteIds.map { if (it == oldId) newId else it })
+    }
+
     /** Favori durumunu değiştirir; yeni favori listenin en altına eklenir. Yeni durumu döndürür. */
     fun toggleFavorite(id: Long): Boolean {
         val nowFavorite = id !in favoriteIds

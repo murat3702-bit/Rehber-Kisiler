@@ -126,6 +126,7 @@ import com.mb.contact.app.MainViewModel
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.Contact
 import com.mb.contact.app.data.ContactDetails
+import com.mb.contact.app.data.ContactEditing
 import com.mb.contact.app.data.ContactPhoto
 import com.mb.contact.app.data.ContactRingtone
 import com.mb.contact.app.data.ContactEntry
@@ -169,6 +170,7 @@ fun ContactsTab(
     var hasPermission by remember { mutableStateOf(isGranted(context, CONTACTS_PERMISSION)) }
     var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedLookup by rememberSaveable { mutableStateOf<String?>(null) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     // Tuş takımındaki büyüteçten gelindiyse arama kutusu doğrudan açılır (tek seferlik istek).
@@ -224,17 +226,23 @@ fun ContactsTab(
 
     // Detay sayfasındaki kişi, rehber yenilendikçe güncel kayıttan çözülür.
     val contacts = vm.contacts
-    val selected: Contact? = remember(contacts, selectedId, selectedKey) {
+    // Kimlik (CONTACT_ID) yeniden birleşme sonrası değişebilir; kalıcı LOOKUP_KEY ile de eşleştirilir.
+    val selected: Contact? = remember(contacts, selectedId, selectedKey, selectedLookup) {
         val id = selectedId
         if (id == null) null
-        else contacts.firstOrNull { it.key == selectedKey } ?: contacts.firstOrNull { it.id == id }
+        else contacts.firstOrNull { it.key == selectedKey }
+            ?: contacts.firstOrNull { it.id == id }
+            ?: selectedLookup?.let { lk -> contacts.firstOrNull { it.lookupKey == lk } }
     }
     LaunchedEffect(selected, vm.contactsLoaded) {
         if (selected != null) {
             selectedKey = selected.key
+            selectedId = selected.id
+            selectedLookup = selected.lookupKey
         } else if (selectedId != null && vm.contactsLoaded) {
             selectedId = null
             selectedKey = null
+            selectedLookup = null
         }
     }
 
@@ -260,19 +268,22 @@ fun ContactsTab(
 
     fun deleteContact(c: Contact) {
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val uri = c.lookupKey?.let { ContactsContract.Contacts.getLookupUri(c.id, it) }
-                        ?: ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, c.id)
-                    context.contentResolver.delete(uri, null, null) > 0
-                }.getOrDefault(false)
-            }
+            // Yalnızca düzenlenebilir (WhatsApp'a ait olmayan) ham kişiler silinir; WhatsApp kayıtlarına dokunulmaz.
+            val result = ContactEditing.deleteContact(context.applicationContext, c.id, c.lookupKey)
+            val ok = result == ContactEditing.DeleteResult.Deleted
             if (ok) {
                 if (c.id in vm.favoriteIds) vm.toggleFavorite(c.id)
                 vm.loadContacts()
             }
             Toast.makeText(
-                context, if (ok) "${c.name} silindi" else "Kişi silinemedi", Toast.LENGTH_SHORT
+                context,
+                when (result) {
+                    ContactEditing.DeleteResult.Deleted -> "${c.name} silindi"
+                    ContactEditing.DeleteResult.WhatsAppOnly ->
+                        "Bu kişi yalnızca WhatsApp kaydı içeriyor; rehberden silinemez"
+                    ContactEditing.DeleteResult.Failed -> "Kişi silinemedi"
+                },
+                Toast.LENGTH_SHORT
             ).show()
         }
     }
@@ -349,6 +360,7 @@ fun ContactsTab(
                     onSelect = {
                         selectedId = it.id
                         selectedKey = it.key
+                        selectedLookup = it.lookupKey
                     },
                     onToggleFavorite = onToggleFavorite,
                     onStartFavEdit = { startFavoriteSorting() },
@@ -476,6 +488,7 @@ fun ContactsTab(
             onDismiss = {
                 selectedId = null
                 selectedKey = null
+                selectedLookup = null
             }
         )
     }

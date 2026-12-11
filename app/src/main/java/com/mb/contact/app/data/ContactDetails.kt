@@ -172,7 +172,8 @@ private class DetailsBuilder {
         emails = emails.distinctBy { it.value.lowercase(TR) },
         addresses = addresses.distinctBy { it.value },
         events = events.distinctBy { it.label + "|" + it.value },
-        organizations = orgs.distinctBy { it.value },
+        // Boşluk / büyük-küçük harf farkı olan aynı "Şirket · Unvan" satırları tek gösterilir.
+        organizations = orgs.distinctBy { foldSearch(it.value.replace(Regex("\\s+"), " ").trim()) },
         notes = notes.distinct(),
         // Normal WhatsApp, Business'tan önce gelsin.
         whatsapp = whatsapp
@@ -297,7 +298,8 @@ object ContactDetailsRepository {
                             }
                             b.events += DetailItem(formatEventDate(d1), label)
                         }
-                        Organization.CONTENT_ITEM_TYPE -> {
+                        Organization.CONTENT_ITEM_TYPE -> if (c.getString(6) !in WA_ACCOUNT_TYPES) {
+                            // WhatsApp ham kişilerinin (düzenlenemeyen) şirket satırları karta alınmaz.
                             // DATA1 = şirket, DATA4 = unvan
                             val text = listOf(d1, d4).filter { it.isNotEmpty() }.joinToString(" · ")
                             if (text.isNotEmpty()) b.orgs += DetailItem(text, null)

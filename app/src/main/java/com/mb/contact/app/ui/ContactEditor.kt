@@ -196,7 +196,7 @@ private fun ContactEditorDialog(
         }
         origRingtone = ContactRingtone.load(context, contact.id)
         ringtone = origRingtone
-        val d = ContactEditing.load(context, contact.id)
+        val d = ContactEditing.load(context, contact.id, contact.lookupKey)
         if (d == null) {
             loadFailed = true
             return@LaunchedEffect
@@ -266,9 +266,11 @@ private fun ContactEditorDialog(
             val (result, savedId) = if (contact == null) {
                 ContactEditing.create(context.applicationContext, e, newPhoto)
             } else {
-                ContactEditing.save(context.applicationContext, o, e) to contact.id
+                ContactEditing.save(context.applicationContext, o, e) to o.contactId
             }
             // Varsayılan numara düzenleyiciden rehbere yazıldı: eski uygulama içi seçim geçersiz.
+            // Kayıt sırasında CONTACT_ID değiştiyse (yeniden birleşme) favori yeni kimliğe taşınır.
+            if (contact != null) vm.migrateContactId(contact.id, o.contactId)
             if (contact != null && result == EditSaveResult.Saved && ContactEditing.defaultPhoneChanged(o, e)) {
                 vm.clearDefaultPhoneOverride(contact.id)
             }

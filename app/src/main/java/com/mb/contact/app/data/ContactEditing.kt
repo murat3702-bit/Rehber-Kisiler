@@ -63,7 +63,11 @@ data class ContactEditData(
     /** Ek ad parçaları (ön ek / ikinci ad / son ek); çoğu kişide boştur. */
     val prefix: String = "",
     val middle: String = "",
-    val suffix: String = ""
+    val suffix: String = "",
+    /** Hedef ham kişide, düzenleyicide gösterilen şirket satırının yanında kalmış fazla Organization satırları. */
+    val extraOrgRowIds: List<Long> = emptyList(),
+    /** Diğer düzenlenebilir ham kişilerdeki Organization satırları (kayıtta aynı değere eşitlenir). */
+    val siblingOrgRowIds: List<Long> = emptyList()
 )
 
 sealed interface EditSaveResult {
@@ -232,7 +236,6 @@ object ContactEditing {
             val nameRawId = displayNameRawId(context, contactId)
             val nameRows = rows.filter { it.mime == StructuredName.CONTENT_ITEM_TYPE }
             val nameRow = nameRows.firstOrNull { it.rawId == nameRawId } ?: nameRows.firstOrNull()
-            val orgRow = rows.firstOrNull { it.mime == Organization.CONTENT_ITEM_TYPE }
             val noteRow = rows.firstOrNull { it.mime == Note.CONTENT_ITEM_TYPE }
             val birthdayRow = rows.firstOrNull {
                 it.mime == Event.CONTENT_ITEM_TYPE && it.d2 == Event.TYPE_BIRTHDAY && it.d1.isNotBlank()
@@ -242,6 +245,13 @@ object ContactEditing {
             val target = nameRow?.rawId?.takeIf { it in editableRaws }
                 ?: rawIds.firstOrNull { id -> rows.any { it.rawId == id } }
                 ?: rawIds.firstOrNull()
+
+            // Şirket / unvan: hedef ham kişideki ilk Organization satırı gösterilir; diğerleri (eski/fazla
+            // değerler) kayıtta bununla tutarlı hâle getirilir.
+            val orgRows = rows.filter { it.mime == Organization.CONTENT_ITEM_TYPE }
+            val orgRow = orgRows.firstOrNull { it.rawId == target } ?: orgRows.firstOrNull()
+            val extraOrgIds = orgRows.filter { it !== orgRow && it.rawId == orgRow?.rawId }.map { it.dataId }
+            val siblingOrgIds = orgRows.filter { it !== orgRow && it.rawId != orgRow?.rawId }.map { it.dataId }
 
             // StructuredName parçaları metin olarak ayrıca okunur.
             val names = readNameParts(context, nameRow?.dataId)
@@ -298,7 +308,9 @@ object ContactEditing {
                 note = noteRow?.d1.orEmpty(),
                 prefix = names.prefix,
                 middle = names.middle,
-                suffix = suffix
+                suffix = suffix,
+                extraOrgRowIds = extraOrgIds,
+                siblingOrgRowIds = siblingOrgIds
             )
         } catch (e: SecurityException) {
             null
@@ -611,22 +623,31 @@ object ContactEditing {
             }
 
             // ---- Şirket / unvan
+            // Aynı kişide birden çok Organization satırı olabilir (ör. "Taksi" ve "Taksici"). Düzenleyici tek
+            // değer gösterdiği için kayıtta hepsi bu değerle tutarlı hâle getirilir: hedef ham kişideki
+            // fazla satırlar silinir, diğer ham kişilerdekiler aynı değere güncellenir.
             val company = edited.company.trim()
             val title = edited.title.trim()
-            if (company != orig.company || title != orig.title) {
+            val hasExtraOrgs = orig.extraOrgRowIds.isNotEmpty() || orig.siblingOrgRowIds.isNotEmpty()
+            if (company != orig.company || title != orig.title || hasExtraOrgs) {
                 val id = orig.orgRowId
+                val orgValues = arrayOf(
+                    Organization.COMPANY to company.ifEmpty { null },
+                    Organization.TITLE to title.ifEmpty { null }
+                )
                 when {
-                    id != null && company.isEmpty() && title.isEmpty() -> delete(id)
-                    id != null -> update(
-                        id,
-                        Organization.COMPANY to company.ifEmpty { null },
-                        Organization.TITLE to title.ifEmpty { null }
-                    )
-                    company.isNotEmpty() || title.isNotEmpty() -> insert(
-                        Organization.CONTENT_ITEM_TYPE,
-                        Organization.COMPANY to company.ifEmpty { null },
-                        Organization.TITLE to title.ifEmpty { null }
-                    )
+                    id != null && company.isEmpty() && title.isEmpty() -> {
+                        delete(id)
+                        orig.extraOrgRowIds.forEach { delete(it) }
+                        orig.siblingOrgRowIds.forEach { delete(it) }
+                    }
+                    id != null -> {
+                        update(id, *orgValues)
+                        orig.extraOrgRowIds.forEach { delete(it) }
+                        orig.siblingOrgRowIds.forEach { update(it, *orgValues) }
+                    }
+                    company.isNotEmpty() || title.isNotEmpty() ->
+                        insert(Organization.CONTENT_ITEM_TYPE, *orgValues)
                 }
             }
 
