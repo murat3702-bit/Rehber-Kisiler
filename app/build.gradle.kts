@@ -11,8 +11,8 @@ android {
         applicationId = "com.mb.contact.app"
         minSdk = 33
         targetSdk = 34
-        versionCode = 109
-        versionName = "2.09"
+        versionCode = 110
+        versionName = "2.10"
 
         // Çıktı dosyalarının ön adını "rehber" yapar (rehber-release.apk / rehber-debug.apk)
         base.archivesName.set("rehber")
