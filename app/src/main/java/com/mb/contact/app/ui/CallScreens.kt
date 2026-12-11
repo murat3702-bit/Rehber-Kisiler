@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mb.contact.app.data.AppSettings
+import com.mb.contact.app.data.CallAvatarMode
 import com.mb.contact.app.data.CallEntry
 import com.mb.contact.app.data.normalizePhone
 import kotlinx.coroutines.delay
@@ -94,6 +96,9 @@ private val AccentGreen = Color(0xFF4ADE80)
 
 /** Arama ekranlarındaki kişi resmi boyutu (gelen arama ve konuşma ekranı aynı). */
 private val CallAvatarSize = 112.dp
+
+/** Gelen arama ekranında "Büyük" seçeneği: mevcut boyutun tam 1.5 katı. */
+private val CallAvatarLargeSize = CallAvatarSize * 1.5f
 
 // Gelen arama düğmeleri: dolu renkli daire + beyaz ahize + ince yarı saydam gri halka.
 private val IncomingAnswerGreen = Color(0xFF4FA96A)
@@ -173,113 +178,143 @@ fun IncomingCallScreen(
             listOf(Color(0xFF000000), Color(0xFF0E1A2B), Color(0xFF1B2D4A), Color(0xFF2A1D3F))
         )
     }
-    Column(
+    val mode = settings.callAvatarMode
+    val large = mode == CallAvatarMode.LARGE
+    val showAvatar = mode != CallAvatarMode.OFF
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.size(16.dp))
-
-        // Üst: HD rozeti + "Gelen arama"
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.White)
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            ) {
-                Text("HD", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.Black)
-            }
-            Spacer(Modifier.width(8.dp))
-            Text("Gelen arama", fontSize = 18.sp, color = Color.White)
+        // Büyük avatar: alttaki/üstteki sabit öğelere yer kalacak şekilde, dar ekranlarda üst sınırı daralır.
+        val gapAfterBadge = if (large) 20.dp else 28.dp
+        val gapAfterAvatar = if (large) 20.dp else 16.dp
+        val gapBeforeButtons = if (large) 16.dp else 28.dp
+        val avatarSize = if (large) {
+            val nameBlock = (settings.nameSp * 1.3f * 2).dp +
+                (if (party.number.isNotBlank()) (settings.phoneSp * 1.35f).dp else 0.dp)
+            val swipeBlock = if (settings.answerBySwipe) 40.dp else 0.dp
+            // üst boşluk + HD satırı + boşluklar + isim/numara + son arama + (kaydırma metni) + düğmeler + Mesaj gönder
+            val fixed = 16.dp + 24.dp + gapAfterBadge + gapAfterAvatar + nameBlock +
+                8.dp + 60.dp + gapBeforeButtons + swipeBlock + 100.dp + 20.dp + 56.dp + 8.dp
+            (maxHeight - fixed).coerceIn(CallAvatarSize, CallAvatarLargeSize)
+        } else {
+            CallAvatarSize
         }
 
-        Spacer(Modifier.size(28.dp))
-
-        // Kayıtlı resim varsa ve ayar açıksa resim; değilse aynı boyutta kişi ikonu.
-        Avatar(
-            name = party.name,
-            photoUri = if (settings.showPhotoInCalls) party.photoUri else null,
-            size = CallAvatarSize,
-            highRes = true
-        )
-        Spacer(Modifier.size(16.dp))
-        Text(
-            displayPhone(party.name),
-            fontSize = settings.nameSp.sp,
-            lineHeight = (settings.nameSp * 1.3f).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (party.number.isNotBlank()) {
-            Text(
-                displayPhone(party.number),
-                fontSize = settings.phoneSp.sp,
-                lineHeight = (settings.phoneSp * 1.35f).sp,
-                color = Color(0xFFD0D0D0),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        // Son arama bilgisi
-        Icon(AppIcons.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.size(4.dp))
-        Text("Son arama", fontSize = 14.sp, color = Color.White)
-        Text(lastCallText, fontSize = 14.sp, color = Color(0xFFD0D0D0))
-
-        Spacer(Modifier.size(28.dp))
-
-        if (settings.answerBySwipe) {
-            Text(
-                "Cevaplamak veya reddetmek için düğmeyi yukarı kaydırın",
-                fontSize = 14.sp,
-                color = Color(0xFFD0D0D0),
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.size(12.dp))
-        }
-
-        // Cevapla (yeşil) solda, Reddet (kırmızı) sağda
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, "Cevapla", settings.answerBySwipe, onAnswer)
-            RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, "Reddet", settings.answerBySwipe, onDecline)
-        }
-
-        Spacer(Modifier.size(20.dp))
-
-        // Alt: Mesaj gönder
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button, onClickLabel = "Mesaj gönder", onClick = { safely(onMessage) }),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                Modifier
-                    .size(width = 56.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
+            Spacer(Modifier.size(16.dp))
+
+            // Üst: HD rozeti + "Gelen arama"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text("HD", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.Black)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("Gelen arama", fontSize = 18.sp, color = Color.White)
+            }
+
+            if (showAvatar) {
+                Spacer(Modifier.size(gapAfterBadge))
+
+                // Kayıtlı resim varsa resim; yoksa aynı boyutta kişi ikonu/baş harf.
+                Avatar(
+                    name = party.name,
+                    photoUri = party.photoUri,
+                    size = avatarSize,
+                    highRes = true
+                )
+                Spacer(Modifier.size(gapAfterAvatar))
+            } else {
+                // Avatar Yok: alan hiç ayrılmaz; isim bloğu üst/alt esnek boşluklarla dengeli yerleşir.
+                Spacer(Modifier.weight(0.6f))
+            }
+            Text(
+                displayPhone(party.name),
+                fontSize = settings.nameSp.sp,
+                lineHeight = (settings.nameSp * 1.3f).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.size(10.dp))
-            Text("Mesaj gönder", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            if (party.number.isNotBlank()) {
+                Text(
+                    displayPhone(party.number),
+                    fontSize = settings.phoneSp.sp,
+                    lineHeight = (settings.phoneSp * 1.35f).sp,
+                    color = Color(0xFFD0D0D0),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            // Son arama bilgisi
+            Icon(AppIcons.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(4.dp))
+            Text("Son arama", fontSize = 14.sp, color = Color.White)
+            Text(lastCallText, fontSize = 14.sp, color = Color(0xFFD0D0D0))
+
+            Spacer(Modifier.size(gapBeforeButtons))
+
+            if (settings.answerBySwipe) {
+                Text(
+                    "Cevaplamak veya reddetmek için düğmeyi yukarı kaydırın",
+                    fontSize = 14.sp,
+                    color = Color(0xFFD0D0D0),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.size(12.dp))
+            }
+
+            // Cevapla (yeşil) solda, Reddet (kırmızı) sağda
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, "Cevapla", settings.answerBySwipe, onAnswer)
+                RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, "Reddet", settings.answerBySwipe, onDecline)
+            }
+
+            Spacer(Modifier.size(20.dp))
+
+            // Alt: Mesaj gönder
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Mesaj gönder", onClick = { safely(onMessage) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(width = 56.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+                Spacer(Modifier.size(10.dp))
+                Text("Mesaj gönder", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            }
+            Spacer(Modifier.size(8.dp))
         }
-        Spacer(Modifier.size(8.dp))
     }
 }
 

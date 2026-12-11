@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mb.contact.app.BuildConfig
 import com.mb.contact.app.data.AppSettings
+import com.mb.contact.app.data.CallAvatarMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -372,12 +373,26 @@ fun SettingsScreen(
                     checked = settings.vibrateOnDial,
                     onCheckedChange = { onChange(settings.copy(vibrateOnDial = it)) }
                 )
+            }
+
+            SectionLabel("Gelen arama kişi resmi")
+            SettingsCard {
+                ThemeOption(
+                    label = "Avatar Yok",
+                    selected = settings.callAvatarMode == CallAvatarMode.OFF,
+                    onClick = { onChange(settings.copy(callAvatarMode = CallAvatarMode.OFF)) }
+                )
                 CardDivider()
-                SwitchRow(
-                    title = "Aramalarda kişi resmini göster",
-                    subtitle = "Gelen arama ve konuşma ekranında rehberde kayıtlı resim gösterilir.",
-                    checked = settings.showPhotoInCalls,
-                    onCheckedChange = { onChange(settings.copy(showPhotoInCalls = it)) }
+                ThemeOption(
+                    label = "Normal",
+                    selected = settings.callAvatarMode == CallAvatarMode.NORMAL,
+                    onClick = { onChange(settings.copy(callAvatarMode = CallAvatarMode.NORMAL)) }
+                )
+                CardDivider()
+                ThemeOption(
+                    label = "Büyük",
+                    selected = settings.callAvatarMode == CallAvatarMode.LARGE,
+                    onClick = { onChange(settings.copy(callAvatarMode = CallAvatarMode.LARGE)) }
                 )
             }
 
