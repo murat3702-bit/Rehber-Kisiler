@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import android.provider.ContactsContract
+import android.content.ContentUris
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.VisibilityThreshold
 import android.Manifest
@@ -174,10 +176,11 @@ fun ContactsTab(
             onOpenSearchConsumed()
         }
     }
-    var editPickerOpen by rememberSaveable { mutableStateOf(false) }
     var favEditMode by rememberSaveable { mutableStateOf(false) }
-    // Uzun basılan, favori onayı bekleyen kişi (tek, ekran seviyesinde onay diyaloğu için).
+    // Uzun basılan kişi (seçenek penceresi) ve silme onayı bekleyen kişi.
     var favConfirmId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deleteConfirmId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
     val launcher = rememberLauncherForActivityResult(
@@ -232,19 +235,6 @@ fun ContactsTab(
         }
     }
 
-    // Üç nokta menüsündeki "Düzenle": aramada tek sonuç varsa onu doğrudan düzenler,
-    // aksi halde düzenlenecek kişiyi seçtiren sade bir seçici açar.
-    fun openEditFromMenu() {
-        val matches = if (query.isNotBlank()) filterContacts(contacts, query) else emptyList()
-        if (!hasPermission) {
-            openContactsApp(context)
-        } else if (matches.size == 1) {
-            editContact(context, matches.first())
-        } else {
-            editPickerOpen = true
-        }
-    }
-
     // Görünen favori sayısı (rehberden silinmiş kayıtlar sayılmaz).
     val favoriteIds = vm.favoriteIds
     val visibleFavoriteCount = remember(contacts, favoriteIds) {
@@ -263,6 +253,36 @@ fun ContactsTab(
     val favConfirmContact: Contact? = remember(contacts, favConfirmId) {
         val id = favConfirmId
         if (id == null) null else contacts.firstOrNull { it.id == id }
+    }
+
+    fun deleteContact(c: Contact) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = c.lookupKey?.let { ContactsContract.Contacts.getLookupUri(c.id, it) }
+                        ?: ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, c.id)
+                    context.contentResolver.delete(uri, null, null) > 0
+                }.getOrDefault(false)
+            }
+            if (ok) {
+                if (c.id in vm.favoriteIds) vm.toggleFavorite(c.id)
+                vm.loadContacts()
+            }
+            Toast.makeText(
+                context, if (ok) "${c.name} silindi" else "Kişi silinemedi", Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val deletePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val target = vm.contacts.firstOrNull { it.id == deleteConfirmId }
+        deleteConfirmId = null
+        if (!granted) {
+            Toast.makeText(context, "Rehbere yazma izni verilmedi; kişi silinmedi", Toast.LENGTH_SHORT).show()
+        } else if (target != null) {
+            deleteContact(target)
+        }
     }
 
     fun startFavoriteSorting() {
@@ -351,7 +371,6 @@ fun ContactsTab(
                     searchActive = false
                     query = ""
                 },
-                onEdit = { openEditFromMenu() },
                 onSortFavorites = { startFavoriteSorting() },
                 onOpenSettings = onOpenSettings,
                 onOpenManage = onOpenManage
@@ -359,33 +378,62 @@ fun ContactsTab(
         }
     }
 
-    // Tek bir ekran seviyesi onay diyaloğu (satırlarda ayrı diyalog yok).
+    // Uzun basma penceresi: favori ve silme (tek, ekran seviyesinde).
     favConfirmContact?.let { c ->
         val isFav = c.id in favoriteIds
         val dismissConfirm = { favConfirmId = null }
         AlertDialog(
             onDismissRequest = dismissConfirm,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text(
-                    if (isFav) "${c.name} kişisini favorilerden çıkarmak istiyor musunuz?"
-                    else "${c.name} kişisini favorilere eklemek istiyor musunuz?"
-                )
+            title = { Text(c.name) },
+            text = {
+                Column {
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        onClick = {
+                            val nowFavorite = vm.toggleFavorite(c.id)
+                            Toast.makeText(
+                                context,
+                                if (nowFavorite) "★ ${c.name} favorilere eklendi"
+                                else "${c.name} favorilerden kaldırıldı",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            dismissConfirm()
+                        }
+                    ) { Text(if (isFav) "Favoriden çıkar" else "Favoriye ekle", fontSize = 18.sp) }
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        onClick = {
+                            deleteConfirmId = c.id
+                            dismissConfirm()
+                        }
+                    ) { Text("Sil", fontSize = 18.sp, color = MaterialTheme.colorScheme.error) }
+                }
             },
             confirmButton = {
+                TextButton(onClick = dismissConfirm) { Text("İptal") }
+            }
+        )
+    }
+
+    contacts.firstOrNull { it.id == deleteConfirmId }?.let { c ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmId = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Kişi silinsin mi?") },
+            text = { Text("${c.name} rehberden silinecek. Bu işlem geri alınamaz.") },
+            confirmButton = {
                 TextButton(onClick = {
-                    val nowFavorite = vm.toggleFavorite(c.id)
-                    Toast.makeText(
-                        context,
-                        if (nowFavorite) "★ ${c.name} favorilere eklendi"
-                        else "${c.name} favorilerden kaldırıldı",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    dismissConfirm()
-                }) { Text(if (isFav) "Çıkar" else "Ekle") }
+                    if (isGranted(context, android.Manifest.permission.WRITE_CONTACTS)) {
+                        deleteConfirmId = null
+                        deleteContact(c)
+                    } else {
+                        deletePermission.launch(android.Manifest.permission.WRITE_CONTACTS)
+                    }
+                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = dismissConfirm) { Text("İptal") }
+                TextButton(onClick = { deleteConfirmId = null }) { Text("İptal") }
             }
         )
     }
@@ -402,20 +450,6 @@ fun ContactsTab(
             }
         )
     }
-
-    if (editPickerOpen && hasPermission) {
-        EditPickerSheet(
-            contacts = contacts,
-            loaded = vm.contactsLoaded,
-            initialQuery = query,
-            settings = settings,
-            onPick = {
-                editPickerOpen = false
-                editContact(context, it)
-            },
-            onDismiss = { editPickerOpen = false }
-        )
-    }
 }
 
 /** Sağ üstte arama ve üç nokta menüsü; arama açıkken arama kutusu. */
@@ -428,7 +462,6 @@ private fun TopActionRow(
     onQueryChange: (String) -> Unit,
     onSearchOpen: () -> Unit,
     onSearchClose: () -> Unit,
-    onEdit: () -> Unit,
     onSortFavorites: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenManage: () -> Unit
@@ -484,13 +517,6 @@ private fun TopActionRow(
                     Icon(Icons.Rounded.MoreVert, contentDescription = "Diğer seçenekler")
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Düzenle", fontSize = 16.sp) },
-                        onClick = {
-                            menuOpen = false
-                            onEdit()
-                        }
-                    )
                     DropdownMenuItem(
                         text = { Text("Favorileri sırala", fontSize = 16.sp) },
                         onClick = {
@@ -845,11 +871,11 @@ private fun ContactRow(
                     strokeWidth = 1.dp.toPx()
                 )
             }
-            // Tek dokunma: kişi kartı. Uzun basma: favoriye ekle / favoriden kaldır.
+            // Tek dokunma: kişi kartı. Uzun basma: favori / sil seçenekleri.
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = if (isFavorite) "Favorilerden kaldır" else "Favorilere ekle"
+                onLongClickLabel = "Seçenekler"
             )
             .heightIn(min = 60.dp)
             .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
@@ -1621,125 +1647,6 @@ private fun ActionTile(
             textAlign = TextAlign.Center,
             maxLines = labelMaxLines,
             overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Üç nokta menüsü → "Düzenle": düzenlenecek kişiyi seçtiren sade seçici
-// ---------------------------------------------------------------------------------------------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun EditPickerSheet(
-    contacts: List<Contact>,
-    loaded: Boolean,
-    initialQuery: String,
-    settings: AppSettings,
-    onPick: (Contact) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val keyboard = LocalSoftwareKeyboardController.current
-    var pickerQuery by rememberSaveable { mutableStateOf(initialQuery) }
-    val results = remember(contacts, pickerQuery) { filterContacts(contacts, pickerQuery) }
-    val searchSp = settings.searchSp
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceVariant
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.9f)
-                .padding(horizontal = 16.dp)
-        ) {
-            Text(
-                "Düzenlenecek kişiyi seçin",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
-                modifier = Modifier.padding(start = 8.dp, bottom = 12.dp)
-            )
-            CompactSearchField(
-                value = pickerQuery,
-                onValueChange = { pickerQuery = it },
-                textSp = searchSp,
-                placeholder = "İsim veya numara ara",
-                modifier = Modifier.fillMaxWidth(),
-                onSearch = { keyboard?.hide() }
-            )
-            Spacer(Modifier.height(8.dp))
-
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                when {
-                    !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                    results.isEmpty() -> EmptyMessage(
-                        if (contacts.isEmpty()) "Rehberde kayıtlı kişi bulunamadı." else "Sonuç bulunamadı."
-                    )
-                    else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(results, key = { it.key }) { c ->
-                            PickerRow(contact = c, settings = settings, onClick = { onPick(c) })
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PickerRow(contact: Contact, settings: AppSettings, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .heightIn(min = 60.dp)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Avatar(name = contact.name, photoUri = contact.photoUri, size = 44.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = contact.name,
-                fontSize = settings.nameSp.sp,
-                lineHeight = (settings.nameSp * 1.3f).sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = colors.onSurface
-            )
-            // Aynı isimli kişileri ayırt edebilmek için seçicide numara her zaman görünür.
-            Text(
-                text = if (contact.phones.size > 1) {
-                    "${contact.number}  (+${contact.phones.size - 1})"
-                } else {
-                    contact.number
-                },
-                fontSize = settings.phoneSp.sp,
-                lineHeight = (settings.phoneSp * 1.3f).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = colors.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            Icons.Rounded.Edit,
-            contentDescription = "${contact.name} kişisini düzenle",
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(24.dp)
         )
     }
 }
