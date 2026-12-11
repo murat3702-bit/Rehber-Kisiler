@@ -35,7 +35,31 @@ data class EditField(
     val type: Int,
     val label: String?,
     /** Yalnızca telefon satırlarında anlamlı: bu numara rehberde varsayılan (IS_PRIMARY) mı. */
-    val isDefault: Boolean = false
+    val isDefault: Boolean = false,
+    /** [dataIds] ile aynı sırada: her Data satırının ait olduğu ham kişi (RAW_CONTACT_ID). */
+    val rawIds: List<Long> = emptyList()
+)
+
+/**
+ * Şirket / unvan satırı. [dataIds]: bu değeri taşıyan Data._ID'ler (birden çoksa mükerrerdir; ilki güncellenir,
+ * kalanlar kayıtta silinir). [rawIds]: aynı sırada ait oldukları ham kişiler. Yeni satırda [dataIds] boştur.
+ */
+@Immutable
+data class EditOrg(
+    val localId: Long,
+    val dataIds: List<Long>,
+    val rawIds: List<Long>,
+    val company: String,
+    val title: String
+)
+
+/** Not satırı; [EditOrg] ile aynı kurallar. */
+@Immutable
+data class EditNote(
+    val localId: Long,
+    val dataIds: List<Long>,
+    val rawIds: List<Long>,
+    val text: String
 )
 
 /** Düzenlenen kişinin tüm alanları (özgün hâl okunur, düzenlenen hâlle karşılaştırılıp yazılır). */
@@ -55,19 +79,14 @@ data class ContactEditData(
     val birthdayRowId: Long?,
     /** Doğum tarihi GG.AA.YYYY (yılsızsa GG.AA); yoksa boş. */
     val birthday: String,
-    val orgRowId: Long?,
-    val company: String,
-    val title: String,
-    val noteRowId: Long?,
-    val note: String,
+    /** Rehberdeki tüm Organization satırları (her biri kendi Data._ID'siyle); arayüzde ayrı şirket / unvan çifti. */
+    val orgs: List<EditOrg>,
+    /** Rehberdeki tüm Note satırları (her biri kendi Data._ID'siyle). */
+    val notes: List<EditNote>,
     /** Ek ad parçaları (ön ek / ikinci ad / son ek); çoğu kişide boştur. */
     val prefix: String = "",
     val middle: String = "",
-    val suffix: String = "",
-    /** Hedef ham kişide, düzenleyicide gösterilen şirket satırının yanında kalmış fazla Organization satırları. */
-    val extraOrgRowIds: List<Long> = emptyList(),
-    /** Diğer düzenlenebilir ham kişilerdeki Organization satırları (kayıtta aynı değere eşitlenir). */
-    val siblingOrgRowIds: List<Long> = emptyList()
+    val suffix: String = ""
 )
 
 sealed interface EditSaveResult {
@@ -236,7 +255,6 @@ object ContactEditing {
             val nameRawId = displayNameRawId(context, contactId)
             val nameRows = rows.filter { it.mime == StructuredName.CONTENT_ITEM_TYPE }
             val nameRow = nameRows.firstOrNull { it.rawId == nameRawId } ?: nameRows.firstOrNull()
-            val noteRow = rows.firstOrNull { it.mime == Note.CONTENT_ITEM_TYPE }
             val birthdayRow = rows.firstOrNull {
                 it.mime == Event.CONTENT_ITEM_TYPE && it.d2 == Event.TYPE_BIRTHDAY && it.d1.isNotBlank()
             }
@@ -245,13 +263,6 @@ object ContactEditing {
             val target = nameRow?.rawId?.takeIf { it in editableRaws }
                 ?: rawIds.firstOrNull { id -> rows.any { it.rawId == id } }
                 ?: rawIds.firstOrNull()
-
-            // Şirket / unvan: hedef ham kişideki ilk Organization satırı gösterilir; diğerleri (eski/fazla
-            // değerler) kayıtta bununla tutarlı hâle getirilir.
-            val orgRows = rows.filter { it.mime == Organization.CONTENT_ITEM_TYPE }
-            val orgRow = orgRows.firstOrNull { it.rawId == target } ?: orgRows.firstOrNull()
-            val extraOrgIds = orgRows.filter { it !== orgRow && it.rawId == orgRow?.rawId }.map { it.dataId }
-            val siblingOrgIds = orgRows.filter { it !== orgRow && it.rawId != orgRow?.rawId }.map { it.dataId }
 
             // StructuredName parçaları metin olarak ayrıca okunur.
             val names = readNameParts(context, nameRow?.dataId)
@@ -279,10 +290,33 @@ object ContactEditing {
                     val prev = out[k]
                     val flagged = mime == Phone.CONTENT_ITEM_TYPE && (r.super_ || r.primary)
                     out[k] = if (prev == null) {
-                        EditField(counter++, listOf(r.dataId), r.d1.trim(), r.d2, r.d3, flagged)
-                    } else prev.copy(dataIds = prev.dataIds + r.dataId, isDefault = prev.isDefault || flagged)
+                        EditField(counter++, listOf(r.dataId), r.d1.trim(), r.d2, r.d3, flagged, listOf(r.rawId))
+                    } else prev.copy(dataIds = prev.dataIds + r.dataId, isDefault = prev.isDefault || flagged, rawIds = prev.rawIds + r.rawId)
                 }
                 return out.values.toList()
+            }
+
+            // Şirket / unvan ve not: düzenlenebilir ham kişilerdeki TÜM satırlar, her biri kendi Data._ID'siyle
+            // okunur. Aynı değeri taşıyan satırlar tek satırda toplanır (fazlalar kayıtta silinir).
+            fun squash(t: String) = foldSearch(t.trim().replace(Regex("\\s+"), " "))
+            val orgMap = LinkedHashMap<String, EditOrg>()
+            for (r in rows) {
+                if (r.mime != Organization.CONTENT_ITEM_TYPE) continue
+                val company = r.d1.trim()
+                val title = r.d4?.trim().orEmpty()
+                if (company.isEmpty() && title.isEmpty()) continue
+                val k = squash(company) + "|" + squash(title)
+                val prev = orgMap[k]
+                orgMap[k] = if (prev == null) EditOrg(counter++, listOf(r.dataId), listOf(r.rawId), company, title)
+                else prev.copy(dataIds = prev.dataIds + r.dataId, rawIds = prev.rawIds + r.rawId)
+            }
+            val noteMap = LinkedHashMap<String, EditNote>()
+            for (r in rows) {
+                if (r.mime != Note.CONTENT_ITEM_TYPE || r.d1.isBlank()) continue
+                val k = squash(r.d1)
+                val prev = noteMap[k]
+                noteMap[k] = if (prev == null) EditNote(counter++, listOf(r.dataId), listOf(r.rawId), r.d1.trim())
+                else prev.copy(dataIds = prev.dataIds + r.dataId, rawIds = prev.rawIds + r.rawId)
             }
 
             ContactEditData(
@@ -301,16 +335,11 @@ object ContactEditing {
                 websites = group(Website.CONTENT_ITEM_TYPE) { it.lowercase() },
                 birthdayRowId = birthdayRow?.dataId,
                 birthday = birthdayRow?.let { formatEventDate(it.d1) }.orEmpty(),
-                orgRowId = orgRow?.dataId,
-                company = orgRow?.d1?.trim().orEmpty(),
-                title = orgRow?.d4?.trim().orEmpty(),
-                noteRowId = noteRow?.dataId,
-                note = noteRow?.d1.orEmpty(),
+                orgs = orgMap.values.toList(),
+                notes = noteMap.values.toList(),
                 prefix = names.prefix,
                 middle = names.middle,
-                suffix = suffix,
-                extraOrgRowIds = extraOrgIds,
-                siblingOrgRowIds = siblingOrgIds
+                suffix = suffix
             )
         } catch (e: SecurityException) {
             null
@@ -438,8 +467,7 @@ object ContactEditing {
     fun blank() = ContactEditData(
         contactId = 0L, targetRawId = 0L, nameRowId = null, given = "", family = "",
         phones = emptyList(), emails = emptyList(), addresses = emptyList(), websites = emptyList(),
-        birthdayRowId = null, birthday = "", orgRowId = null, company = "", title = "",
-        noteRowId = null, note = ""
+        birthdayRowId = null, birthday = "", orgs = emptyList(), notes = emptyList()
     )
 
     /**
@@ -622,44 +650,67 @@ object ContactEditing {
                 }
             }
 
-            // ---- Şirket / unvan
-            // Aynı kişide birden çok Organization satırı olabilir (ör. "Taksi" ve "Taksici"). Düzenleyici tek
-            // değer gösterdiği için kayıtta hepsi bu değerle tutarlı hâle getirilir: hedef ham kişideki
-            // fazla satırlar silinir, diğer ham kişilerdekiler aynı değere güncellenir.
-            val company = edited.company.trim()
-            val title = edited.title.trim()
-            val hasExtraOrgs = orig.extraOrgRowIds.isNotEmpty() || orig.siblingOrgRowIds.isNotEmpty()
-            if (company != orig.company || title != orig.title || hasExtraOrgs) {
-                val id = orig.orgRowId
-                val orgValues = arrayOf(
-                    Organization.COMPANY to company.ifEmpty { null },
-                    Organization.TITLE to title.ifEmpty { null }
+            // ---- Şirket / unvan: her satır kendi Data._ID'siyle güncellenir; yeni satır düzenlenebilir ham
+            // kişinin altına eklenir. Aynı değeri taşıyan mükerrer satırlar silinir.
+            fun squash(t: String) = foldSearch(t.trim().replace(Regex("\\s+"), " "))
+            val editedOrgs = edited.orgs.associateBy { it.localId }
+            val seenOrgs = HashSet<String>()
+            for (o in orig.orgs) {
+                val n = editedOrgs[o.localId]
+                val c = n?.company?.trim().orEmpty()
+                val t = n?.title?.trim().orEmpty()
+                if (n == null || (c.isEmpty() && t.isEmpty()) || !seenOrgs.add(squash(c) + "|" + squash(t))) {
+                    o.dataIds.forEach { delete(it) }
+                    continue
+                }
+                val values = arrayOf(
+                    Organization.COMPANY to c.ifEmpty { null },
+                    Organization.TITLE to t.ifEmpty { null }
                 )
-                when {
-                    id != null && company.isEmpty() && title.isEmpty() -> {
-                        delete(id)
-                        orig.extraOrgRowIds.forEach { delete(it) }
-                        orig.siblingOrgRowIds.forEach { delete(it) }
-                    }
-                    id != null -> {
-                        update(id, *orgValues)
-                        orig.extraOrgRowIds.forEach { delete(it) }
-                        orig.siblingOrgRowIds.forEach { update(it, *orgValues) }
-                    }
-                    company.isNotEmpty() || title.isNotEmpty() ->
-                        insert(Organization.CONTENT_ITEM_TYPE, *orgValues)
+                if (o.dataIds.isEmpty()) {
+                    insert(Organization.CONTENT_ITEM_TYPE, *values)
+                } else {
+                    if (c != o.company.trim() || t != o.title.trim()) update(o.dataIds.first(), *values)
+                    o.dataIds.drop(1).forEach { delete(it) }
                 }
             }
+            val origOrgIds = orig.orgs.map { it.localId }.toHashSet()
+            for (n in edited.orgs) {
+                if (n.localId in origOrgIds) continue
+                val c = n.company.trim()
+                val t = n.title.trim()
+                if (c.isEmpty() && t.isEmpty()) continue
+                if (!seenOrgs.add(squash(c) + "|" + squash(t))) continue
+                insert(
+                    Organization.CONTENT_ITEM_TYPE,
+                    Organization.COMPANY to c.ifEmpty { null },
+                    Organization.TITLE to t.ifEmpty { null }
+                )
+            }
 
-            // ---- Not
-            val note = edited.note.trim()
-            if (note != orig.note.trim()) {
-                val id = orig.noteRowId
-                when {
-                    id != null && note.isEmpty() -> delete(id)
-                    id != null -> update(id, Note.NOTE to note)
-                    note.isNotEmpty() -> insert(Note.CONTENT_ITEM_TYPE, Note.NOTE to note)
+            // ---- Not: aynı kurallar.
+            val editedNotes = edited.notes.associateBy { it.localId }
+            val seenNotes = HashSet<String>()
+            for (o in orig.notes) {
+                val n = editedNotes[o.localId]
+                val text = n?.text?.trim().orEmpty()
+                if (n == null || text.isEmpty() || !seenNotes.add(squash(text))) {
+                    o.dataIds.forEach { delete(it) }
+                    continue
                 }
+                if (o.dataIds.isEmpty()) {
+                    insert(Note.CONTENT_ITEM_TYPE, Note.NOTE to text)
+                } else {
+                    if (text != o.text.trim()) update(o.dataIds.first(), Note.NOTE to text)
+                    o.dataIds.drop(1).forEach { delete(it) }
+                }
+            }
+            val origNoteIds = orig.notes.map { it.localId }.toHashSet()
+            for (n in edited.notes) {
+                if (n.localId in origNoteIds) continue
+                val text = n.text.trim()
+                if (text.isEmpty() || !seenNotes.add(squash(text))) continue
+                insert(Note.CONTENT_ITEM_TYPE, Note.NOTE to text)
             }
 
             if (photo != null) {

@@ -79,6 +79,8 @@ import com.mb.contact.app.data.ContactEditing
 import com.mb.contact.app.data.ContactPhoto
 import com.mb.contact.app.data.ContactRingtone
 import com.mb.contact.app.data.EditField
+import com.mb.contact.app.data.EditNote
+import com.mb.contact.app.data.EditOrg
 import com.mb.contact.app.data.EditSaveResult
 import com.mb.contact.app.data.PhoneFormatHook
 import kotlinx.coroutines.launch
@@ -155,9 +157,10 @@ private fun ContactEditorDialog(
     val addresses = remember { mutableStateListOf<EditField>() }
     val websites = remember { mutableStateListOf<EditField>() }
     var birthday by remember { mutableStateOf("") }
-    var company by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    // Şirket / unvan ve not: rehberdeki her satır ayrı bir alan çifti olarak (kendi Data._ID'siyle) tutulur.
+    // Hiç satır yoksa tek bir boş yer tutucu gösterilir; doldurulursa yeni satır olarak eklenir.
+    val orgs = remember { mutableStateListOf<EditOrg>() }
+    val notes = remember { mutableStateListOf<EditNote>() }
     var nextId by remember { mutableLongStateOf(1_000_000L) }
     var saving by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -186,7 +189,15 @@ private fun ContactEditorDialog(
 
     LaunchedEffect(contact?.id) {
         if (contact == null) {
-            orig = ContactEditing.blank()
+            val blank = ContactEditing.blank().let {
+                it.copy(
+                    orgs = listOf(EditOrg(PLACEHOLDER_ORG_ID, emptyList(), emptyList(), "", "")),
+                    notes = listOf(EditNote(PLACEHOLDER_NOTE_ID, emptyList(), emptyList(), ""))
+                )
+            }
+            orgs.clear(); orgs.addAll(blank.orgs)
+            notes.clear(); notes.addAll(blank.notes)
+            orig = blank
             val number = ContactEditorState.initialNumber
             if (number.isNotBlank()) {
                 phones.clear()
@@ -211,17 +222,20 @@ private fun ContactEditorDialog(
         addresses.clear(); addresses.addAll(d.addresses)
         websites.clear(); websites.addAll(d.websites)
         birthday = d.birthday
-        company = d.company
-        title = d.title
-        note = d.note
-        orig = d
+        val loaded = d.copy(
+            orgs = d.orgs.ifEmpty { listOf(EditOrg(PLACEHOLDER_ORG_ID, emptyList(), emptyList(), "", "")) },
+            notes = d.notes.ifEmpty { listOf(EditNote(PLACEHOLDER_NOTE_ID, emptyList(), emptyList(), "")) }
+        )
+        orgs.clear(); orgs.addAll(loaded.orgs)
+        notes.clear(); notes.addAll(loaded.notes)
+        orig = loaded
     }
 
     fun edited(): ContactEditData? = orig?.copy(
         given = given, family = family, prefix = prefix, middle = middle, suffix = suffix,
         phones = phones.toList(), emails = emails.toList(),
         addresses = addresses.toList(), websites = websites.toList(), birthday = birthday,
-        company = company, title = title, note = note
+        orgs = orgs.toList(), notes = notes.toList()
     )
 
     // Yeni kişide fotoğraf, "Kaydet"e kadar bellekte tutulur (önizleme önbellek dosyasından).
@@ -250,7 +264,8 @@ private fun ContactEditorDialog(
                 return@launch
             }
             val hasContent = e.given.isNotBlank() || e.family.isNotBlank() ||
-                e.prefix.isNotBlank() || e.middle.isNotBlank() || e.suffix.isNotBlank() || e.company.isNotBlank() ||
+                e.prefix.isNotBlank() || e.middle.isNotBlank() || e.suffix.isNotBlank() ||
+                e.orgs.any { it.company.isNotBlank() } ||
                 e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() } ||
                 e.addresses.any { it.value.isNotBlank() } || e.websites.any { it.value.isNotBlank() }
             if (!hasContent) {
@@ -567,15 +582,26 @@ private fun ContactEditorDialog(
                         )
 
                         SectionTitle("Şirket")
-                        EditorTextField(company, { company = it }, "Şirket", fieldSp, capitalization = KeyboardCapitalization.Words)
-                        EditorTextField(title, { title = it }, "Unvan", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        // Rehberde birden çok şirket / unvan satırı varsa her biri ayrı çift olarak gösterilir.
+                        orgs.forEachIndexed { i, o ->
+                            EditorTextField(
+                                o.company, { orgs[i] = orgs[i].copy(company = it) }, "Şirket", fieldSp,
+                                capitalization = KeyboardCapitalization.Words
+                            )
+                            EditorTextField(
+                                o.title, { orgs[i] = orgs[i].copy(title = it) }, "Unvan", fieldSp,
+                                capitalization = KeyboardCapitalization.Words
+                            )
+                        }
 
                         SectionTitle("Not")
-                        EditorTextField(
-                            note, { note = it }, "Not", fieldSp,
-                            capitalization = KeyboardCapitalization.Sentences,
-                            singleLine = false, minLines = 2
-                        )
+                        notes.forEachIndexed { i, n ->
+                            EditorTextField(
+                                n.text, { notes[i] = notes[i].copy(text = it) }, "Not", fieldSp,
+                                capitalization = KeyboardCapitalization.Sentences,
+                                singleLine = false, minLines = 2
+                            )
+                        }
 
                         SectionTitle("Özel Zil Sesi")
                         Text(
@@ -824,3 +850,7 @@ private fun FieldListEditor(
     }
     Spacer(Modifier.height(2.dp))
 }
+
+/** Rehberde şirket / not satırı yokken gösterilen boş alanların geçici kimlikleri (gerçek kimliklerle çakışmaz). */
+private const val PLACEHOLDER_ORG_ID = 900_000L
+private const val PLACEHOLDER_NOTE_ID = 900_001L
