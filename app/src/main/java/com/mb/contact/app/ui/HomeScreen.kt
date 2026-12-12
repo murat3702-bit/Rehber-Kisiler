@@ -125,6 +125,10 @@ fun HomeScreen(
     LaunchedEffect(recentsTarget) {
         if (recentsTarget != null) onTabChange(HomeTabs.RECENTS)
     }
+    // Aramalar sekmesi görünürken (yeni cevapsız arama gelse de) cevapsız arama bildirimi paneli temizlenir.
+    LaunchedEffect(tab, vm.calls.size) {
+        if (tab == HomeTabs.RECENTS) com.mb.contact.app.call.CallNotifier.clearMissed(context)
+    }
     // Tuş takımında canlı rehber eşleşmesi için kişiler (izin varsa) arka planda hazır tutulur.
     LaunchedEffect(tab) {
         if (tab == HomeTabs.KEYPAD && contactsGranted(context)) vm.ensureContacts()

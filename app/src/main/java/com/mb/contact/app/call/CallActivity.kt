@@ -40,6 +40,7 @@ import com.mb.contact.app.ui.AppTheme
 import com.mb.contact.app.ui.IncomingCallScreen
 import com.mb.contact.app.ui.QuickReplySheet
 import com.mb.contact.app.ui.safeToast
+import com.mb.contact.app.ui.sendSms
 import kotlinx.coroutines.delay
 
 /**
@@ -219,6 +220,18 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
         if (repliesOpen && ui.phase == CallPhase.RINGING) {
             // Panel açıkken çağrı kesilmez; yalnızca seçim yapılınca reddedilir. Kapatılırsa çağrı sürer.
             val party = ui.party
+            // Hazır mesaj / hatırlatma: çağrı sonlanır ve rehber uygulamasına dönülür.
+            // "Yeni mesaj": yalnızca bu seçenekte mesajlaşma uygulaması açılır ve çağrı sonlanır.
+            val returnToApp = {
+                safely {
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java).addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                    )
+                }
+            }
             QuickReplySheet(
                 remindLabel = "1 saat sonra hatırlat",
                 replies = QuickReplies,
@@ -226,10 +239,18 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                     repliesOpen = false
                     CallReminder.schedule(context, party.name, party.number)
                     CallManager.decline()
+                    returnToApp()
                 },
                 onSend = { msg ->
                     repliesOpen = false
                     CallManager.declineWithMessage(msg)
+                    returnToApp()
+                },
+                onNewMessage = {
+                    repliesOpen = false
+                    // Önce mesajlaşma ekranı açılır, ardından çağrı reddedilir.
+                    sendSms(context, party.number)
+                    CallManager.decline()
                 },
                 onDismiss = { repliesOpen = false }
             )

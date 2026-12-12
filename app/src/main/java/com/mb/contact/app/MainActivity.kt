@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import com.mb.contact.app.ui.PreviewActiveCallScreen
 import com.mb.contact.app.ui.AppTheme
 import com.mb.contact.app.ui.CallParty
 import com.mb.contact.app.ui.IncomingCallScreen
+import com.mb.contact.app.ui.QuickReplySheet
 import com.mb.contact.app.ui.lastCallLabel
 import com.mb.contact.app.ui.sendSms
 import com.mb.contact.app.ui.BlockedNumbersScreen
@@ -104,11 +106,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isDefaultDialer = DialerRole.isDefault(this)
+        // Uygulama açıldı: cevapsız arama bildirimleri artık görüldü, panelden kaldır.
+        com.mb.contact.app.call.CallNotifier.clearMissed(this)
     }
 
     /** Cevapsız arama bildirimi Intent'i: verisi okunur ve Intent'ten silinir (tekrar tetiklenmesin). */
     private fun handleRecentsIntent(intent: Intent?) {
-        RecentsTarget.consumeFrom(intent)?.let { pendingRecents = it }
+        RecentsTarget.consumeFrom(intent)?.let {
+            pendingRecents = it
+            // Cevapsız arama bildirimi açıldı: bildirimi (ve sistem bildirimini) temizle.
+            com.mb.contact.app.call.CallNotifier.clearMissed(this)
+        }
     }
 
     private fun handleDialIntent(intent: Intent?) {
@@ -232,7 +240,10 @@ private fun AppRoot(
             )
         }
         "callIncoming" -> {
-            BackHandler { screen = "settings" }
+            // Önizlemede de yukarı sürükleme yalnızca uygulama içi hızlı mesaj panelini açar.
+            var previewReplies by remember { mutableStateOf(false) }
+            BackHandler(enabled = !previewReplies) { screen = "settings" }
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
             IncomingCallScreen(
                 party = callParty,
                 lastCallText = remember(callParty, vm.calls) { lastCallLabel(vm.calls, callParty.number) },
@@ -242,8 +253,27 @@ private fun AppRoot(
                     screen = "callActive"
                 },
                 onDecline = { screen = "settings" },
-                onMessage = { sendSms(context, callParty.number) }
+                onMessage = { previewReplies = true }
             )
+            if (previewReplies) {
+                QuickReplySheet(
+                    remindLabel = "1 saat sonra hatırlat",
+                    replies = listOf(
+                        "Lütfen bana mesaj at.",
+                        "Daha sonra geri arayabilir misin?",
+                        "Seni geri arayacağım."
+                    ),
+                    onRemind = { previewReplies = false; screen = "settings" },
+                    onSend = { previewReplies = false; screen = "settings" },
+                    onNewMessage = {
+                        previewReplies = false
+                        sendSms(context, callParty.number)
+                        screen = "settings"
+                    },
+                    onDismiss = { previewReplies = false }
+                )
+            }
+            }
         }
         "callActive" -> {
             BackHandler { screen = "settings" }

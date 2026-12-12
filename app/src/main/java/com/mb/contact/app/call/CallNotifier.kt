@@ -202,6 +202,33 @@ object CallNotifier {
     }
 
     /**
+     * Cevapsız arama bildirimlerini kesin olarak temizler: uygulamanın kendi bildirimleri (numara başına
+     * kimlikler), grup özeti, kanalı cevapsız aramalar olan her bildirim ve sistemin (Telecom) bildirimi.
+     * Uygulama açıldığında / Aramalar sekmesi görününce / cevapsız bildirimine dokunulunca çağrılır.
+     */
+    fun clearMissed(ctx: Context) {
+        try {
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+            try {
+                nm.activeNotifications.forEach { sbn ->
+                    val inRange = sbn.id in MISSED_BASE_ID until MISSED_BASE_ID + 0x1000
+                    if (inRange || sbn.notification.channelId == CH_MISSED || sbn.id == MISSED_SUMMARY_ID) {
+                        nm.cancel(sbn.tag, sbn.id)
+                    }
+                }
+            } catch (e: Exception) {
+            }
+            nm.cancel(MISSED_SUMMARY_ID)
+            try {
+                ctx.getSystemService(TelecomManager::class.java)?.cancelMissedCallsNotification()
+            } catch (e: Exception) {
+                // varsayılan telefon uygulaması değilsek: sessizce geç
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /**
      * Kilit ekranında içerik gizliyken (ColorOS gibi arayüzlerde "1 bildirim" yazısının çıktığı durum)
      * gösterilecek herkese açık sürüm: "X cevapsız".
      */

@@ -978,9 +978,10 @@ private fun androidx.compose.foundation.layout.RowScope.KeypadControl(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Alttan açılan hızlı mesaj paneli. Panel açıkken veya mesaj yazılırken çağrı kesilmez; yalnızca bir
- * seçenek seçilince ([onSend] / [onRemind]) çağrı reddedilir. Mesaj göndermeden kapatılırsa ([onDismiss])
- * çağrı devam eder. Kapatma: boş alana dokunma, geri tuşu veya paneli aşağı sürükleme.
+ * Alttan açılan hızlı mesaj paneli (uygulama içi; açılması hiçbir dış uygulamaya geçirmez).
+ * Panel açıkken çağrı kesilmez. Hazır mesaj / hatırlatma seçilince [onSend] / [onRemind]; "Yeni mesaj"
+ * seçilince yalnızca o zaman mesajlaşma uygulamasına geçilir ([onNewMessage]). Seçim yapmadan kapatılırsa
+ * ([onDismiss]) çağrı devam eder. Kapatma: boş alana dokunma, geri tuşu veya paneli aşağı sürükleme.
  */
 @Composable
 fun QuickReplySheet(
@@ -988,10 +989,9 @@ fun QuickReplySheet(
     replies: List<String>,
     onRemind: () -> Unit,
     onSend: (String) -> Unit,
+    onNewMessage: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var writing by rememberSaveable { mutableStateOf(false) }
-    var draft by rememberSaveable { mutableStateOf("") }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(240)) }
     val density = LocalDensity.current
@@ -1000,9 +1000,7 @@ fun QuickReplySheet(
     val surface = Color(0xFF1C1C1E)
     val divider = Color.White.copy(alpha = 0.10f)
 
-    BackHandler {
-        if (writing) writing = false else onDismiss()
-    }
+    BackHandler { onDismiss() }
 
     Box(
         modifier = Modifier
@@ -1016,7 +1014,6 @@ fun QuickReplySheet(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .navigationBarsPadding()
-                .imePadding()
                 .padding(bottom = 12.dp)
                 .graphicsLayer { translationY = (1f - appear.value) * size.height }
                 .clip(RoundedCornerShape(24.dp))
@@ -1046,97 +1043,50 @@ fun QuickReplySheet(
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.35f))
             )
-
-            if (!writing) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    // 1 saat sonra hatırlat
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable(role = Role.Button, onClick = { safely(onRemind) })
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier
-                                .size(18.dp)
-                                .border(1.6.dp, rowTextColor.copy(alpha = 0.75f), CircleShape)
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Text(remindLabel, fontSize = 16.sp, color = rowTextColor)
-                    }
-                    replies.forEach { msg ->
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
-                        Text(
-                            msg,
-                            fontSize = 16.sp,
-                            color = rowTextColor,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .clickable(role = Role.Button, onClick = { safely { onSend(msg) } })
-                                .padding(horizontal = 20.dp, vertical = 16.dp)
-                        )
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
-                    // + Yeni mesaj yaz
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable(role = Role.Button, onClick = { writing = true })
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = rowTextColor.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Yeni mesaj yaz", fontSize = 16.sp, color = rowTextColor)
-                    }
-                }
-            } else {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { safely { focus.requestFocus() } }
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text("Yeni mesaj yaz", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = rowTextColor)
-                    Spacer(Modifier.size(10.dp))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // 1 saat sonra hatırlat
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button, onClick = { safely(onRemind) })
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         Modifier
+                            .size(18.dp)
+                            .border(1.6.dp, rowTextColor.copy(alpha = 0.75f), CircleShape)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(remindLabel, fontSize = 16.sp, color = rowTextColor)
+                }
+                replies.forEach { msg ->
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
+                    Text(
+                        msg,
+                        fontSize = 16.sp,
+                        color = rowTextColor,
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 96.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF2C2C2E))
-                            .padding(14.dp)
-                    ) {
-                        if (draft.isEmpty()) {
-                            Text("Mesajınızı yazın", fontSize = 16.sp, color = Color(0xFF8E8E93))
-                        }
-                        BasicTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
-                            cursorBrush = SolidColor(Color.White),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                        )
-                    }
-                    Spacer(Modifier.size(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { writing = false }) {
-                            Text("Geri", fontSize = 16.sp, color = Color(0xFFD0D0D0))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(
-                            enabled = draft.isNotBlank(),
-                            onClick = { safely { onSend(draft.trim()) } }
-                        ) {
-                            Text(
-                                "Gönder",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (draft.isNotBlank()) AccentGreen else Color(0xFF8E8E93)
-                            )
-                        }
-                    }
+                            .heightIn(min = 56.dp)
+                            .clickable(role = Role.Button, onClick = { safely { onSend(msg) } })
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                    )
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
+                // + Yeni mesaj: yalnızca bu seçenek mesajlaşma uygulamasına geçer.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button, onClick = { safely(onNewMessage) })
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = rowTextColor.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Yeni mesaj", fontSize = 16.sp, color = rowTextColor)
                 }
             }
         }
