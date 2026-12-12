@@ -44,8 +44,8 @@ import com.mb.contact.app.ui.sendSms
 import kotlinx.coroutines.delay
 
 /**
-- Callin.ui çağrı ekranı: kilit ekranının üstünde açılır, ekranı uyandırır.
-- Tüm durum [CallManager.ui]'den gelir; eylemler gerçek Telecom çağrılarına gider.
+ * Callin.ui çağrı ekranı: kilit ekranının üstünde açılır, ekranı uyandırır.
+ * Tüm durum [CallManager.ui]'den gelir; eylemler gerçek Telecom çağrılarına gider.
  */
 class CallActivity : ComponentActivity() {
 
@@ -223,13 +223,14 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
             // Hazır mesaj / hatırlatma: çağrı sonlanır ve rehber uygulamasına dönülür.
             // "Yeni mesaj": yalnızca bu seçenekte mesajlaşma uygulaması açılır ve çağrı sonlanır.
             val returnToApp = {
-                safely {
+                try {
                     context.startActivity(
                         Intent(context, MainActivity::class.java).addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
                                 Intent.FLAG_ACTIVITY_SINGLE_TOP
                         )
                     )
+                } catch (_: Exception) {
                 }
             }
             QuickReplySheet(
