@@ -2,6 +2,7 @@ package com.mb.contact.app.call
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.telecom.CallAudioState
 import androidx.activity.ComponentActivity
@@ -40,7 +41,6 @@ import com.mb.contact.app.ui.AppTheme
 import com.mb.contact.app.ui.IncomingCallScreen
 import com.mb.contact.app.ui.QuickReplySheet
 import com.mb.contact.app.ui.safeToast
-import com.mb.contact.app.ui.sendSms
 import kotlinx.coroutines.delay
 
 /**
@@ -92,6 +92,67 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
         else safeToast(context, "Mikrofon izni verilmedi; görüşme kaydı yapılamaz")
     }
 
+    // Yazmaya başlanınca çağrı reddedilir; panel açık kalsın diye arayan bilgisi burada saklanır.
+    var rejected by rememberSaveable { mutableStateOf(false) }
+    var replyName by rememberSaveable { mutableStateOf("") }
+    var replyNumber by rememberSaveable { mutableStateOf("") }
+    var replySubId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var rejectedCall by remember { mutableStateOf<android.telecom.Call?>(null) }
+
+    val returnToApp = {
+        try {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            )
+        } catch (_: Exception) {
+        }
+    }
+    val closeSheet = {
+        repliesOpen = false
+        rejected = false
+        rejectedCall = null
+        pendingMessage = null
+    }
+    // Reddedilmiş çağrıya SMS: başarılıysa rehbere dönülür, değilse panel ve metin korunur.
+    val sendAndReturn = { msg: String ->
+        if (DirectSms.send(context, replyNumber, msg, replySubId)) {
+            safeToast(context, "Mesaj gönderiliyor")
+            closeSheet()
+            returnToApp()
+        } else {
+            safeToast(context, "Mesaj gönderilemedi")
+        }
+    }
+    val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val msg = pendingMessage
+        pendingMessage = null
+        if (!granted) safeToast(context, "SMS izni verilmedi; mesaj gönderilemedi")
+        else if (msg != null) sendAndReturn(msg)
+    }
+    // İlk karakterde (veya yazmadan SMS gerektiğinde) çağrıyı bir kez reddet, zili hemen sustur.
+    val rejectForReply = {
+        if (!rejected) {
+            replyName = ui.party.name
+            replyNumber = CallManager.ringingNumber()
+            replySubId = CallManager.ringingSubscriptionId(context)
+            rejectedCall = CallManager.ringingCall()
+            rejected = true
+            CallRinger.silence()
+            CallManager.decline()
+        }
+    }
+
+    // Arayan kendisi kapattıysa boş panel de kapanır; yeni bir çağrı gelirse panel yolu açar.
+    LaunchedEffect(ui.phase) {
+        val ringing = CallManager.ringingCall()
+        if (!rejected && ui.phase != CallPhase.RINGING) repliesOpen = false
+        if (rejected && ringing != null && ringing !== rejectedCall) closeSheet()
+    }
+
     // Çağrı fazı veya ses rotası değiştikçe yakınlık sensörü / WakeLock durumunu güncelle.
     LaunchedEffect(ui.phase, ui.route) {
         ProximityController.update(context, ui.phase, ui.route)
@@ -104,15 +165,16 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
     }
 
     // Tüm çağrılar bitince ekran kapanır (kısa bir bekleme ile "Görüşme bitti" görünür).
-    LaunchedEffect(ui.phase) {
-        if (ui.phase == CallPhase.NONE) {
+    LaunchedEffect(ui.phase, rejected) {
+        if (ui.phase == CallPhase.NONE && !rejected) {
             delay(500L)
             if (CallManager.ui.phase == CallPhase.NONE) onClose()
         }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        when (ui.phase) {
+        // Yazarak reddedildikten sonra panelin arkası sade siyah kalır.
+        if (!rejected) when (ui.phase) {
             CallPhase.NONE -> Unit
             CallPhase.RINGING -> IncomingCallScreen(
                 party = ui.party,
@@ -217,43 +279,43 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
             )
         }
 
-        if (repliesOpen && ui.phase == CallPhase.RINGING) {
-            // Panel açıkken çağrı kesilmez; yalnızca seçim yapılınca reddedilir. Kapatılırsa çağrı sürer.
-            val party = ui.party
-            // Hazır mesaj / hatırlatma: çağrı sonlanır ve rehber uygulamasına dönülür.
-            // "Yeni mesaj": yalnızca bu seçenekte mesajlaşma uygulaması açılır ve çağrı sonlanır.
-            val returnToApp = {
-                try {
-                    context.startActivity(
-                        Intent(context, MainActivity::class.java).addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        )
-                    )
-                } catch (_: Exception) {
-                }
+        if (repliesOpen && (rejected || ui.phase == CallPhase.RINGING)) {
+            val name = if (rejected) replyName else ui.party.name
+            val number = if (rejected) replyNumber else CallManager.ringingNumber()
+            val leave = {
+                closeSheet()
+                returnToApp()
             }
             QuickReplySheet(
                 remindLabel = "1 saat sonra hatırlat",
                 replies = QuickReplies,
+                canWrite = number.isNotBlank(),
+                statusText = if (rejected) "Çağrı reddedildi · $name" else null,
+                onStartTyping = { rejectForReply() },
                 onRemind = {
-                    repliesOpen = false
-                    CallReminder.schedule(context, party.name, party.number)
-                    CallManager.decline()
-                    returnToApp()
+                    CallReminder.schedule(context, name, number)
+                    if (!rejected) CallManager.decline()
+                    leave()
                 },
                 onSend = { msg ->
-                    repliesOpen = false
-                    CallManager.declineWithMessage(msg)
-                    returnToApp()
+                    if (!rejected && msg in QuickReplies) {
+                        // Hazır mesaj, çağrı hâlâ çalıyorken: sistem reddedip SMS'i kendisi gönderir.
+                        CallManager.declineWithMessage(msg)
+                        leave()
+                    } else if (number.isNotBlank()) {
+                        rejectForReply()
+                        if (context.checkSelfPermission(Manifest.permission.SEND_SMS) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            sendAndReturn(msg)
+                        } else {
+                            pendingMessage = msg
+                            smsPermission.launch(Manifest.permission.SEND_SMS)
+                        }
+                    }
                 },
-                onNewMessage = {
-                    repliesOpen = false
-                    // Önce mesajlaşma ekranı açılır, ardından çağrı reddedilir.
-                    sendSms(context, party.number)
-                    CallManager.decline()
-                },
-                onDismiss = { repliesOpen = false }
+                // Yazmadan kapatılırsa çağrı sürer; reddedildiyse rehbere dönülür.
+                onDismiss = { if (rejected) leave() else repliesOpen = false }
             )
         }
     }

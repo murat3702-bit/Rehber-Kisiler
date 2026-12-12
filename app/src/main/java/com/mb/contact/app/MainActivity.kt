@@ -32,7 +32,6 @@ import com.mb.contact.app.ui.CallParty
 import com.mb.contact.app.ui.IncomingCallScreen
 import com.mb.contact.app.ui.QuickReplySheet
 import com.mb.contact.app.ui.lastCallLabel
-import com.mb.contact.app.ui.sendSms
 import com.mb.contact.app.ui.BlockedNumbersScreen
 import com.mb.contact.app.ui.ManageContactsScreen
 import com.mb.contact.app.ui.HomeScreen
@@ -265,10 +264,12 @@ private fun AppRoot(
                     ),
                     onRemind = { previewReplies = false; screen = "settings" },
                     onSend = { previewReplies = false; screen = "settings" },
-                    onNewMessage = {
-                        previewReplies = false
-                        sendSms(context, callParty.number)
-                        screen = "settings"
+                    onStartTyping = {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Önizleme: gerçek aramada çağrı şimdi reddedilir",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
                     },
                     onDismiss = { previewReplies = false }
                 )

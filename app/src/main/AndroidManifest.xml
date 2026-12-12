@@ -5,6 +5,8 @@
     <!-- Kişileri Yönetin: .vcf içe aktarma ve tekrarlanan kişileri birleştirme (yalnızca istenince sorulur) -->
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Gelen arama panelinden mesajlaşma uygulamasına geçmeden SMS gönderme -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
     <!-- Varsayılan telefon uygulaması (ROLE_DIALER) / çağrı arayüzü -->
@@ -177,6 +179,11 @@
         <!-- "1 saat sonra hatırlat" alarmı -->
         <receiver
             android:name=".call.CallReminderReceiver"
+            android:exported="false" />
+
+        <!-- Panelden gönderilen SMS'in sonucu -->
+        <receiver
+            android:name=".call.SmsSentReceiver"
             android:exported="false" />
 
         <!-- Bildirimdeki Cevapla / Reddet / Kapat düğmeleri -->

@@ -46,6 +46,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -979,9 +982,9 @@ private fun androidx.compose.foundation.layout.RowScope.KeypadControl(
 
 /**
  * Alttan açılan hızlı mesaj paneli (uygulama içi; açılması hiçbir dış uygulamaya geçirmez).
- * Panel açıkken çağrı kesilmez. Hazır mesaj / hatırlatma seçilince [onSend] / [onRemind]; "Yeni mesaj"
- * seçilince yalnızca o zaman mesajlaşma uygulamasına geçilir ([onNewMessage]). Seçim yapmadan kapatılırsa
- * ([onDismiss]) çağrı devam eder. Kapatma: boş alana dokunma, geri tuşu veya paneli aşağı sürükleme.
+ * Panel açıkken ve kutu boşken çağrı kesilmez. Kutuya ilk karakter girildiğinde [onStartTyping] bir kez
+ * çağrılır. Hazır mesaj veya yazılan metin [onSend] ile, hatırlatma [onRemind] ile bildirilir.
+ * Yazmadan kapatılırsa ([onDismiss]) çağrı devam eder. Kapatma: boş alana dokunma, geri tuşu veya paneli aşağı sürükleme.
  */
 @Composable
 fun QuickReplySheet(
@@ -989,9 +992,13 @@ fun QuickReplySheet(
     replies: List<String>,
     onRemind: () -> Unit,
     onSend: (String) -> Unit,
-    onNewMessage: () -> Unit,
-    onDismiss: () -> Unit
+    onStartTyping: () -> Unit,
+    onDismiss: () -> Unit,
+    canWrite: Boolean = true,
+    statusText: String? = null
 ) {
+    var draft by rememberSaveable { mutableStateOf("") }
+    var typingReported by rememberSaveable { mutableStateOf(false) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(240)) }
     val density = LocalDensity.current
@@ -1007,11 +1014,14 @@ fun QuickReplySheet(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.55f * appear.value))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+            // Klavye açılınca panel klavyenin üstünde kalır.
+            .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .padding(horizontal = 12.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
@@ -1043,7 +1053,17 @@ fun QuickReplySheet(
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.35f))
             )
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (statusText != null) {
+                Text(
+                    statusText,
+                    fontSize = 14.sp,
+                    color = Color(0xFFD0D0D0),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
+                )
+            }
+            // Seçenekler kaydırılabilir; yazma satırı her zaman görünür kalır.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 // 1 saat sonra hatırlat
                 Row(
                     modifier = Modifier
@@ -1074,19 +1094,65 @@ fun QuickReplySheet(
                             .padding(horizontal = 20.dp, vertical = 16.dp)
                     )
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
-                // + Yeni mesaj: yalnızca bu seçenek mesajlaşma uygulamasına geçer.
-                Row(
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
+            // Panel içi yazma kutusu + gönder düğmesi
+            val canSend = canWrite && draft.isNotBlank()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { text ->
+                        draft = text
+                        if (!typingReported && text.isNotEmpty()) {
+                            typingReported = true
+                            safely(onStartTyping)
+                        }
+                    },
+                    enabled = canWrite,
+                    textStyle = TextStyle(color = rowTextColor, fontSize = 16.sp),
+                    cursorBrush = SolidColor(AccentGreen),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    maxLines = 4,
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { field ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    if (canWrite) "Yeni mesaj yaz" else "Numara gizli",
+                                    fontSize = 16.sp,
+                                    color = rowTextColor.copy(alpha = 0.55f)
+                                )
+                            }
+                            field()
+                        }
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable(role = Role.Button, onClick = { safely(onNewMessage) })
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (canSend) AccentGreen else Color.White.copy(alpha = 0.10f))
+                        .clickable(enabled = canSend, role = Role.Button, onClick = { safely { onSend(draft.trim()) } }),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = rowTextColor.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Yeni mesaj", fontSize = 16.sp, color = rowTextColor)
+                    Icon(
+                        Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Gönder",
+                        tint = if (canSend) Color.Black else Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }

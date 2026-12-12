@@ -14,6 +14,7 @@ import android.telecom.InCallService
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
+import android.telephony.TelephonyManager
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -382,6 +383,22 @@ object CallManager {
 
     /** Gelen çağrıyı hazır mesajla reddet (SMS gönderilir). */
     fun declineWithMessage(text: String) = safe { primary()?.reject(true, text) }
+
+    /** Şu an çalan çağrı nesnesi (yoksa null). */
+    fun ringingCall(): Call? = calls.firstOrNull { it.details.state == Call.STATE_RINGING }
+
+    /** Çalan çağrının ham numarası (kayıtsız arayanda [CallParty.number] boş olduğu için buradan alınır). */
+    fun ringingNumber(): String = ringingCall()?.let { numberOf(it) }.orEmpty()
+
+    /** Çalan çağrının geldiği SIM (bulunamazsa null). */
+    @Suppress("MissingPermission")
+    fun ringingSubscriptionId(ctx: Context): Int? = try {
+        ringingCall()?.details?.accountHandle?.let { handle ->
+            ctx.getSystemService(TelephonyManager::class.java)?.getSubscriptionId(handle)
+        }?.takeIf { it >= 0 }
+    } catch (e: Exception) {
+        null
+    }
 
     /** Çağrıyı kapat / sonlandır. */
     fun hangUp() = safe { primary()?.disconnect() }
