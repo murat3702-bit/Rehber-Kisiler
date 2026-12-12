@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -216,10 +215,9 @@ fun IncomingCallScreen(
         val avatarSize = if (large) {
             val nameBlock = (settings.nameSp * 1.3f * 2).dp +
                 (if (party.number.isNotBlank()) (settings.phoneSp * 1.35f).dp else 0.dp)
-            val swipeBlock = if (settings.answerBySwipe) 40.dp else 0.dp
-            // üst boşluk + HD satırı + boşluklar + isim/numara + son arama + (kaydırma metni) + düğmeler + Mesaj gönder
+            // üst boşluk + HD satırı + boşluklar + isim/numara + son arama + düğmeler + Mesaj gönder
             val fixed = 16.dp + 24.dp + gapAfterBadge + gapAfterAvatar + nameBlock +
-                8.dp + 60.dp + gapBeforeButtons + swipeBlock + 100.dp + 20.dp + 56.dp + 8.dp
+                8.dp + 60.dp + gapBeforeButtons + 100.dp + 20.dp + 56.dp + 8.dp
             (maxHeight - fixed).coerceIn(CallAvatarSize, CallAvatarLargeSize)
         } else {
             CallAvatarSize
@@ -293,16 +291,6 @@ fun IncomingCallScreen(
             Text(lastCallText, fontSize = 14.sp, color = Color(0xFFD0D0D0))
 
             Spacer(Modifier.size(gapBeforeButtons))
-
-            if (settings.answerBySwipe) {
-                Text(
-                    "Cevaplamak veya reddetmek için düğmeyi yukarı kaydırın",
-                    fontSize = 14.sp,
-                    color = Color(0xFFD0D0D0),
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.size(12.dp))
-            }
 
             // Cevapla (yeşil) solda, Reddet (kırmızı) sağda
             Row(
@@ -420,17 +408,7 @@ private fun RoundCallButton(
         Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = { safely(currentTrigger) })
     }
 
-    // Düğmenin etrafında dışa doğru yumuşakça yayılıp sönen halka / dalga animasyonu (iki kademeli).
-    val pulse = rememberInfiniteTransition(label = "callPulse")
-    val wave by pulse.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2000, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "callPulseWave"
-    )
+    val pulse = rememberInfiniteTransition(label = "callArrows")
 
     // Yukarı ok dalgası: alttan üste sırayla parlayıp sönen 3 çizgi (kesintisiz döngü).
     val arrowWave by pulse.animateFloat(
@@ -454,9 +432,9 @@ private fun RoundCallButton(
                     val dragFade = (1f + offsetY.value / thresholdPx).coerceIn(0f, 1f)
                     val half = 9.dp.toPx()
                     val rise = 6.dp.toPx()
-                    val step = 7.dp.toPx()
-                    // En alttaki okun alt ucu; 64 dp dairenin üst kenarı 18 dp'dedir.
-                    val bottom = 13.dp.toPx()
+                    val step = 8.dp.toPx()
+                    // En alttaki okun alt ucu: 64 dp dairenin üst kenarı 18 dp'de, arada 14 dp boşluk kalır.
+                    val bottom = 4.dp.toPx()
                     repeat(3) { i ->
                         val distance = abs(arrowWave - (0.2f + i * 0.25f))
                         val glow = (1f - minOf(distance, 1f - distance) / 0.32f).coerceAtLeast(0f)
@@ -469,27 +447,12 @@ private fun RoundCallButton(
                         drawPath(
                             path = arrow,
                             color = arrowColor.copy(alpha = (0.15f + 0.85f * glow) * dragFade),
-                            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                         )
                     }
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
-                .size(100.dp)
-                .drawBehind {
-                    val base = 32.dp.toPx()
-                    val maxR = 50.dp.toPx()
-                    // İki halka yarım turluk farkla: biri sönerken diğeri yayılmaya başlar.
-                    for (phase in floatArrayOf(wave, (wave + 0.5f) % 1f)) {
-                        val r = base + (maxR - base) * phase
-                        val fade = 1f - phase
-                        drawCircle(color = Color.White.copy(alpha = 0.26f * fade), radius = r)
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.40f * fade),
-                            radius = r,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
-                        )
-                    }
-                },
+                .size(100.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
