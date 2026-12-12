@@ -46,6 +46,8 @@ data class AppSettings(
     val lastNameFirst: Boolean = false,
     /** Gelen çağrı: false = dokunarak cevapla/reddet, true = kaydırarak cevapla/reddet. */
     val answerBySwipe: Boolean = false,
+    /** true = gelen aramada kayan bildirim yok, ekran açık/kilitli fark etmeksizin tam ekran arama açılır. */
+    val alwaysFullScreenCall: Boolean = false,
     /** Görüşme cevaplandığında ve bittiğinde kısa titreşim. */
     val vibrateOnCall: Boolean = true,
     /** Numaraya tıklanıp arama başlatıldığında ve çağrı bağlanmadan iptal edildiğinde kısa titreşim. */
@@ -123,6 +125,7 @@ class SettingsRepository(private val context: Context) {
         val SORT_BY_LAST = booleanPreferencesKey("sort_by_last_name")
         val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
+        val ALWAYS_FULL_SCREEN_CALL = booleanPreferencesKey("always_full_screen_call")
         val VIBRATE_ON_CALL = booleanPreferencesKey("vibrate_on_call")
         val VIBRATE_ON_DIAL = booleanPreferencesKey("vibrate_on_dial")
         val SHOW_PHOTO_IN_CALLS = booleanPreferencesKey("show_photo_in_calls") // eski ayar (geçiş için okunur)
@@ -150,6 +153,7 @@ class SettingsRepository(private val context: Context) {
             sortByLastName = p[Keys.SORT_BY_LAST] ?: false,
             lastNameFirst = p[Keys.LAST_NAME_FIRST] ?: false,
             answerBySwipe = p[Keys.ANSWER_BY_SWIPE] ?: false,
+            alwaysFullScreenCall = p[Keys.ALWAYS_FULL_SCREEN_CALL] ?: false,
             vibrateOnCall = p[Keys.VIBRATE_ON_CALL] ?: true,
             vibrateOnDial = p[Keys.VIBRATE_ON_DIAL] ?: true,
             // Yeni anahtar yoksa eski aç/kapat ayarı korunur: açık -> Normal, kapalı -> Avatar Yok.
@@ -181,6 +185,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.SORT_BY_LAST] = s.sortByLastName
             p[Keys.LAST_NAME_FIRST] = s.lastNameFirst
             p[Keys.ANSWER_BY_SWIPE] = s.answerBySwipe
+            p[Keys.ALWAYS_FULL_SCREEN_CALL] = s.alwaysFullScreenCall
             p[Keys.VIBRATE_ON_CALL] = s.vibrateOnCall
             p[Keys.VIBRATE_ON_DIAL] = s.vibrateOnDial
             p[Keys.CALL_AVATAR_MODE] = s.callAvatarMode.id
