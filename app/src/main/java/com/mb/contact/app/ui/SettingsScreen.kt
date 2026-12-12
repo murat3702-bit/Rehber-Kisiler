@@ -373,6 +373,13 @@ fun SettingsScreen(
                     checked = settings.vibrateOnDial,
                     onCheckedChange = { onChange(settings.copy(vibrateOnDial = it)) }
                 )
+                CardDivider()
+                SwitchRow(
+                    title = "Kayan bildirimi kapat (her zaman tam ekran arama)",
+                    subtitle = "Açıkken gelen aramada üstten kayan bildirim çıkmaz; ekran açık veya kilitli olsun, doğrudan tam ekran arama açılır.",
+                    checked = settings.alwaysFullScreenCall,
+                    onCheckedChange = { onChange(settings.copy(alwaysFullScreenCall = it)) }
+                )
             }
 
             SectionLabel("Gelen arama kişi resmi")
