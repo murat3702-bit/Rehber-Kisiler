@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.app.KeyguardManager
 import android.content.Intent
+import android.widget.RemoteViews
+import com.mb.contact.app.R
 import android.os.PowerManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -148,15 +150,31 @@ object CallNotifier {
     private val DECLINE_COLOR = Color.parseColor("#FF3B30") // belirgin kırmızı
     private val ANSWER_COLOR = Color.parseColor("#00E676")  // belirgin yeşil
 
-    private fun action(
-        ctx: Context, code: Int, act: String, title: String, icon: Int,
-        titleColor: Int? = null
-    ): Notification.Action {
-        val pi = PendingIntent.getBroadcast(
+    private fun actionIntent(ctx: Context, code: Int, act: String): PendingIntent =
+        PendingIntent.getBroadcast(
             ctx, code,
             Intent(ctx, CallActionReceiver::class.java).setAction(act),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+    /**
+     * Gelen arama bildirimi özel düzeni (kayan/açılır ve genişlemiş görünüm): Reddet kırmızı, Cevapla yeşil,
+     * beyaz yazı + ikon. Standart aksiyon düğmeleri bazı arayüzlerde (ColorOS) düşük kontrastlı kaldığı için
+     * düğmeler RemoteViews içinde çizilir.
+     */
+    private fun incomingRemoteViews(ctx: Context, title: String): RemoteViews =
+        RemoteViews(ctx.packageName, R.layout.notification_incoming_call).apply {
+            setTextViewText(R.id.notif_title, title)
+            setTextViewText(R.id.notif_text, "Gelen arama")
+            setOnClickPendingIntent(R.id.btn_decline, actionIntent(ctx, 1, ACTION_DECLINE))
+            setOnClickPendingIntent(R.id.btn_answer, actionIntent(ctx, 2, ACTION_ANSWER))
+        }
+
+    private fun action(
+        ctx: Context, code: Int, act: String, title: String, icon: Int,
+        titleColor: Int? = null
+    ): Notification.Action {
+        val pi = actionIntent(ctx, code, act)
         // Yüksek kontrast: renkli + kalın yazı (renk verilmezse sistem varsayılanı).
         val label: CharSequence = if (titleColor == null) title else SpannableString(title).apply {
             setSpan(ForegroundColorSpan(titleColor), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -335,8 +353,10 @@ object CallNotifier {
                     .setContentIntent(open)
                     // Ekran açıkken tam ekran zorlanmaz (yalnızca kayar bildirim); kapalı/kilitliyken tam ekran.
                     .apply { if (!onScreen) setFullScreenIntent(open, true) }
-                    .addAction(action(ctx, 1, ACTION_DECLINE, "Reddet", android.R.drawable.ic_menu_close_clear_cancel, DECLINE_COLOR))
-                    .addAction(action(ctx, 2, ACTION_ANSWER, "Cevapla", android.R.drawable.ic_menu_call, ANSWER_COLOR))
+                    // Düğmeler standart aksiyon yerine özel düzende (kırmızı / yeşil, beyaz yazı).
+                    .setStyle(Notification.DecoratedCustomViewStyle())
+                    .setCustomContentView(incomingRemoteViews(ctx, title))
+                    .setCustomHeadsUpContentView(incomingRemoteViews(ctx, title))
                     .build()
             } else {
                 val text = when (ui.phase) {
