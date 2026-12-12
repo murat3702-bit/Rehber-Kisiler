@@ -35,6 +35,8 @@ object CallNotifier {
     private const val CH_MISSED = "calls_missed"
     private const val ID = 4201
     private const val MISSED_BASE_ID = 4300
+    private const val MISSED_SUMMARY_ID = 4299
+    private const val MISSED_GROUP = "missed_calls"
 
     const val ACTION_ANSWER = "com.mb.contact.app.call.ANSWER"
     const val ACTION_DECLINE = "com.mb.contact.app.call.DECLINE"
@@ -87,6 +89,9 @@ object CallNotifier {
      * false = ekran kapalı/kilitli → kayar bildirim yok, tam ekran gelen arama arayüzü açılır.
      */
     @Volatile private var ringOnActiveScreen: Boolean? = null
+
+    /** Ayarlar: açıksa ekran durumuna bakılmaz, kayan bildirim yok, her zaman tam ekran arama. */
+    @Volatile var alwaysFullScreen: Boolean = false
 
     /** Şu an çalan çağrı, ekran açıkken (kayar bildirimle) mi karşılanıyor? */
     fun ringingOnActiveScreen(): Boolean = ringOnActiveScreen == true
@@ -193,6 +198,14 @@ object CallNotifier {
                 )
             }
             val id = MISSED_BASE_ID + (number.hashCode() and 0x0FFF)
+            // Birikmiş cevapsız bildirimler (bu numaranınki yerine geçeceği için sayılmaz) + yenisi.
+            val others = try {
+                nm.activeNotifications.filter { it.id != id && it.id in MISSED_BASE_ID until MISSED_BASE_ID + 0x1000 }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val total = others.size + 1
+            val countText = "$total cevapsız"
             val intent = Intent(ctx, MainActivity::class.java)
                 .setAction(RecentsTarget.ACTION_OPEN_RECENTS)
                 .addFlags(
@@ -212,7 +225,9 @@ object CallNotifier {
                 .setSmallIcon(android.R.drawable.sym_call_missed)
                 .setContentTitle(title)
                 .setContentText("Cevapsız arama · $clock")
-                .apply { if (name.isNotBlank() && number.isNotBlank()) setSubText(number) }
+                // Kilit ekranında "1 bildirim" yerine "X cevapsız" görünsün.
+                .setSubText(countText)
+                .setGroup(MISSED_GROUP)
                 .setWhen(time)
                 .setShowWhen(true)
                 .setAutoCancel(true)
@@ -220,6 +235,49 @@ object CallNotifier {
                 .setContentIntent(pi)
                 .build()
             nm.notify(id, n)
+            // Diğer birikmiş cevapsız bildirimlerin sayacını güncelle (yeniden uyarmadan).
+            others.forEach { sbn ->
+                try {
+                    nm.notify(
+                        sbn.id,
+                        Notification.Builder.recoverBuilder(ctx, sbn.notification)
+                            .setSubText(countText)
+                            .setOnlyAlertOnce(true)
+                            .build()
+                    )
+                } catch (e: Exception) {
+                }
+            }
+            // Birden fazlaysa grup özeti de "X cevapsız" yazar; tek bildirimde özet kaldırılır.
+            if (total > 1) {
+                val openAll = PendingIntent.getActivity(
+                    ctx, MISSED_SUMMARY_ID,
+                    Intent(ctx, MainActivity::class.java)
+                        .setAction(RecentsTarget.ACTION_OPEN_RECENTS)
+                        .addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        .putExtra(RecentsTarget.EXTRA_OPEN_RECENTS, true),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                nm.notify(
+                    MISSED_SUMMARY_ID,
+                    Notification.Builder(ctx, CH_MISSED)
+                        .setSmallIcon(android.R.drawable.sym_call_missed)
+                        .setContentTitle(countText)
+                        .setContentText("Cevapsız aramalar")
+                        .setGroup(MISSED_GROUP)
+                        .setGroupSummary(true)
+                        .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+                        .setAutoCancel(true)
+                        .setVisibility(Notification.VISIBILITY_PUBLIC)
+                        .setContentIntent(openAll)
+                        .build()
+                )
+            } else {
+                nm.cancel(MISSED_SUMMARY_ID)
+            }
             cancelSystemMissed(ctx.applicationContext)
         } catch (e: Exception) {
             // bildirim izni yok / ROM kısıtı: sessizce geç
@@ -231,7 +289,7 @@ object CallNotifier {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             latestUi = ui
             if (ui.phase != CallPhase.RINGING) ringOnActiveScreen = null
-            else if (ringOnActiveScreen == null) ringOnActiveScreen = isScreenInUse(ctx)
+            else if (ringOnActiveScreen == null) ringOnActiveScreen = !alwaysFullScreen && isScreenInUse(ctx)
             if (ui.phase == CallPhase.NONE) {
                 nm.cancel(ID)
                 return

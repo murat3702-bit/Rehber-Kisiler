@@ -116,6 +116,7 @@ object CallManager {
             try {
                 repo.settingsFlow.collect {
                     vibrateEnabled = it.vibrateOnCall
+                    CallNotifier.alwaysFullScreen = it.alwaysFullScreenCall
                     CallVibrator.dialEnabled = it.vibrateOnDial
                     recordFolderUri = it.recordFolderUri
                     boostCallVolume = it.boostCallVolume
