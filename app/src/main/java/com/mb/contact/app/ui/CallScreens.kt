@@ -15,6 +15,13 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.abs
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -425,10 +432,47 @@ private fun RoundCallButton(
         label = "callPulseWave"
     )
 
+    // Yukarı ok dalgası: alttan üste sırayla parlayıp sönen 3 çizgi (kesintisiz döngü).
+    val arrowWave by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "callArrowWave"
+    )
+    val arrowColor = lerp(color, Color.White, 0.25f)
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 64 dp daire (eskiden 76 dp).
         Box(
             modifier = gestureModifier
+                // Oklar yalnızca çizilir (yer kaplamaz) ve offset'ten önce olduğu için sürüklemede yerinde kalır.
+                .drawBehind {
+                    // Düğme yukarı sürüklendikçe oklar söner.
+                    val dragFade = (1f + offsetY.value / thresholdPx).coerceIn(0f, 1f)
+                    val half = 9.dp.toPx()
+                    val rise = 6.dp.toPx()
+                    val step = 7.dp.toPx()
+                    // En alttaki okun alt ucu; 64 dp dairenin üst kenarı 18 dp'dedir.
+                    val bottom = 13.dp.toPx()
+                    repeat(3) { i ->
+                        val distance = abs(arrowWave - (0.2f + i * 0.25f))
+                        val glow = (1f - minOf(distance, 1f - distance) / 0.32f).coerceAtLeast(0f)
+                        val baseY = bottom - i * step
+                        val arrow = Path().apply {
+                            moveTo(center.x - half, baseY)
+                            lineTo(center.x, baseY - rise)
+                            lineTo(center.x + half, baseY)
+                        }
+                        drawPath(
+                            path = arrow,
+                            color = arrowColor.copy(alpha = (0.15f + 0.85f * glow) * dragFade),
+                            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+                }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
                 .size(100.dp)
                 .drawBehind {
