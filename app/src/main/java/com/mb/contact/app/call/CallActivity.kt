@@ -298,11 +298,8 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                     leave()
                 },
                 onSend = { msg ->
-                    if (!rejected && msg in QuickReplies) {
-                        // Hazır mesaj, çağrı hâlâ çalıyorken: sistem reddedip SMS'i kendisi gönderir.
-                        CallManager.declineWithMessage(msg)
-                        leave()
-                    } else if (number.isNotBlank()) {
+                    // Hazır ve yazılan mesajlar aynı yoldan gider; böylece ikisinde de teslim raporu istenir.
+                    if (number.isNotBlank()) {
                         rejectForReply()
                         if (context.checkSelfPermission(Manifest.permission.SEND_SMS) ==
                             PackageManager.PERMISSION_GRANTED
@@ -312,6 +309,8 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                             pendingMessage = msg
                             smsPermission.launch(Manifest.permission.SEND_SMS)
                         }
+                    } else {
+                        safeToast(context, "Numara gizli; mesaj gönderilemez")
                     }
                 },
                 // Yazmadan kapatılırsa çağrı sürer; reddedildiyse rehbere dönülür.

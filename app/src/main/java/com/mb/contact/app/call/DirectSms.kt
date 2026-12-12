@@ -22,7 +22,17 @@ object DirectSms {
             ctx, 0, Intent(ctx, SmsSentReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        manager.sendMultipartTextMessage(number, null, parts, ArrayList(parts.map { sent }), null)
+        // Teslim raporu yalnızca deliveryIntent verilirse istenir. Varsayılan SMS uygulaması olmadığımız için
+        // gönderilen mesajı sistem kaydeder; rapor gelince o kaydın STATUS alanını da sistem günceller.
+        // Sistem rapor verisini (pdu) eklediğinden PendingIntent değiştirilebilir olmalıdır.
+        val delivered = PendingIntent.getBroadcast(
+            ctx, 1, Intent(ctx, SmsDeliveredReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        manager.sendMultipartTextMessage(
+            number, null, parts,
+            ArrayList(parts.map { sent }), ArrayList(parts.map { delivered })
+        )
         true
     } catch (e: Exception) {
         false
@@ -35,4 +45,9 @@ class SmsSentReceiver : BroadcastReceiver() {
             Toast.makeText(context, "Mesaj gönderilemedi", Toast.LENGTH_LONG).show()
         }
     }
+}
+
+/** Teslim raporunun hedefi. Mesaj kaydını sistem güncellediği için burada ek iş yapılmaz. */
+class SmsDeliveredReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Unit
 }

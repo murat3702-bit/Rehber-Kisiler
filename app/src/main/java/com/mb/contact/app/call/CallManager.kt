@@ -381,9 +381,6 @@ object CallManager {
     /** Gelen çağrıyı reddet. */
     fun decline() = safe { primary()?.reject(false, null) }
 
-    /** Gelen çağrıyı hazır mesajla reddet (SMS gönderilir). */
-    fun declineWithMessage(text: String) = safe { primary()?.reject(true, text) }
-
     /** Şu an çalan çağrı nesnesi (yoksa null). */
     fun ringingCall(): Call? = calls.firstOrNull { it.details.state == Call.STATE_RINGING }
 

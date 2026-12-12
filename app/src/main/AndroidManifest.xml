@@ -185,6 +185,9 @@
         <receiver
             android:name=".call.SmsSentReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".call.SmsDeliveredReceiver"
+            android:exported="false" />
 
         <!-- Bildirimdeki Cevapla / Reddet / Kapat düğmeleri -->
         <receiver
