@@ -134,6 +134,7 @@
             android:turnScreenOn="true"
             android:taskAffinity=""
             android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.BuyukRehber" />
 
         <!-- Sistem (Telecom) gelen/giden çağrıları buraya bağlar -->
@@ -172,6 +173,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/call_a11y_config" />
         </service>
+
+        <!-- "1 saat sonra hatırlat" alarmı -->
+        <receiver
+            android:name=".call.CallReminderReceiver"
+            android:exported="false" />
 
         <!-- Bildirimdeki Cevapla / Reddet / Kapat düğmeleri -->
         <receiver

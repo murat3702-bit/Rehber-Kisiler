@@ -2,6 +2,15 @@ package com.mb.contact.app.ui
 
 import com.mb.contact.app.data.displayPhone
 import android.content.Context
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -295,12 +304,42 @@ fun IncomingCallScreen(
 
             Spacer(Modifier.size(20.dp))
 
-            // Alt: Mesaj gönder
+            // Alt: Mesaj gönder — yukarı sürükleyince hızlı mesaj paneli açılır (tek dokunuşla açılmaz).
+            val msgDensity = LocalDensity.current
+            val msgThreshold = remember(msgDensity) { with(msgDensity) { 56.dp.toPx() } }
+            val msgMax = remember(msgDensity) { with(msgDensity) { 96.dp.toPx() } }
+            val msgOffset = remember { Animatable(0f) }
+            val msgScope = rememberCoroutineScope()
+            val currentOnMessage by rememberUpdatedState(onMessage)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Mesaj gönder", onClick = { safely(onMessage) }),
+                    // pointerInput, offset'ten ÖNCE: dokunma alanı sabit kalır.
+                    .pointerInput(Unit) {
+                        var total = 0f
+                        var opened = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                total = 0f
+                                opened = false
+                            },
+                            onDragEnd = { msgScope.launch { msgOffset.animateTo(0f) } },
+                            onDragCancel = { msgScope.launch { msgOffset.animateTo(0f) } },
+                            onVerticalDrag = { change, dy ->
+                                change.consume()
+                                total += dy
+                                msgScope.launch { msgOffset.snapTo(total.coerceIn(-msgMax, 0f)) }
+                                if (!opened && -total >= msgThreshold) {
+                                    opened = true
+                                    safely(currentOnMessage)
+                                }
+                            }
+                        )
+                    }
+                    // Erişilebilirlik hizmetleri için sürüklemesiz eşdeğer eylem
+                    .semantics { onClick(label = "Mesaj gönder") { safely(currentOnMessage); true } }
+                    .offset { IntOffset(0, msgOffset.value.roundToInt()) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -370,41 +409,50 @@ private fun RoundCallButton(
         Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = { safely(currentTrigger) })
     }
 
-    // Çağrı sırasında düğmenin etrafında genişleyip sönen yumuşak halka (dalga) animasyonu.
+    // Düğmenin etrafında dışa doğru yumuşakça yayılıp sönen halka / dalga animasyonu (iki kademeli).
     val pulse = rememberInfiniteTransition(label = "callPulse")
     val wave by pulse.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = LinearOutSlowInEasing),
+            animation = tween(durationMillis = 2000, easing = LinearOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "callPulseWave"
     )
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 76 dp daire.
+        // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 64 dp daire (eskiden 76 dp).
         Box(
             modifier = gestureModifier
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
                 .size(100.dp)
                 .drawBehind {
-                    val base = 38.dp.toPx()
-                    val maxR = 54.dp.toPx()
-                    val r = base + (maxR - base) * wave
-                    drawCircle(color = Color.White.copy(alpha = 0.38f * (1f - wave)), radius = r)
+                    val base = 32.dp.toPx()
+                    val maxR = 50.dp.toPx()
+                    // İki halka yarım turluk farkla: biri sönerken diğeri yayılmaya başlar.
+                    for (phase in floatArrayOf(wave, (wave + 0.5f) % 1f)) {
+                        val r = base + (maxR - base) * phase
+                        val fade = 1f - phase
+                        drawCircle(color = Color.White.copy(alpha = 0.26f * fade), radius = r)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.40f * fade),
+                            radius = r,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+                        )
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(76.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .background(color)
                     .border(3.dp, IncomingButtonRing, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(38.dp))
+                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(32.dp))
             }
         }
     }
@@ -920,5 +968,176 @@ private fun androidx.compose.foundation.layout.RowScope.KeypadControl(
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
         Spacer(Modifier.size(4.dp))
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Gelen arama: yukarı sürüklemeyle açılan hızlı mesaj paneli
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Alttan açılan hızlı mesaj paneli. Panel açıkken veya mesaj yazılırken çağrı kesilmez; yalnızca bir
+ * seçenek seçilince ([onSend] / [onRemind]) çağrı reddedilir. Mesaj göndermeden kapatılırsa ([onDismiss])
+ * çağrı devam eder. Kapatma: boş alana dokunma, geri tuşu veya paneli aşağı sürükleme.
+ */
+@Composable
+fun QuickReplySheet(
+    remindLabel: String,
+    replies: List<String>,
+    onRemind: () -> Unit,
+    onSend: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var writing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(240)) }
+    val density = LocalDensity.current
+    val dismissDrag = remember(density) { with(density) { 72.dp.toPx() } }
+    val rowTextColor = Color.White
+    val surface = Color(0xFF1C1C1E)
+    val divider = Color.White.copy(alpha = 0.10f)
+
+    BackHandler {
+        if (writing) writing = false else onDismiss()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f * appear.value))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = 12.dp)
+                .graphicsLayer { translationY = (1f - appear.value) * size.height }
+                .clip(RoundedCornerShape(24.dp))
+                .background(surface)
+                // Panele dokunmak zemin (kapatma) dokunuşuna gitmez.
+                .pointerInput(Unit) { detectTapGestures { } }
+                // Aşağı sürükleyerek kapatma
+                .pointerInput(Unit) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = { if (total >= dismissDrag) onDismiss() },
+                        onDragCancel = { },
+                        onVerticalDrag = { change, dy ->
+                            change.consume()
+                            total += dy
+                        }
+                    )
+                }
+        ) {
+            // Tutamaç
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 10.dp, bottom = 4.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f))
+            )
+
+            if (!writing) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    // 1 saat sonra hatırlat
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable(role = Role.Button, onClick = { safely(onRemind) })
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(18.dp)
+                                .border(1.6.dp, rowTextColor.copy(alpha = 0.75f), CircleShape)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(remindLabel, fontSize = 16.sp, color = rowTextColor)
+                    }
+                    replies.forEach { msg ->
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
+                        Text(
+                            msg,
+                            fontSize = 16.sp,
+                            color = rowTextColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable(role = Role.Button, onClick = { safely { onSend(msg) } })
+                                .padding(horizontal = 20.dp, vertical = 16.dp)
+                        )
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
+                    // + Yeni mesaj yaz
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable(role = Role.Button, onClick = { writing = true })
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = rowTextColor.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Yeni mesaj yaz", fontSize = 16.sp, color = rowTextColor)
+                    }
+                }
+            } else {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { safely { focus.requestFocus() } }
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Text("Yeni mesaj yaz", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = rowTextColor)
+                    Spacer(Modifier.size(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 96.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .padding(14.dp)
+                    ) {
+                        if (draft.isEmpty()) {
+                            Text("Mesajınızı yazın", fontSize = 16.sp, color = Color(0xFF8E8E93))
+                        }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                            cursorBrush = SolidColor(Color.White),
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                        )
+                    }
+                    Spacer(Modifier.size(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { writing = false }) {
+                            Text("Geri", fontSize = 16.sp, color = Color(0xFFD0D0D0))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(
+                            enabled = draft.isNotBlank(),
+                            onClick = { safely { onSend(draft.trim()) } }
+                        ) {
+                            Text(
+                                "Gönder",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (draft.isNotBlank()) AccentGreen else Color(0xFF8E8E93)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

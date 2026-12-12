@@ -38,6 +38,7 @@ import com.mb.contact.app.data.SettingsRepository
 import com.mb.contact.app.ui.ActiveCallScreen
 import com.mb.contact.app.ui.AppTheme
 import com.mb.contact.app.ui.IncomingCallScreen
+import com.mb.contact.app.ui.QuickReplySheet
 import com.mb.contact.app.ui.safeToast
 import kotlinx.coroutines.delay
 
@@ -70,10 +71,11 @@ class CallActivity : ComponentActivity() {
     }
 }
 
+/** Hızlı mesaj seçenekleri (referans: "Please text me." / "Can you call back later?" / "I'll call you back."). */
 private val QuickReplies = listOf(
-    "Şu an konuşamıyorum, sonra arayacağım.",
-    "Yoldayım, birazdan seni arayacağım.",
-    "Toplantıdayım, daha sonra arayabilir misin?"
+    "Lütfen bana mesaj at.",
+    "Daha sonra geri arayabilir misin?",
+    "Seni geri arayacağım."
 )
 
 @Composable
@@ -215,25 +217,21 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
         }
 
         if (repliesOpen && ui.phase == CallPhase.RINGING) {
-            val colors = MaterialTheme.colorScheme
-            AlertDialog(
-                onDismissRequest = { repliesOpen = false },
-                containerColor = colors.surfaceContainerLow,
-                title = { Text("Mesaj gönder", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
-                text = {
-                    Column {
-                        QuickReplies.forEach { msg ->
-                            TextButton(onClick = {
-                                repliesOpen = false
-                                CallManager.declineWithMessage(msg)
-                            }) { Text(msg, fontSize = 16.sp) }
-                        }
-                    }
+            // Panel açıkken çağrı kesilmez; yalnızca seçim yapılınca reddedilir. Kapatılırsa çağrı sürer.
+            val party = ui.party
+            QuickReplySheet(
+                remindLabel = "1 saat sonra hatırlat",
+                replies = QuickReplies,
+                onRemind = {
+                    repliesOpen = false
+                    CallReminder.schedule(context, party.name, party.number)
+                    CallManager.decline()
                 },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { repliesOpen = false }) { Text("İptal", fontSize = 16.sp) }
-                }
+                onSend = { msg ->
+                    repliesOpen = false
+                    CallManager.declineWithMessage(msg)
+                },
+                onDismiss = { repliesOpen = false }
             )
         }
     }
