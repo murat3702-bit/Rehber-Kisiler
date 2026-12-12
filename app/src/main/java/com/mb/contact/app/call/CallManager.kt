@@ -163,7 +163,10 @@ object CallManager {
         resolveAsync(call)
 
         val state = call.details.state
-        if (state == Call.STATE_RINGING || state == Call.STATE_DIALING ||
+        if (state == Call.STATE_RINGING) {
+            // Ekran açık ve kilit açıkken yalnızca kayar bildirim; kapalı/kilitliyken tam ekran arayüz.
+            if (!CallNotifier.ringingOnActiveScreen()) launchCallUi()
+        } else if (state == Call.STATE_DIALING ||
             state == Call.STATE_CONNECTING || state == Call.STATE_SELECT_PHONE_ACCOUNT
         ) {
             launchCallUi()

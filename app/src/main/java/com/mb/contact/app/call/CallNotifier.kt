@@ -5,8 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.app.KeyguardManager
 import android.content.Intent
+import android.os.PowerManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.net.Uri
 import com.mb.contact.app.MainActivity
 import com.mb.contact.app.data.RecentsTarget
 
@@ -17,6 +22,8 @@ import com.mb.contact.app.data.RecentsTarget
 object CallNotifier {
 
     private const val CH_INCOMING = "calls_incoming"
+    /** Ekran kapalı/kilitliyken gelen arama: kayar bildirim (heads-up) çıkarmayan kanal. */
+    private const val CH_INCOMING_LOCKED = "calls_incoming_locked"
     private const val CH_ONGOING = "calls_ongoing"
     private const val CH_MISSED = "calls_missed"
     private const val ID = 4201
@@ -40,6 +47,15 @@ object CallNotifier {
                 }
             )
         }
+        if (nm.getNotificationChannel(CH_INCOMING_LOCKED) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CH_INCOMING_LOCKED, "Gelen aramalar (kilit ekranı)", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
         if (nm.getNotificationChannel(CH_ONGOING) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CH_ONGOING, "Süren aramalar", NotificationManager.IMPORTANCE_LOW).apply {
@@ -47,6 +63,73 @@ object CallNotifier {
                 }
             )
         }
+    }
+
+    // ---- Gelen arama bildirimi görseli (largeIcon): rehber kartındaki kişi fotoğrafı ----
+
+    private const val PHOTO_MAX_PX = 256
+
+    /** Son yüklenen fotoğraf: (uri, bitmap). bitmap null = yüklenemedi (görsel eklenmez, tekrar denenmez). */
+    @Volatile private var photoCache: Pair<String, Bitmap?>? = null
+    @Volatile private var photoLoadingUri: String? = null
+    @Volatile private var latestUi: CallUiState? = null
+
+    /**
+     * Çağrı çalmaya başladığı anda karar verilir ve çağrı bitene kadar sabit kalır:
+     * true = ekran açık ve kilit açık → yalnızca üstten kayar bildirim, tam ekran zorlanmaz;
+     * false = ekran kapalı/kilitli → kayar bildirim yok, tam ekran gelen arama arayüzü açılır.
+     */
+    @Volatile private var ringOnActiveScreen: Boolean? = null
+
+    /** Şu an çalan çağrı, ekran açıkken (kayar bildirimle) mi karşılanıyor? */
+    fun ringingOnActiveScreen(): Boolean = ringOnActiveScreen == true
+
+    private fun isScreenInUse(ctx: Context): Boolean = try {
+        val pm = ctx.getSystemService(PowerManager::class.java)
+        val km = ctx.getSystemService(KeyguardManager::class.java)
+        (pm?.isInteractive ?: false) && !(km?.isKeyguardLocked ?: false)
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun cachedPhoto(uri: String): Bitmap? =
+        photoCache?.takeIf { it.first == uri }?.second
+
+    /** Fotoğraf arka planda okunur; hazır olunca bildirim (sessizce, onlyAlertOnce ile) güncellenir. */
+    private fun loadPhotoAsync(ctx: Context, uri: String) {
+        if (photoCache?.first == uri || photoLoadingUri == uri) return
+        photoLoadingUri = uri
+        Thread {
+            val bmp = try {
+                decodePhoto(ctx, uri)
+            } catch (e: Exception) {
+                null
+            }
+            photoCache = uri to bmp
+            photoLoadingUri = null
+            val ui = latestUi
+            if (bmp != null && ui != null && ui.phase == CallPhase.RINGING && ui.party.photoUri == uri) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val current = latestUi
+                    if (current != null && current.phase == CallPhase.RINGING && current.party.photoUri == uri) {
+                        update(ctx, current)
+                    }
+                }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun decodePhoto(ctx: Context, uri: String): Bitmap? {
+        val parsed = Uri.parse(uri)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= PHOTO_MAX_PX && bounds.outHeight / (sample * 2) >= PHOTO_MAX_PX) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return ctx.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, opts) }
     }
 
     private fun action(ctx: Context, code: Int, act: String, title: String, icon: Int): Notification.Action {
@@ -106,6 +189,9 @@ object CallNotifier {
     fun update(ctx: Context, ui: CallUiState) {
         try {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+            latestUi = ui
+            if (ui.phase != CallPhase.RINGING) ringOnActiveScreen = null
+            else if (ringOnActiveScreen == null) ringOnActiveScreen = isScreenInUse(ctx)
             if (ui.phase == CallPhase.NONE) {
                 nm.cancel(ID)
                 return
@@ -119,7 +205,14 @@ object CallNotifier {
             val title = ui.party.name.ifBlank { "Arama" }
 
             val n = if (ui.phase == CallPhase.RINGING) {
-                Notification.Builder(ctx, CH_INCOMING)
+                // Kişi kartında fotoğraf varsa largeIcon; yoksa / yüklenemezse görsel eklenmez.
+                val photoUri = ui.party.photoUri?.takeIf { it.isNotBlank() }
+                val photo = photoUri?.let { u ->
+                    cachedPhoto(u).also { if (it == null) loadPhotoAsync(ctx.applicationContext, u) }
+                }
+                val onScreen = ringOnActiveScreen == true
+                Notification.Builder(ctx, if (onScreen) CH_INCOMING else CH_INCOMING_LOCKED)
+                    .apply { if (photo != null) setLargeIcon(photo) }
                     .setSmallIcon(android.R.drawable.sym_action_call)
                     .setContentTitle(title)
                     .setContentText("Gelen arama")
@@ -128,7 +221,8 @@ object CallNotifier {
                     .setOnlyAlertOnce(true)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setContentIntent(open)
-                    .setFullScreenIntent(open, true)
+                    // Ekran açıkken tam ekran zorlanmaz (yalnızca kayar bildirim); kapalı/kilitliyken tam ekran.
+                    .apply { if (!onScreen) setFullScreenIntent(open, true) }
                     .addAction(action(ctx, 1, ACTION_DECLINE, "Reddet", android.R.drawable.ic_menu_close_clear_cancel))
                     .addAction(action(ctx, 2, ACTION_ANSWER, "Cevapla", android.R.drawable.ic_menu_call))
                     .build()
