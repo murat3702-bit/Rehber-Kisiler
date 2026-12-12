@@ -184,6 +184,17 @@ object CallNotifier {
     }
 
     /**
+     * Kilit ekranında içerik gizliyken (ColorOS gibi arayüzlerde "1 bildirim" yazısının çıktığı durum)
+     * gösterilecek herkese açık sürüm: "X cevapsız".
+     */
+    private fun missedPublic(ctx: Context, countText: String): Notification =
+        Notification.Builder(ctx, CH_MISSED)
+            .setSmallIcon(android.R.drawable.sym_call_missed)
+            .setContentTitle(countText)
+            .setContentText("Cevapsız arama")
+            .build()
+
+    /**
      * Cevapsız arama bildirimi. Dokunulunca MainActivity açılır; PendingIntent'teki Intent,
      * Aramalar sekmesine geçme bilgisini ve arayan numara / çağrı zamanını taşır.
      */
@@ -227,6 +238,7 @@ object CallNotifier {
                 .setContentText("Cevapsız arama · $clock")
                 // Kilit ekranında "1 bildirim" yerine "X cevapsız" görünsün.
                 .setSubText(countText)
+                .setPublicVersion(missedPublic(ctx, countText))
                 .setGroup(MISSED_GROUP)
                 .setWhen(time)
                 .setShowWhen(true)
@@ -242,6 +254,7 @@ object CallNotifier {
                         sbn.id,
                         Notification.Builder.recoverBuilder(ctx, sbn.notification)
                             .setSubText(countText)
+                            .setPublicVersion(missedPublic(ctx, countText))
                             .setOnlyAlertOnce(true)
                             .build()
                     )
@@ -268,6 +281,7 @@ object CallNotifier {
                         .setContentTitle(countText)
                         .setContentText("Cevapsız aramalar")
                         .setGroup(MISSED_GROUP)
+                        .setPublicVersion(missedPublic(ctx, countText))
                         .setGroupSummary(true)
                         .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
                         .setAutoCancel(true)
