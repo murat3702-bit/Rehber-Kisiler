@@ -707,11 +707,11 @@ fun ActiveCallScreen(
     }
 }
 
-private val RecordRed = Color(0xFFF44336)
+private val RecordRed = Color(0xFFFF3B30) // canlı kırmızı
 
 /**
  * Kontrol panelindeki Kayıt hücresi ("Çağrı ekle"nin yerinde, diğer düğmelerle aynı ölçüde).
- * Daire her durumda diğer düğmelerle aynı renktedir. Pasif: beyaz mikrofon, "Kaydet". Kayıtta: yalnızca mikrofon kırmızı, canlı süre.
+ * Daire her durumda diğer düğmelerle aynı renktedir. Pasif: beyaz çift makaralı kayıt simgesi, "Kaydet". Kayıtta: yalnızca simge kırmızı, canlı süre.
  * Basınca kayıt durur; tekrar basınca aynı görüşmede yeni parça başlar. Bağlanmamış çağrıda soluk ve kapalıdır.
  */
 @Composable
@@ -739,14 +739,14 @@ private fun androidx.compose.foundation.layout.RowScope.RecordControlItem(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                AppIcons.RecordMic,
+                AppIcons.RecordTape,
                 contentDescription = null,
                 tint = when {
                     recording -> RecordRed
                     enabled -> Color.White
                     else -> Color.White.copy(alpha = 0.5f)
                 },
-                modifier = Modifier.size(56.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
         Spacer(Modifier.size(6.dp))

@@ -258,6 +258,57 @@ object AppIcons {
     }
 
     /**
+     * Çağrı kaydı simgesi: yuvarlak köşeli çerçeve içinde çift makara (kaset / sesli mesaj biçimi).
+     * Çizgi ikon (dolgu yok, 2 birim kalınlık); diğer kontrol ikonlarıyla aynı 24 birimlik alan ve 28 dp boyut.
+     * Renk Icon(tint = ...) ile verilir: kapalıyken beyaz, kayıtta kırmızı.
+     */
+    val RecordTape: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "RecordTape",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // Çerçeve
+            addPath(
+                pathData = addPathNodes("M5.5,5H18.5a3,3 0 0,1 3,3V16a3,3 0 0,1 -3,3H5.5a3,3 0 0,1 -3,-3V8a3,3 0 0,1 3,-3Z"),
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+            // Sol ve sağ makara
+            addPath(
+                pathData = addPathNodes("M6.7,10.8a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0Z"),
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+            addPath(
+                pathData = addPathNodes("M13.7,10.8a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0Z"),
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+            // Makaraları birleştiren alt çizgi
+            addPath(
+                pathData = addPathNodes("M8.5,14.6H15.5"),
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+        }.build()
+    }
+
+    /**
      * Çağrı kaydı mikrofonu: yalnızca beyaz mikrofon (daire arka planı çağıran tarafta çizilir;
      * pasif gri #808080, kayıtta kırmızı #F44336). 512 birimlik görünüm alanı, daireyle birebir oranlı.
      */
