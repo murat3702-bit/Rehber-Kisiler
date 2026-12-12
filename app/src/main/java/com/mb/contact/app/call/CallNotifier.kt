@@ -9,6 +9,13 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.PowerManager
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.telecom.TelecomManager
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.graphics.Typeface
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -132,13 +139,43 @@ object CallNotifier {
         return ctx.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, opts) }
     }
 
-    private fun action(ctx: Context, code: Int, act: String, title: String, icon: Int): Notification.Action {
+    /** Kayar bildirim düğmeleri: karanlık ekranda / düşük parlaklıkta net seçilen canlı renkler. */
+    private val DECLINE_COLOR = Color.parseColor("#FF3B30") // belirgin kırmızı
+    private val ANSWER_COLOR = Color.parseColor("#00E676")  // belirgin yeşil
+
+    private fun action(
+        ctx: Context, code: Int, act: String, title: String, icon: Int,
+        titleColor: Int? = null
+    ): Notification.Action {
         val pi = PendingIntent.getBroadcast(
             ctx, code,
             Intent(ctx, CallActionReceiver::class.java).setAction(act),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return Notification.Action.Builder(Icon.createWithResource(ctx, icon), title, pi).build()
+        // Yüksek kontrast: renkli + kalın yazı (renk verilmezse sistem varsayılanı).
+        val label: CharSequence = if (titleColor == null) title else SpannableString(title).apply {
+            setSpan(ForegroundColorSpan(titleColor), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return Notification.Action.Builder(Icon.createWithResource(ctx, icon), label, pi).build()
+    }
+
+    /**
+     * Sistem (Telecom) kendi cevapsız arama bildirimini de gösterir; varsayılan telefon uygulaması
+     * olarak onu kaldırırız ki kilit ekranında aynı çağrı için çift bildirim oluşmasın.
+     * Telecom bildirimi çağrı kaydı yazıldıktan sonra yayınladığı için birkaç kez denenir.
+     */
+    private fun cancelSystemMissed(ctx: Context) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        longArrayOf(0L, 800L, 2000L, 4500L).forEach { delayMs ->
+            handler.postDelayed({
+                try {
+                    ctx.getSystemService(TelecomManager::class.java)?.cancelMissedCallsNotification()
+                } catch (e: Exception) {
+                    // varsayılan telefon uygulaması değilsek / ROM kısıtı: sessizce geç
+                }
+            }, delayMs)
+        }
     }
 
     /**
@@ -170,10 +207,12 @@ object CallNotifier {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val title = name.ifBlank { number }.ifBlank { "Bilinmeyen numara" }
+            val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr", "TR")).format(java.util.Date(time))
             val n = Notification.Builder(ctx, CH_MISSED)
                 .setSmallIcon(android.R.drawable.sym_call_missed)
                 .setContentTitle(title)
-                .setContentText("Cevapsız arama")
+                .setContentText("Cevapsız arama · $clock")
+                .apply { if (name.isNotBlank() && number.isNotBlank()) setSubText(number) }
                 .setWhen(time)
                 .setShowWhen(true)
                 .setAutoCancel(true)
@@ -181,6 +220,7 @@ object CallNotifier {
                 .setContentIntent(pi)
                 .build()
             nm.notify(id, n)
+            cancelSystemMissed(ctx.applicationContext)
         } catch (e: Exception) {
             // bildirim izni yok / ROM kısıtı: sessizce geç
         }
@@ -223,8 +263,8 @@ object CallNotifier {
                     .setContentIntent(open)
                     // Ekran açıkken tam ekran zorlanmaz (yalnızca kayar bildirim); kapalı/kilitliyken tam ekran.
                     .apply { if (!onScreen) setFullScreenIntent(open, true) }
-                    .addAction(action(ctx, 1, ACTION_DECLINE, "Reddet", android.R.drawable.ic_menu_close_clear_cancel))
-                    .addAction(action(ctx, 2, ACTION_ANSWER, "Cevapla", android.R.drawable.ic_menu_call))
+                    .addAction(action(ctx, 1, ACTION_DECLINE, "Reddet", android.R.drawable.ic_menu_close_clear_cancel, DECLINE_COLOR))
+                    .addAction(action(ctx, 2, ACTION_ANSWER, "Cevapla", android.R.drawable.ic_menu_call, ANSWER_COLOR))
                     .build()
             } else {
                 val text = when (ui.phase) {
