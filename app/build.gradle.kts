@@ -5,7 +5,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Yerel derlemeler için local.properties dosyasını oku (varsa)
 val localProperties = Properties().apply {
     val localPropertiesFile = rootProject.file("local.properties")
     if (localPropertiesFile.exists()) {
@@ -21,21 +20,11 @@ android {
         applicationId = "com.mb.contact.app"
         minSdk = 33
         targetSdk = 34
-        versionCode = 152
-        versionName = "2.52"
-    }
+        versionCode = 149
+        versionName = "2.49"
 
-    // Sadece Türkçe (tr) kaynaklarını APK içine dahil et, diğer dilleri çıkar
-    androidResources {
-        localeFilters += listOf("tr")
-    }
-
-    // Çıktı APK dosyasını sürüm numarasına göre isimlendir (rehber-v2.49-release.apk)
-    applicationVariants.all {
-        outputs.all {
-            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-                "rehber-v${defaultConfig.versionName}-${buildType.name}.apk"
-        }
+        base.archivesName.set("rehber")
+        resourceConfigurations += listOf("tr")
     }
 
     signingConfigs {
@@ -62,7 +51,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Sadece GitHub Actions veya keystore tanımlıysa imzala
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile?.exists() == true) {
                 signingConfig = releaseSigning
@@ -76,8 +64,6 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
-        // Compose "strong skipping": lambdalar otomatik hatırlanır, değişmeyen satırlar
-        // kaydırma ve yazma sırasında yeniden çizilmez.
         freeCompilerArgs += listOf(
             "-P",
             "plugin:androidx.compose.compiler.plugins.kotlin:experimentalStrongSkipping=true"
@@ -85,7 +71,6 @@ android {
     }
     buildFeatures {
         compose = true
-        // Hakkında penceresi BuildConfig.VERSION_NAME üzerinden sürümü okur
         buildConfig = true
     }
     composeOptions {
@@ -96,17 +81,6 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-}
-
-// Eski derleme çıktılarını ve APK önbelleğini temizleyen görev
-tasks.register<Delete>("cleanApkCache") {
-    delete(layout.buildDirectory.dir("outputs/apk"))
-    delete(layout.buildDirectory.dir("intermediates"))
-}
-
-// Her release derlemesinden önce eski APK önbelleğini temizle
-tasks.matching { it.name == "assembleRelease" }.configureEach {
-    dependsOn("cleanApkCache")
 }
 
 dependencies {
