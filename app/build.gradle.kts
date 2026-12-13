@@ -20,14 +20,11 @@ android {
         applicationId = "com.mb.contact.app"
         minSdk = 33
         targetSdk = 34
-        versionCode = 154
-        versionName = "2.54"
+        versionCode = 157
+        versionName = "2.57"
 
         base.archivesName.set("rehber")
-    }
-
-    androidResources {
-        localeFilters += listOf("tr", "en")
+        resourceConfigurations += listOf("tr")
     }
 
     signingConfigs {
@@ -91,6 +88,7 @@ dependencies {
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
