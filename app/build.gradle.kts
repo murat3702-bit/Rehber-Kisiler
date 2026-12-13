@@ -1,101 +1,144 @@
-import java.util.Properties
+name: Build Signed Release APK
 
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}
+on:
+  push:
+    branches: [ "main", "master" ]
+  schedule:
+    # Her gün gece 03:00'te (UTC) 24 saati geçmiş sürümleri kontrol edip siler
+    - cron: '0 3 * * *'
+  workflow_dispatch:
 
-val localProperties = Properties().apply {
-    val localPropertiesFile = rootProject.file("local.properties")
-    if (localPropertiesFile.exists()) {
-        load(localPropertiesFile.inputStream())
-    }
-}
+permissions:
+  contents: write
+  actions: write
 
-android {
-    namespace = "com.mb.contact.app"
-    compileSdk = 34
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
-    defaultConfig {
-        applicationId = "com.mb.contact.app"
-        minSdk = 33
-        targetSdk = 34
-        versionCode = 150
-        versionName = "2.50"
+jobs:
+  build:
+    name: Build Signed APK and Clean Old Releases
+    runs-on: ubuntu-latest
 
-        base.archivesName.set("rehber")
-        resourceConfigurations += listOf("tr")
-    }
+    steps:
+      - name: Checkout repository
+        if: github.event_name != 'schedule'
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: true
 
-    signingConfigs {
-        create("release") {
-            val keystorePath = System.getenv("KEYSTORE_PATH")
-                ?: localProperties.getProperty("KEYSTORE_PATH")
-            if (!keystorePath.isNullOrEmpty() && file(keystorePath).exists()) {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("KEY_STORE_PASSWORD")
-                    ?: localProperties.getProperty("KEY_STORE_PASSWORD")
-                keyAlias = System.getenv("ALIAS")
-                    ?: localProperties.getProperty("ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
-                    ?: localProperties.getProperty("KEY_PASSWORD")
-            }
-        }
-    }
+      - name: Sürümü hesapla ve güncelle
+        id: version
+        if: github.event_name != 'schedule'
+        run: |
+          FILE="app/build.gradle.kts"
 
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-            val releaseSigning = signingConfigs.getByName("release")
-            if (releaseSigning.storeFile?.exists() == true) {
-                signingConfig = releaseSigning
-            }
-        }
-    }
+          # 1. versionCode değerini +1 artırır (150 -> 151...)
+          CURRENT_CODE=$(grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' "$FILE" | grep -oE '[0-9]+' | head -n 1)
+          NEW_CODE=$(( ${CURRENT_CODE:-0} + 1 ))
+          sed -i -E "s/(versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1$NEW_CODE/" "$FILE"
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs += listOf(
-            "-P",
-            "plugin:androidx.compose.compiler.plugins.kotlin:experimentalStrongSkipping=true"
-        )
-    }
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
-    }
-    packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        }
-    }
-}
+          # 2. versionName değerini +0.01 artırır (2.50 -> 2.51)
+          CURRENT_NAME=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+(\.[0-9]+)?"' "$FILE" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1)
+          if [ -z "$CURRENT_NAME" ]; then
+            echo "HATA: versionName bulunamadı!"
+            exit 1
+          fi
 
-dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
-    implementation(composeBom)
+          MAJOR=$(echo "$CURRENT_NAME" | cut -d'.' -f1)
+          MINOR=$(echo "$CURRENT_NAME" | cut -d'.' -f2)
+          MINOR=$((10#$MINOR + 1))
+          if [ "$MINOR" -gt 99 ]; then
+            MAJOR=$((MAJOR + 1))
+            MINOR=0
+          fi
+          NEW_NAME=$(printf "%d.%02d" "$MAJOR" "$MINOR")
+          sed -i -E "s/(versionName[[:space:]]*=[[:space:]]*\")[0-9]+\.[0-9]+(\.[0-9]+)?(\")/\1$NEW_NAME\3/" "$FILE"
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
+          echo "Yeni Sürüm -> versionCode: $NEW_CODE | versionName: $NEW_NAME"
 
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
+          git config user.name "GitHub Action"
+          git config user.email "action@github.com"
+          git add "$FILE"
+          git commit -m "chore: sürüm güncellendi v$NEW_NAME (code $NEW_CODE) [skip ci]" || true
+          git pull --rebase origin "${{ github.ref_name }}" || true
+          git push || true
 
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-}
+          echo "new_name=$NEW_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: JDK 17
+        if: github.event_name != 'schedule'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK lisansları
+        if: github.event_name != 'schedule'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Gradle
+        if: github.event_name != 'schedule'
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.7'
+          cache-disabled: true
+
+      - name: Keystore oluştur
+        if: github.event_name != 'schedule'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -di > app/release-key.jks
+          fi
+
+      - name: Release APK derle ve isimlendir
+        if: github.event_name != 'schedule'
+        env:
+          KEYSTORE_PATH: release-key.jks
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease --no-daemon --no-build-cache
+          SRC_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
+          if [ -z "$SRC_APK" ]; then
+            echo "HATA: APK bulunamadı!"
+            exit 1
+          fi
+          cp "$SRC_APK" "Rehber-v${{ steps.version.outputs.new_name }}.apk"
+
+      - name: Release Signed APK (GitHub Releases)
+        if: github.event_name != 'schedule'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.new_name }}
+          name: Rehber v${{ steps.version.outputs.new_name }}
+          files: Rehber-v${{ steps.version.outputs.new_name }}.apk
+          make_latest: true
+
+      - name: 24 Saatten Eski Sürümleri, Tag'leri ve Önbellekleri Temizle
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          CUTOFF=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
+          LATEST_TAG=$(gh release view --repo "${{ github.repository }}" --json tagName --jq '.tagName' 2>/dev/null || echo "")
+          echo "Kesim tarihi (UTC): $CUTOFF"
+          echo "Korunan en güncel sürüm: $LATEST_TAG"
+
+          gh cache list --repo "${{ github.repository }}" --limit 100 --json id --jq '.[].id' | while read -r CACHE_ID; do
+            if [ -n "$CACHE_ID" ]; then
+              gh cache delete "$CACHE_ID" --repo "${{ github.repository }}"
+            fi
+          done
+
+          gh release list --repo "${{ github.repository }}" --limit 100 --json tagName,createdAt \
+            --jq ".[] | select(.createdAt < \"$CUTOFF\") | .tagName" | while read -r TAG; do
+              if [ -n "$TAG" ] && [ "$TAG" != "$LATEST_TAG" ]; then
+                echo "Siliniyor: $TAG"
+                gh release delete "$TAG" --repo "${{ github.repository }}" --yes --cleanup-tag
+              fi
+            done
