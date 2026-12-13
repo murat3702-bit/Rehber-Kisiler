@@ -21,8 +21,8 @@ android {
         applicationId = "com.mb.contact.app"
         minSdk = 33
         targetSdk = 34
-        versionCode = 151
-        versionName = "2.51"
+        versionCode = 152
+        versionName = "2.52"
     }
 
     // Sadece Türkçe (tr) kaynaklarını APK içine dahil et, diğer dilleri çıkar
