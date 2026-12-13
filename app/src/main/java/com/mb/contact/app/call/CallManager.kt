@@ -1,5 +1,7 @@
 package com.mb.contact.app.call
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -287,7 +289,7 @@ object CallManager {
         return if (name != null) {
             CallParty(name, number, resolved?.second)
         } else {
-            CallParty(number.ifBlank { "Bilinmeyen numara" }, "", null)
+            CallParty(number.ifBlank { str(R.string.unknown_number) }, "", null)
         }
     }
 
@@ -333,7 +335,7 @@ object CallManager {
     }
 
     private fun lastCallText(ctx: Context, number: String): String {
-        if (number.isBlank()) return "Kayıt yok"
+        if (number.isBlank()) return str(R.string.no_record)
         return try {
             val key = normalizePhone(number)
             val args = Bundle().apply {
@@ -354,10 +356,10 @@ object CallManager {
                         return@use relativeDayLabel(c.getLong(1))
                     }
                 }
-                "Kayıt yok"
-            } ?: "Kayıt yok"
+                str(R.string.no_record)
+            } ?: str(R.string.no_record)
         } catch (e: Exception) {
-            "Kayıt yok"
+            str(R.string.no_record)
         }
     }
 
@@ -366,7 +368,7 @@ object CallManager {
         return try {
             val tm = appContext?.getSystemService(TelecomManager::class.java) ?: return emptyList()
             tm.callCapablePhoneAccounts.map { h ->
-                AccountChoice(h, tm.getPhoneAccount(h)?.label?.toString() ?: "Hat")
+                AccountChoice(h, tm.getPhoneAccount(h)?.label?.toString() ?: str(R.string.line))
             }
         } catch (e: Exception) {
             emptyList()

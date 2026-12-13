@@ -24,7 +24,10 @@ android {
         versionName = "2.53"
 
         base.archivesName.set("rehber")
-        resourceConfigurations += listOf("tr")
+    }
+
+    androidResources {
+        localeFilters += listOf("tr", "en")
     }
 
     signingConfigs {

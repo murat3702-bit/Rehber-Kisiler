@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -200,9 +202,9 @@ fun CallsScreen(
         vm.deleteCalls(g.entries, hideOnly) { result ->
             toast(
                 when {
-                    result == DeleteResult.SYSTEM -> "Arama kayıtları silindi"
-                    hideOnly -> "İzin verilmedi: kayıtlar yalnızca bu uygulamanın listesinden kaldırıldı"
-                    else -> "Çağrı kaydı silinemedi: kayıtlar yalnızca bu uygulamanın listesinden kaldırıldı"
+                    result == DeleteResult.SYSTEM -> str(R.string.call_history_deleted)
+                    hideOnly -> str(R.string.permission_denied_entries_were_removed)
+                    else -> str(R.string.couldn_t_delete_the_call)
                 }
             )
         }
@@ -357,21 +359,21 @@ fun CallsScreen(
         Box(Modifier.fillMaxSize()) {
             when {
                 !hasPermission -> PermissionPrompt(
-                    title = "Arama geçmişi izni gerekli",
+                    title = str(R.string.call_history_permission_needed),
                     message = when {
                         permanent ->
-                            "İzin kapalı. Arama geçmişini görmek için uygulama ayarlarından " +
-                                "\"Çağrı kayıtları\" iznini açın."
+                            str(R.string.permission_is_off_to_see) +
+                                str(R.string.allow_call_logs)
                         asked ->
-                            "Arama geçmişini gösterebilmem için çağrı kaydı iznine ihtiyacım var."
+                            str(R.string.i_need_call_log_permission)
                         else ->
-                            "Son aramalarınızı büyük yazıyla göstermek için çağrı kaydı izni verin. " +
-                                "Veriler cihazdan dışarı çıkmaz."
+                            str(R.string.allow_call_log_access_to) +
+                                str(R.string.your_data_never_leaves_the)
                     },
                     buttonText = when {
-                        permanent -> "Ayarları aç"
-                        asked -> "Yeniden izin iste"
-                        else -> "İzin ver"
+                        permanent -> str(R.string.open_settings)
+                        asked -> str(R.string.request_permission_again)
+                        else -> str(R.string.allow)
                     },
                     onClick = {
                         if (permanent) {
@@ -396,7 +398,7 @@ fun CallsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Arama geçmişi boş.",
+                        str(R.string.call_history_is_empty),
                         fontSize = 18.sp,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -409,7 +411,7 @@ fun CallsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Eşleşen arama yok.",
+                        str(R.string.no_matching_calls),
                         fontSize = 18.sp,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -466,7 +468,7 @@ fun CallsScreen(
                         value = query,
                         onValueChange = { query = it },
                         textSp = settings.searchSp,
-                        placeholder = "İsim veya numara ara",
+                        placeholder = str(R.string.search_name_or_number),
                         modifier = Modifier.weight(1f),
                         focusRequester = focus,
                         onSearch = { keyboard?.hide() }
@@ -475,7 +477,7 @@ fun CallsScreen(
                         searchActive = false
                         query = ""
                     }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Aramayı temizle ve kapat")
+                        Icon(Icons.Rounded.Close, contentDescription = str(R.string.clear_and_close_search))
                     }
                 }
             } else {
@@ -493,7 +495,7 @@ fun CallsScreen(
                         onClick = { searchActive = true },
                         enabled = hasPermission && vm.callsLoaded
                     ) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Ara")
+                        Icon(Icons.Rounded.Search, contentDescription = str(R.string.search))
                     }
                 }
             }
@@ -525,19 +527,19 @@ fun CallsScreen(
                 if (isBlocked) {
                     vm.unblockNumbers(numbers) { still ->
                         if (still) {
-                            toast("Bu numara sistem engel listesinde; kaldırmak için açılan ekrandan engeli kaldırın")
+                            toast(str(R.string.this_number_is_on_the))
                             openBlockedNumbers(context)
                         } else {
-                            toast("Engel kaldırıldı")
+                            toast(str(R.string.number_unblocked))
                         }
                     }
                 } else {
                     vm.blockNumbers(numbers) { r ->
                         toast(
                             when (r) {
-                                BlockResult.SYSTEM -> "Numara engellendi"
-                                BlockResult.APP -> "Numara bu uygulamada engellendi"
-                                BlockResult.MIXED -> "Numara engellendi"
+                                BlockResult.SYSTEM -> str(R.string.number_blocked)
+                                BlockResult.APP -> str(R.string.number_blocked_in_this_app)
+                                BlockResult.MIXED -> str(R.string.number_blocked)
                             }
                         )
                     }
@@ -564,10 +566,10 @@ fun CallsScreen(
         AlertDialog(
             onDismissRequest = { confirmDeleteKey = null },
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            title = { Text("Arama kayıtları silinsin mi?", fontWeight = FontWeight.SemiBold) },
+            title = { Text(str(R.string.delete_call_records), fontWeight = FontWeight.SemiBold) },
             text = {
                 Text(
-                    "${if (g.hasName) g.title else displayPhone(g.title)} için ${g.entries.size} arama kaydı silinecek. Bu işlem geri alınamaz.",
+                    str(R.string.call_records_to_delete_for, if (g.hasName) g.title else displayPhone(g.title), g.entries.size),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             },
@@ -581,11 +583,11 @@ fun CallsScreen(
                         writeLauncher.launch(CALL_LOG_WRITE_PERMISSION)
                     }
                 }) {
-                    Text("Sil", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                    Text(str(R.string.delete), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDeleteKey = null }) { Text("Vazgeç") }
+                TextButton(onClick = { confirmDeleteKey = null }) { Text(str(R.string.cancel)) }
             }
         )
     }
@@ -639,7 +641,7 @@ private fun CallGroupRow(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onLongClick()
                 },
-                onLongClickLabel = "Engelle, rehbere ekle veya sil menüsünü aç"
+                onLongClickLabel = str(R.string.open_the_block_add_to)
             )
             .heightIn(min = 64.dp)
             .padding(start = 16.dp, end = 12.dp, top = vPad, bottom = vPad),
@@ -648,7 +650,7 @@ private fun CallGroupRow(
         if (blocked || isBlockedType(latest.type)) {
             Icon(
                 AppIcons.CallRejected,
-                contentDescription = "Engelli",
+                contentDescription = str(R.string.blocked_2),
                 tint = BlockedIconRed,
                 modifier = Modifier.size(20.dp)
             )
@@ -687,7 +689,7 @@ private fun CallGroupRow(
                 )
             }
             Text(
-                text = if (blocked) "$meta · Engelli" else meta,
+                text = if (blocked) str(R.string.x_blocked, meta) else meta,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 maxLines = 1,
@@ -699,7 +701,7 @@ private fun CallGroupRow(
             IconButton(onClick = onCall, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Rounded.Call,
-                    contentDescription = "${group.title} kişisini ara",
+                    contentDescription = str(R.string.call_x, group.title),
                     tint = callGreen(settings.darkTheme),
                     modifier = Modifier.size(28.dp)
                 )
@@ -773,21 +775,21 @@ private fun CallActionsSheet(
             // Seçenek etiketleri buton gibi standart boyuttadır (ölçeklenmez).
             ActionMenuRow(
                 icon = AppIcons.Block,
-                label = if (isBlocked) "Engeli kaldır" else "Engelle",
+                label = if (isBlocked) str(R.string.unblock) else str(R.string.block),
                 tint = colors.error,
                 enabled = numbers.isNotEmpty(),
                 onClick = onBlockToggle
             )
             ActionMenuRow(
                 icon = if (knownContact) Icons.Rounded.Edit else AppIcons.PersonAdd,
-                label = if (knownContact) "Kişiyi düzenle" else "Rehbere ekle",
+                label = if (knownContact) str(R.string.edit_contact) else str(R.string.add_to_contacts),
                 tint = actionIconGreen(settings.darkTheme),
                 enabled = canAddContact,
                 onClick = onAddContact
             )
             ActionMenuRow(
                 icon = AppIcons.Delete,
-                label = "Sil (${group.entries.size} arama kaydı)",
+                label = str(R.string.delete_call_records_x, group.entries.size),
                 tint = colors.error,
                 enabled = true,
                 onClick = onDelete
@@ -895,7 +897,7 @@ private fun CallHistorySheet(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "${group.entries.size} arama · aramak için bir kayda dokunun",
+                    str(R.string.calls_x_tap_an_entry, group.entries.size),
                     fontSize = 14.sp,
                     color = colors.onSurfaceVariant
                 )
@@ -947,7 +949,7 @@ private fun CallHistoryRow(
         if (blocked) {
             Icon(
                 AppIcons.CallRejected,
-                contentDescription = "Engelli",
+                contentDescription = str(R.string.blocked_2),
                 tint = BlockedIconRed,
                 modifier = Modifier.size(22.dp)
             )
@@ -975,7 +977,7 @@ private fun CallHistoryRow(
                 color = colors.onSurfaceVariant
             )
             Text(
-                text = if (entry.number.isBlank()) "Gizli numara" else displayPhone(entry.number),
+                text = if (entry.number.isBlank()) str(R.string.hidden_number_2) else displayPhone(entry.number),
                 fontSize = settings.phoneSp.sp,
                 lineHeight = (settings.phoneSp * 1.35f).sp,
                 maxLines = 1,
@@ -987,7 +989,7 @@ private fun CallHistoryRow(
             IconButton(onClick = onCopy) {
                 Icon(
                     AppIcons.ContentCopy,
-                    contentDescription = "Numarayı kopyala",
+                    contentDescription = str(R.string.copy_number),
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
@@ -995,7 +997,7 @@ private fun CallHistoryRow(
             IconButton(onClick = onCall) {
                 Icon(
                     Icons.Rounded.Call,
-                    contentDescription = "Bu numarayı ara",
+                    contentDescription = str(R.string.call_this_number),
                     tint = callGreen(settings.darkTheme),
                     modifier = Modifier.size(26.dp)
                 )

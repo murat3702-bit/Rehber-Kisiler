@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.provider.ContactsContract
 import android.content.ContentUris
 import androidx.compose.ui.graphics.asImageBitmap
@@ -278,10 +280,10 @@ fun ContactsTab(
             Toast.makeText(
                 context,
                 when (result) {
-                    ContactEditing.DeleteResult.Deleted -> "${c.name} silindi"
+                    ContactEditing.DeleteResult.Deleted -> str(R.string.x_deleted, c.name)
                     ContactEditing.DeleteResult.WhatsAppOnly ->
-                        "Bu kişi yalnızca WhatsApp kaydı içeriyor; rehberden silinemez"
-                    ContactEditing.DeleteResult.Failed -> "Kişi silinemedi"
+                        str(R.string.this_contact_only_has_a_3)
+                    ContactEditing.DeleteResult.Failed -> str(R.string.couldn_t_delete_the_contact)
                 },
                 Toast.LENGTH_SHORT
             ).show()
@@ -293,7 +295,7 @@ fun ContactsTab(
         val target = vm.contacts.firstOrNull { it.id == deleteConfirmId }
         deleteConfirmId = null
         if (!granted) {
-            Toast.makeText(context, "Rehbere yazma izni verilmedi; kişi silinmedi", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, str(R.string.contacts_write_permission_denied_contact_2), Toast.LENGTH_SHORT).show()
         } else if (target != null) {
             deleteContact(target)
         }
@@ -303,7 +305,7 @@ fun ContactsTab(
         if (visibleFavoriteCount == 0) {
             Toast.makeText(
                 context,
-                "Favori yok. Bir kişiye uzun basarak favorilere ekleyin.",
+                str(R.string.no_favourites_long_press_a),
                 Toast.LENGTH_LONG
             ).show()
         } else {
@@ -318,21 +320,21 @@ fun ContactsTab(
         Box(Modifier.fillMaxSize()) {
             if (!hasPermission) {
                 PermissionPrompt(
-                    title = "Rehber izni gerekli",
+                    title = str(R.string.contacts_permission_needed),
                     message = when {
                         vm.permanentlyDenied ->
-                            "İzin kapalı. Kişilerinizi görmek için uygulama ayarlarından " +
-                                "\"Kişiler\" iznini açın."
+                            str(R.string.permission_is_off_to_see_2) +
+                                str(R.string.allow_contacts)
                         vm.permissionAsked ->
-                            "Kişilerinizi listeleyebilmem için rehber iznine ihtiyacım var."
+                            str(R.string.i_need_contacts_permission_to)
                         else ->
-                            "Kişilerinizi büyük yazıyla listeleyebilmem için rehberinize erişim izni verin. " +
-                                "Verileriniz cihazdan dışarı çıkmaz."
+                            str(R.string.allow_access_to_your_contacts) +
+                                str(R.string.your_data_never_leaves_the_2)
                     },
                     buttonText = when {
-                        vm.permanentlyDenied -> "Ayarları aç"
-                        vm.permissionAsked -> "Yeniden izin iste"
-                        else -> "İzin ver"
+                        vm.permanentlyDenied -> str(R.string.open_settings)
+                        vm.permissionAsked -> str(R.string.request_permission_again)
+                        else -> str(R.string.allow)
                     },
                     onClick = {
                         if (vm.permanentlyDenied) {
@@ -367,7 +369,7 @@ fun ContactsTab(
                     onDoneFavEdit = { favEditMode = false },
                     onResetFavorites = {
                         vm.resetFavoritesAlphabetical()
-                        Toast.makeText(context, "Favoriler A–Z sıralandı", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, str(R.string.favorites_sorted_a_z), Toast.LENGTH_SHORT).show()
                     },
                     onReorderFavorites = { ids -> vm.reorderFavorites(ids) }
                 )
@@ -429,14 +431,14 @@ fun ContactsTab(
                     LongPressMenuRow(
                         icon = if (isFav) Icons.Rounded.Star else AppIcons.StarOutline,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        label = if (isFav) "Favoriden çıkar" else "Favoriye ekle",
+                        label = if (isFav) str(R.string.remove_from_favorites) else str(R.string.add_to_favorites),
                         labelColor = MaterialTheme.colorScheme.onSurface,
                         onClick = {
                             val nowFavorite = vm.toggleFavorite(c.id)
                             Toast.makeText(
                                 context,
-                                if (nowFavorite) "★ ${c.name} favorilere eklendi"
-                                else "${c.name} favorilerden kaldırıldı",
+                                if (nowFavorite) str(R.string.x_added_to_favorites, c.name)
+                                else str(R.string.x_removed_from_favorites, c.name),
                                 Toast.LENGTH_SHORT
                             ).show()
                             dismissConfirm()
@@ -445,7 +447,7 @@ fun ContactsTab(
                     LongPressMenuRow(
                         icon = AppIcons.TrashOutline,
                         iconTint = MaterialTheme.colorScheme.error,
-                        label = "Sil",
+                        label = str(R.string.delete),
                         labelColor = MaterialTheme.colorScheme.error,
                         onClick = {
                             deleteConfirmId = c.id
@@ -461,8 +463,8 @@ fun ContactsTab(
         AlertDialog(
             onDismissRequest = { deleteConfirmId = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Kişi silinsin mi?") },
-            text = { Text("${c.name} rehberden silinecek. Bu işlem geri alınamaz.") },
+            title = { Text(str(R.string.delete_contact)) },
+            text = { Text(str(R.string.x_will_be_deleted_from, c.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     if (isGranted(context, android.Manifest.permission.WRITE_CONTACTS)) {
@@ -471,10 +473,10 @@ fun ContactsTab(
                     } else {
                         deletePermission.launch(android.Manifest.permission.WRITE_CONTACTS)
                     }
-                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
+                }) { Text(str(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmId = null }) { Text("İptal") }
+                TextButton(onClick = { deleteConfirmId = null }) { Text(str(R.string.cancel_2)) }
             }
         )
     }
@@ -555,13 +557,13 @@ private fun TopActionRow(
                 value = query,
                 onValueChange = onQueryChange,
                 textSp = searchSp,
-                placeholder = "İsim veya numara ara",
+                placeholder = str(R.string.search_name_or_number),
                 modifier = Modifier.weight(1f),
                 focusRequester = focus,
                 onSearch = { keyboard?.hide() }
             )
             IconButton(onClick = onSearchClose) {
-                Icon(Icons.Rounded.Close, contentDescription = "Aramayı temizle ve kapat")
+                Icon(Icons.Rounded.Close, contentDescription = str(R.string.clear_and_close_search))
             }
         }
     } else {
@@ -576,39 +578,39 @@ private fun TopActionRow(
         ) {
             // Yeni kişi: eski mavi + FAB'ın yerine, referanstaki gibi üst sağda.
             IconButton(onClick = { ContactEditorState.openNew() }) {
-                Icon(Icons.Rounded.Add, contentDescription = "Yeni kişi ekle")
+                Icon(Icons.Rounded.Add, contentDescription = str(R.string.add_new_contact))
             }
             IconButton(onClick = onSearchOpen, enabled = canSearch) {
-                Icon(Icons.Rounded.Search, contentDescription = "Ara")
+                Icon(Icons.Rounded.Search, contentDescription = str(R.string.search))
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "Diğer seçenekler")
+                    Icon(Icons.Rounded.MoreVert, contentDescription = str(R.string.more_options))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("Favorileri sırala", fontSize = 16.sp) },
+                        text = { Text(str(R.string.sort_favorites), fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
                             onSortFavorites()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Engelle ve filtrele", fontSize = 16.sp) },
+                        text = { Text(str(R.string.block_and_filter), fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
                             openBlockedNumbers(context)
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Kişileri yönetin", fontSize = 16.sp) },
+                        text = { Text(str(R.string.manage_contacts), fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
                             onOpenManage()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Ayarlar", fontSize = 16.sp) },
+                        text = { Text(str(R.string.settings), fontSize = 16.sp) },
                         onClick = {
                             menuOpen = false
                             onOpenSettings()
@@ -791,8 +793,8 @@ private fun ContactsList(
         !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        contacts.isEmpty() -> EmptyMessage("Rehberde kayıtlı kişi bulunamadı.")
-        searching && resultReady && result.entries.isEmpty() -> EmptyMessage("Sonuç bulunamadı.")
+        contacts.isEmpty() -> EmptyMessage(str(R.string.no_saved_contacts_found))
+        searching && resultReady && result.entries.isEmpty() -> EmptyMessage(str(R.string.no_results))
         else -> {
             // İlk sonuç hesaplanana dek (birkaç ms) boş liste yerine mevcut liste görünür kalır.
             val showResults = searching && (resultReady || result.query.isNotEmpty())
@@ -944,7 +946,7 @@ private fun ContactRow(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = "Seçenekler"
+                onLongClickLabel = str(R.string.options)
             )
             .heightIn(min = 60.dp)
             .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
@@ -972,7 +974,7 @@ private fun ContactRow(
             if (settings.showNumberInList && !contact.hasPhone) {
                 Spacer(Modifier.height(gap))
                 Text(
-                    text = "Telefon numarası yok",
+                    text = str(R.string.no_phone_number),
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1006,7 +1008,7 @@ private fun ContactRow(
             ) {
                 Icon(
                     Icons.Rounded.Call,
-                    contentDescription = "${contact.name} kişisini ara",
+                    contentDescription = str(R.string.call_x, contact.name),
                     tint = callGreen(settings.darkTheme),
                     modifier = Modifier.size(28.dp)
                 )
@@ -1040,7 +1042,7 @@ private fun FavoritesHeader(
         ) {
             // Favoriler başlığında yıldız ikonu yok; yalnızca yazı.
             Text(
-                "Favoriler",
+                str(R.string.favorites),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.onBackground,
@@ -1048,20 +1050,20 @@ private fun FavoritesHeader(
             )
             if (editMode) {
                 TextButton(onClick = onResetAlphabetical) {
-                    Text("A–Z sırala", fontSize = 14.sp, maxLines = 1)
+                    Text(str(R.string.sort_a_z), fontSize = 14.sp, maxLines = 1)
                 }
                 TextButton(onClick = onDone) {
-                    Text("Bitti", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(str(R.string.done), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             } else if (count > 1) {
                 TextButton(onClick = onStartEdit) {
-                    Text("Sırala", fontSize = 14.sp, maxLines = 1)
+                    Text(str(R.string.sort), fontSize = 14.sp, maxLines = 1)
                 }
             }
         }
         if (editMode) {
             Text(
-                "Sıralamak için bir kişiye uzun basıp istediğiniz yere sürükleyin.",
+                str(R.string.to_reorder_long_press_a),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 color = colors.onSurfaceVariant,
@@ -1252,7 +1254,7 @@ private fun ContactDetailSheet(
                     .combinedClickable(
                         onClick = {},
                         onLongClick = { active?.let { copyNumber(context, it.number) } },
-                        onLongClickLabel = "Numarayı kopyala"
+                        onLongClickLabel = str(R.string.copy_number)
                     )
             )
             active?.label?.let { label ->
@@ -1271,7 +1273,7 @@ private fun ContactDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ActionTile(
-                    label = "Ara",
+                    label = str(R.string.call_2),
                     icon = Icons.Rounded.Call,
                     tileColor = tileColor,
                     iconTint = iconTint,
@@ -1280,7 +1282,7 @@ private fun ContactDetailSheet(
                     modifier = Modifier.weight(1f)
                 )
                 ActionTile(
-                    label = "Mesaj",
+                    label = str(R.string.message),
                     icon = AppIcons.MessageBubble,
                     tileColor = tileColor,
                     iconTint = iconTint,
@@ -1289,7 +1291,7 @@ private fun ContactDetailSheet(
                     modifier = Modifier.weight(1f)
                 )
                 ActionTile(
-                    label = "Görüntülü",
+                    label = str(R.string.video),
                     icon = AppIcons.Videocam,
                     tileColor = tileColor,
                     iconTint = iconTint,
@@ -1298,7 +1300,7 @@ private fun ContactDetailSheet(
                     modifier = Modifier.weight(1f)
                 )
                 ActionTile(
-                    label = "Düzenle",
+                    label = str(R.string.edit),
                     icon = Icons.Rounded.Edit,
                     tileColor = tileColor,
                     iconTint = iconTint,
@@ -1312,7 +1314,7 @@ private fun ContactDetailSheet(
             if (contact.phones.size > 1) {
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    text = "Telefon numaraları (${contact.phones.size})",
+                    text = str(R.string.phone_numbers_x, contact.phones.size),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
@@ -1366,13 +1368,13 @@ private fun ContactDetailSheet(
                         copyTint = copyTint,
                         onEmail = { sendEmail(context, it) },
                         onMap = { openMap(context, it) },
-                        onCopy = { label, text -> copyText(context, label, text, "$label kopyalandı") }
+                        onCopy = { label, text -> copyText(context, label, text, str(R.string.x_copied, label)) }
                     )
                 }
             }
 
             ringtoneName?.let { name ->
-                DetailCard("Özel Zil Sesi", tileColor) {
+                DetailCard(str(R.string.custom_ringtone), tileColor) {
                     DetailRow(item = DetailItem(name, null), copyTint = copyTint)
                 }
             }
@@ -1409,7 +1411,7 @@ private fun WhatsAppCard(
             }.getOrNull()
         }
     }
-    DetailCard("WhatsApp", tileColor, icon = AppIcons.ChatCall, iconTint = WhatsAppGreen, image = appIcon) {
+    DetailCard(str(R.string.whatsapp), tileColor, icon = AppIcons.ChatCall, iconTint = WhatsAppGreen, image = appIcon) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1417,7 +1419,7 @@ private fun WhatsAppCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ActionTile(
-                label = "Mesaj",
+                label = str(R.string.message),
                 icon = AppIcons.OutlinedMessage,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
@@ -1429,7 +1431,7 @@ private fun WhatsAppCard(
                 modifier = Modifier.weight(1f)
             )
             ActionTile(
-                label = "Sesli ara",
+                label = str(R.string.voice_call),
                 icon = AppIcons.OutlinedCall,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
@@ -1438,7 +1440,7 @@ private fun WhatsAppCard(
                 modifier = Modifier.weight(1f)
             )
             ActionTile(
-                label = "Görüntülü",
+                label = str(R.string.video),
                 icon = AppIcons.OutlinedVideocam,
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
@@ -1462,33 +1464,33 @@ private fun ContactDetailSections(
     onCopy: (label: String, text: String) -> Unit
 ) {
     if (details.emails.isNotEmpty()) {
-        DetailCard("E-posta", tileColor, icon = AppIcons.OutlinedMail, iconTint = iconTint) {
+        DetailCard(str(R.string.email), tileColor, icon = AppIcons.OutlinedMail, iconTint = iconTint) {
             details.emails.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(
                     item = item,
                     copyTint = copyTint,
                     onClick = { onEmail(item.value) },
-                    onCopy = { onCopy("E-posta adresi", item.value) }
+                    onCopy = { onCopy(str(R.string.email_address), item.value) }
                 )
             }
         }
     }
     if (details.addresses.isNotEmpty()) {
-        DetailCard("Adres", tileColor, icon = AppIcons.OutlinedLocation, iconTint = iconTint) {
+        DetailCard(str(R.string.address), tileColor, icon = AppIcons.OutlinedLocation, iconTint = iconTint) {
             details.addresses.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(
                     item = item,
                     copyTint = copyTint,
                     onClick = { onMap(item.value) },
-                    onCopy = { onCopy("Adres", item.value) }
+                    onCopy = { onCopy(str(R.string.address), item.value) }
                 )
             }
         }
     }
     if (details.events.isNotEmpty()) {
-        DetailCard("Doğum günü ve özel günler", tileColor, icon = AppIcons.OutlinedGift, iconTint = iconTint) {
+        DetailCard(str(R.string.birthday_and_special_dates), tileColor, icon = AppIcons.OutlinedGift, iconTint = iconTint) {
             details.events.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(item = item, copyTint = copyTint)
@@ -1496,7 +1498,7 @@ private fun ContactDetailSections(
         }
     }
     if (details.organizations.isNotEmpty()) {
-        DetailCard("Şirket / Unvan", tileColor) {
+        DetailCard(str(R.string.company_job_title), tileColor) {
             details.organizations.forEachIndexed { i, item ->
                 if (i > 0) DetailDivider()
                 DetailRow(item = item, copyTint = copyTint)
@@ -1504,7 +1506,7 @@ private fun ContactDetailSections(
         }
     }
     if (details.notes.isNotEmpty()) {
-        DetailCard("Not", tileColor) {
+        DetailCard(str(R.string.note), tileColor) {
             details.notes.forEachIndexed { i, note ->
                 if (i > 0) DetailDivider()
                 DetailRow(item = DetailItem(note, null), copyTint = copyTint)
@@ -1600,7 +1602,7 @@ private fun DetailRow(
                     role = Role.Button,
                     onClick = { onClick?.invoke() },
                     onLongClick = onCopy,
-                    onLongClickLabel = if (onCopy != null) "Kopyala" else null
+                    onLongClickLabel = if (onCopy != null) str(R.string.copy) else null
                 )
             } else {
                 it
@@ -1624,7 +1626,7 @@ private fun DetailRow(
             IconButton(onClick = onCopy) {
                 Icon(
                     AppIcons.OutlinedCopy,
-                    contentDescription = "Kopyala",
+                    contentDescription = str(R.string.copy),
                     tint = copyTint,
                     modifier = Modifier.size(20.dp)
                 )
@@ -1645,7 +1647,7 @@ private fun PhoneCallRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "Ara", onClick = onCall)
+            .clickable(role = Role.Button, onClickLabel = str(R.string.call_2), onClick = onCall)
             .heightIn(min = 56.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1667,7 +1669,7 @@ private fun PhoneCallRow(
                 overflow = TextOverflow.Ellipsis,
                 color = colors.onSurface
             )
-            val sub = listOfNotNull(phone.label, if (phone.isPrimary) "Varsayılan" else null)
+            val sub = listOfNotNull(phone.label, if (phone.isPrimary) str(R.string.default_2) else null)
             if (sub.isNotEmpty()) {
                 Text(
                     text = sub.joinToString(" · "),

@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -97,7 +99,7 @@ fun dial(context: Context, number: String) {
     val intent = Intent(Intent.ACTION_DIAL, telUri(number))
     if (startWithStockDialer(context, intent)) return
     if (startGenericExceptBlocked(context, intent)) return
-    toast(context, "Telefon uygulaması bulunamadı")
+    toast(context, str(R.string.no_phone_app_found))
 }
 
 @SuppressLint("MissingPermission")
@@ -148,7 +150,7 @@ fun sendSms(context: Context, number: String) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("sms:$number")))
         } catch (_: ActivityNotFoundException) {
-            toast(context, "Mesajlaşma uygulaması bulunamadı")
+            toast(context, str(R.string.no_messaging_app_found))
         }
     }
 }
@@ -157,7 +159,7 @@ fun sendEmail(context: Context, address: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", address, null)))
     } catch (_: ActivityNotFoundException) {
-        toast(context, "E-posta uygulaması bulunamadı")
+        toast(context, str(R.string.no_email_app_found))
     }
 }
 
@@ -166,7 +168,7 @@ fun openMap(context: Context, address: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))))
     } catch (_: ActivityNotFoundException) {
-        toast(context, "Harita uygulaması bulunamadı")
+        toast(context, str(R.string.no_maps_app_found))
     }
 }
 
@@ -202,8 +204,8 @@ fun editContactInApp(contact: Contact) {
 
 fun copyNumber(context: Context, number: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("Telefon numarası", number))
-    toast(context, "Numara kopyalandı")
+    cm.setPrimaryClip(ClipData.newPlainText(str(R.string.phone_number), number))
+    toast(context, str(R.string.number_copied))
 }
 
 @Composable
@@ -252,7 +254,7 @@ private fun startSafely(context: Context, intent: Intent): Boolean =
 
 fun openContactsApp(context: Context) {
     if (!startSafely(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))) {
-        toast(context, "Rehber uygulaması bulunamadı")
+        toast(context, str(R.string.no_contacts_app_found))
     }
 }
 
@@ -273,7 +275,7 @@ fun openManageContacts(context: Context) {
     for (intent in candidates) {
         if (startSafely(context, intent)) return
     }
-    toast(context, "Cihaz kısıtlaması nedeniyle Kişileri yönetin ekranı doğrudan açılamadı")
+    toast(context, str(R.string.couldn_t_open_manage_contacts))
 }
 
 fun openBlockedNumbers(context: Context) {
@@ -284,7 +286,7 @@ fun openBlockedNumbers(context: Context) {
         null
     }
     if (intent == null || !startSafely(context, intent)) {
-        toast(context, "Engellenen numaralar ekranı açılamadı")
+        toast(context, str(R.string.couldn_t_open_the_blocked))
     }
 }
 
@@ -328,7 +330,7 @@ private fun dialVideo(context: Context, number: String) {
     }
     if (startWithStockDialer(context, intent)) return
     if (startGenericExceptBlocked(context, intent)) return
-    toast(context, "Görüntülü arama başlatılamadı")
+    toast(context, str(R.string.couldn_t_start_the_video))
 }
 
 @Composable
@@ -492,12 +494,12 @@ private fun startWaMe(context: Context, pkg: String, clean: String): Boolean {
 fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry? = null): Boolean {
     val apps = installedWhatsApps(context)
     if (apps.isEmpty()) {
-        toast(context, "WhatsApp yüklü değil")
+        toast(context, str(R.string.whatsapp_is_not_installed))
         return false
     }
     val clean = whatsAppNumber(number)
     if (clean.isEmpty() && chatEntry == null) {
-        toast(context, "Geçerli bir numara yok")
+        toast(context, str(R.string.no_valid_number))
         return false
     }
     val steps = ArrayList<() -> Boolean>()
@@ -523,7 +525,7 @@ fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry?
         }
     }
     runWhatsAppSteps(context, steps, 0) {
-        toast(context, "WhatsApp bu numara için sohbeti açamadı (numara WhatsApp'ta kayıtlı olmayabilir)")
+        toast(context, str(R.string.whatsapp_couldn_t_open_a))
     }
     return true
 }
@@ -570,7 +572,7 @@ fun startWhatsAppCall(
 ) {
     val apps = installedWhatsApps(context)
     if (apps.isEmpty()) {
-        toast(context, "WhatsApp yüklü değil")
+        toast(context, str(R.string.whatsapp_is_not_installed))
         return
     }
 
@@ -581,7 +583,7 @@ fun startWhatsAppCall(
         singlePhone = singlePhone
     )
 
-    val failMsg = "WhatsApp araması açılamadı"
+    val failMsg = str(R.string.couldn_t_open_the_whatsapp)
 
     if (entry != null && entry.packageName in apps) {
         val activity = context.findActivity()
@@ -610,9 +612,9 @@ fun startWhatsAppCall(
     }
 
     val message = if (kind == WaKind.VIDEO) {
-        "Kişide WhatsApp görüntülü arama kaydı yok"
+        str(R.string.this_contact_has_no_whatsapp)
     } else {
-        "Kişide WhatsApp sesli arama kaydı yok"
+        str(R.string.this_contact_has_no_whatsapp_2)
     }
     Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

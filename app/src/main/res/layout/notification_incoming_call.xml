@@ -43,7 +43,7 @@
             android:paddingEnd="18dp"
             android:paddingBottom="8dp"
             android:singleLine="true"
-            android:text="Reddet"
+            android:text="@string/decline"
             android:textColor="#FFFFFFFF"
             android:textSize="15sp"
             android:textStyle="bold" />
@@ -63,7 +63,7 @@
             android:paddingEnd="18dp"
             android:paddingBottom="8dp"
             android:singleLine="true"
-            android:text="Cevapla"
+            android:text="@string/answer"
             android:textColor="#FFFFFFFF"
             android:textSize="15sp"
             android:textStyle="bold" />

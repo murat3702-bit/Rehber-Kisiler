@@ -203,6 +203,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setSettings(new: AppSettings) {
         val old = _settings.value
         _settings.value = new.clamped()
+        if (old != null && old.language != new.language) AppLanguage.apply(getApplication(), new.language)
         // Filtre / isim biçimi / sıralama değiştiyse liste anında (arka planda) yeniden üretilir.
         if (old == null || old.viewOptions() != new.viewOptions()) refreshView()
     }
@@ -649,7 +650,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun exportContacts(target: Uri, onDone: (Result<Int>) -> Unit) {
         if (transferBusy) return
         val list = allContacts
-        transferLabel = "Dışa aktarılıyor"
+        transferLabel = str(R.string.exporting)
         transferProgress = 0 to list.size
         transferJob = viewModelScope.launch {
             val result = runCatching {
@@ -664,7 +665,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun previewImport(source: Uri, onDone: (Result<VcfPreview>) -> Unit) {
         if (transferBusy) return
-        transferLabel = "Dosya okunuyor"
+        transferLabel = str(R.string.reading_file)
         transferProgress = 0 to 0
         val existing = allContacts
         transferJob = viewModelScope.launch {
@@ -679,7 +680,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val entries = if (skipExisting) {
             preview.entries.filterIndexed { i, _ -> i !in preview.existingIndexes }
         } else preview.entries
-        transferLabel = "İçe aktarılıyor"
+        transferLabel = str(R.string.importing)
         transferProgress = 0 to entries.size
         transferJob = viewModelScope.launch {
             val result = runCatching {
@@ -696,7 +697,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Rehberdeki numaraları tarar; biçimi değişecekleri [onDone] ile döndürür (IO). */
     fun previewPhoneFormat(template: String, onDone: (Result<PhoneFormatPreview>) -> Unit) {
         if (transferBusy) return
-        transferLabel = "Numaralar taranıyor"
+        transferLabel = str(R.string.scanning_numbers)
         transferProgress = 0 to 0
         transferJob = viewModelScope.launch {
             val result = runCatching { scanPhoneFormat(getApplication(), template = template) }
@@ -708,7 +709,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Önizlenen numara biçimlerini rehbere yazar, rehber listesini yeniler. */
     fun runPhoneFormat(preview: PhoneFormatPreview, onDone: (Result<Int>) -> Unit) {
         if (transferBusy) return
-        transferLabel = "Numaralar düzenleniyor"
+        transferLabel = str(R.string.formatting_numbers)
         transferProgress = 0 to preview.changes.size
         // Sonradan eklenen/düzenlenen kişiler de aynı biçimi kullansın.
         savePhoneTemplate(getApplication(), preview.template)

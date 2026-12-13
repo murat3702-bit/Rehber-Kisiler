@@ -1,5 +1,7 @@
 package com.mb.contact.app.data
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import androidx.compose.runtime.Immutable
 import java.util.Locale
 
@@ -27,7 +29,7 @@ class CallGroup(
     val missed: Boolean = isMissed(latest.type)
 
     /** "Giden · 14:20" gibi son arama özeti. */
-    val metaText: String = typeLabel(latest.type) + " · " + shortDate(latest.date)
+    val metaText: String get() = typeLabel(latest.type) + " · " + shortDate(latest.date)
 
     /** Geçmiş penceresinde gösterilen farklı numaralar (ham yazımlarıyla). */
     val historyNumbers: List<String> =
@@ -67,7 +69,7 @@ fun groupCalls(calls: List<CallEntry>, contacts: List<Contact>): List<CallGroup>
         }
         buckets.getOrPut(key) { mutableListOf() }.add(e)
         if (key !in titles) {
-            titles[key] = contact?.name ?: cachedName ?: e.number.ifBlank { "Bilinmeyen numara" }
+            titles[key] = contact?.name ?: cachedName ?: e.number.ifBlank { str(R.string.unknown_number) }
             contactOf[key] = contact
         }
     }

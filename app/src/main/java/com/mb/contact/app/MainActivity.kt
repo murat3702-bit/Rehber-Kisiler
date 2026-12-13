@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
         try {
             android.widget.Toast.makeText(
                 this,
-                "Açılan ekranda \"Telefon uygulaması\" seçeneğinden Rehber'i seçin",
+                str(R.string.choose_rehber_under_phone_app),
                 android.widget.Toast.LENGTH_LONG
             ).show()
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
@@ -222,7 +222,7 @@ private fun AppRoot(
     val callParty = remember(screen, vm.contacts) {
         val c = vm.contacts.firstOrNull { it.phones.isNotEmpty() }
         if (c != null) CallParty(c.name, c.phones.first().number, c.photoUri)
-        else CallParty("Ayşe Yılmaz", "0532 123 45 67")
+        else CallParty(str(R.string.ay_e_y_lmaz), "0532 123 45 67")
     }
 
     when (screen) {
@@ -256,18 +256,18 @@ private fun AppRoot(
             )
             if (previewReplies) {
                 QuickReplySheet(
-                    remindLabel = "1 saat sonra hatırlat",
+                    remindLabel = str(R.string.remind_me_in_1_hour),
                     replies = listOf(
-                        "Lütfen bana mesaj at.",
-                        "Daha sonra geri arayabilir misin?",
-                        "Seni geri arayacağım."
+                        str(R.string.please_text_me),
+                        str(R.string.can_you_call_me_back),
+                        str(R.string.i_ll_call_you_back)
                     ),
                     onRemind = { previewReplies = false; screen = "settings" },
                     onSend = { previewReplies = false; screen = "settings" },
                     onStartTyping = {
                         android.widget.Toast.makeText(
                             context,
-                            "Önizleme: gerçek aramada çağrı şimdi reddedilir",
+                            str(R.string.preview_in_a_real_call),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     },

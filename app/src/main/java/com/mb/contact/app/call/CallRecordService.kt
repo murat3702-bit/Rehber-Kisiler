@@ -1,5 +1,7 @@
 package com.mb.contact.app.call
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,7 +24,7 @@ class CallRecordService : Service() {
         try {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Görüşme kaydı", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, str(R.string.call_recording), NotificationManager.IMPORTANCE_LOW)
             )
             val open = PendingIntent.getActivity(
                 this, 7, CallNotifier.callActivityIntent(this),
@@ -30,7 +32,7 @@ class CallRecordService : Service() {
             )
             val n = Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("Görüşme kaydediliyor")
+                .setContentTitle(str(R.string.recording_call))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build()

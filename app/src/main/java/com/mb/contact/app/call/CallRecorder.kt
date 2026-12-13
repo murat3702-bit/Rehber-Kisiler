@@ -1,5 +1,7 @@
 package com.mb.contact.app.call
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -44,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object CallRecorder {
 
-    const val DEFAULT_FOLDER_LABEL = "Dahili depolama/Recordings/Rehber Kayıtları"
+    val DEFAULT_FOLDER_LABEL get() = str(R.string.internal_storage_recordings_rehber_kay)
     private const val DEFAULT_SUBDIR = "Rehber Kayıtları"
     private const val MIME = "audio/mp4"
 
@@ -108,7 +110,7 @@ object CallRecorder {
         val app = ctx.applicationContext
         if (busy || recordingFlag.get()) return
         if (!hasPermission(app)) {
-            safeToast(app, "Kayıt için mikrofon izni gerekli")
+            safeToast(app, str(R.string.microphone_permission_is_required_to))
             return
         }
         busy = true
@@ -118,7 +120,7 @@ object CallRecorder {
             val result = try {
                 withContext(worker) { startBlocking(app, callKey, party, folderUri, boostVolume, gainLevel, targetLevel) }
             } catch (e: Exception) {
-                StartResult.Failed("Kayıt başlatılamadı")
+                StartResult.Failed(str(R.string.couldn_t_start_recording))
             }
             busy = false
             when (result) {
@@ -126,10 +128,10 @@ object CallRecorder {
                     isRecording = true
                     startedAt = System.currentTimeMillis()
                     if (result.fellBack) {
-                        safeToast(app, "Seçili klasöre erişilemedi; kayıt varsayılan klasöre yapılıyor: ${result.folder}")
+                        safeToast(app, str(R.string.selected_folder_is_unavailable_recording, result.folder))
                     }
                     if (!CallA11yService.isEnabled(app)) {
-                        safeToast(app, "Uyarı: Rehber Erişilebilirlik hizmeti kapalı; kayıt sessiz (amp0) olabilir")
+                        safeToast(app, str(R.string.warning_rehber_accessibility_service_is))
                     }
                     watchAmplitude(app, result.gen)
                 }
@@ -161,8 +163,8 @@ object CallRecorder {
                 app?.let { CallRecordService.stop(it) }
             }
             if (app != null) when (result) {
-                is StopResult.Saved -> safeToast(app, "Kayıt kaydedildi: ${result.name}")
-                StopResult.TooShort -> safeToast(app, "Kayıt çok kısaydı, kaydedilmedi")
+                is StopResult.Saved -> safeToast(app, str(R.string.recording_saved_x, result.name))
+                StopResult.TooShort -> safeToast(app, str(R.string.recording_was_too_short_and))
                 StopResult.None -> Unit
             }
         }
@@ -188,9 +190,9 @@ object CallRecorder {
                 safeToast(
                     app,
                     if (CallA11yService.isEnabled(app))
-                        "Kayıtta ses yok (amp0). Çağrı ekranı önde kalmalı; hizmeti kapatıp açmayı deneyin."
+                        str(R.string.no_sound_in_the_recording)
                     else
-                        "Kayıtta ses yok (amp0). Ayarlar > Görüşme kaydı > Erişilebilirlik hizmetini açın."
+                        str(R.string.no_sound_in_the_recording_2)
                 )
             }
         }
@@ -224,12 +226,12 @@ object CallRecorder {
         }
         if (out == null) out = try { openMediaStore(ctx, name) } catch (e: Exception) { null }
         if (out == null) out = try { openAppDir(ctx, name) } catch (e: Exception) { null }
-        if (out == null) return StartResult.Failed("Kayıt dosyası oluşturulamadı")
+        if (out == null) return StartResult.Failed(str(R.string.couldn_t_create_the_recording))
 
         val rec = CallAudioEngine.start(out.pfd.fileDescriptor, gainLevel, targetLevel.toFloat())
         if (rec == null) {
             discard(ctx, out)
-            return StartResult.Failed("Mikrofon şu an kullanılamıyor, kayıt başlatılamadı")
+            return StartResult.Failed(str(R.string.the_microphone_is_busy_couldn))
         }
         recorder = rec
         output = out
@@ -315,7 +317,7 @@ object CallRecorder {
             try { DocumentsContract.deleteDocument(resolver, doc) } catch (_: Exception) {}
             return null
         }
-        return Output(pfd, doc, null, mediaStore = false, name = name, folderLabel = "seçili klasör")
+        return Output(pfd, doc, null, mediaStore = false, name = name, folderLabel = str(R.string.selected_folder))
     }
 
     private fun openMediaStore(ctx: Context, name: String): Output? {
@@ -391,7 +393,7 @@ object CallRecorder {
         val id = DocumentsContract.getTreeDocumentId(tree)
         val volume = id.substringBefore(':')
         val path = id.substringAfter(':', "")
-        val root = if (volume.equals("primary", ignoreCase = true)) "Dahili depolama" else volume
+        val root = if (volume.equals("primary", ignoreCase = true)) str(R.string.internal_storage) else volume
         if (path.isBlank()) root else "$root/$path"
     } catch (e: Exception) {
         tree.toString()

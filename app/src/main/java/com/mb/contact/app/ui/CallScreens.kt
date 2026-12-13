@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import com.mb.contact.app.data.displayPhone
 import android.content.Context
 import androidx.compose.foundation.text.BasicTextField
@@ -148,13 +150,13 @@ fun relativeDayLabel(date: Long): String {
         }
         val days = ((dayStart(System.currentTimeMillis()) - dayStart(date)) / 86_400_000L).toInt()
         when {
-            days <= 0 -> "Bugün"
-            days == 1 -> "Dün"
-            days in 2..6 -> "$days gün önce"
+            days <= 0 -> str(R.string.today)
+            days == 1 -> str(R.string.yesterday)
+            days in 2..6 -> str(R.string.x_days_ago, days)
             else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(date))
         }
     } catch (e: Exception) {
-        "Kayıt yok"
+        str(R.string.no_record)
     }
 }
 
@@ -162,10 +164,10 @@ fun relativeDayLabel(date: Long): String {
 fun lastCallLabel(calls: List<CallEntry>, number: String): String {
     return try {
         val key = normalizePhone(number)
-        val last = calls.firstOrNull { it.normalized == key } ?: return "Kayıt yok"
+        val last = calls.firstOrNull { it.normalized == key } ?: return str(R.string.no_record)
         relativeDayLabel(last.date)
     } catch (e: Exception) {
-        "Kayıt yok"
+        str(R.string.no_record)
     }
 }
 
@@ -242,7 +244,7 @@ fun IncomingCallScreen(
                     Text("HD", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.Black)
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("Gelen arama", fontSize = 18.sp, color = Color.White)
+                Text(str(R.string.incoming_call), fontSize = 18.sp, color = Color.White)
             }
 
             if (showAvatar) {
@@ -287,7 +289,7 @@ fun IncomingCallScreen(
             // Son arama bilgisi
             Icon(AppIcons.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(4.dp))
-            Text("Son arama", fontSize = 14.sp, color = Color.White)
+            Text(str(R.string.last_call), fontSize = 14.sp, color = Color.White)
             Text(lastCallText, fontSize = 14.sp, color = Color(0xFFD0D0D0))
 
             Spacer(Modifier.size(gapBeforeButtons))
@@ -297,8 +299,8 @@ fun IncomingCallScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, "Cevapla", settings.answerBySwipe, onAnswer)
-                RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, "Reddet", settings.answerBySwipe, onDecline)
+                RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, str(R.string.answer), settings.answerBySwipe, onAnswer)
+                RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, str(R.string.decline), settings.answerBySwipe, onDecline)
             }
 
             Spacer(Modifier.size(20.dp))
@@ -337,7 +339,7 @@ fun IncomingCallScreen(
                         )
                     }
                     // Erişilebilirlik hizmetleri için sürüklemesiz eşdeğer eylem
-                    .semantics { onClick(label = "Mesaj gönder") { safely(currentOnMessage); true } }
+                    .semantics { onClick(label = str(R.string.send_message)) { safely(currentOnMessage); true } }
                     .offset { IntOffset(0, msgOffset.value.roundToInt()) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -349,7 +351,7 @@ fun IncomingCallScreen(
                         .background(Color.White)
                 )
                 Spacer(Modifier.size(10.dp))
-                Text("Mesaj gönder", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                Text(str(R.string.send_message), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
             }
             Spacer(Modifier.size(8.dp))
         }
@@ -501,27 +503,27 @@ fun PreviewActiveCallScreen(
         bluetooth = bluetooth,
         speaker = speaker,
         muted = muted,
-        onAddCall = { safeToast(context, "Çağrı ekle") },
+        onAddCall = { safeToast(context, str(R.string.add_call)) },
         onToggleHold = {
             onHold = !onHold
-            safeToast(context, if (onHold) "Çağrı bekletildi" else "Bekletme kapatıldı")
+            safeToast(context, if (onHold) str(R.string.call_on_hold) else str(R.string.call_resumed))
         },
         onToggleBluetooth = {
             bluetooth = !bluetooth
-            safeToast(context, if (bluetooth) "Bluetooth açık" else "Bluetooth kapalı")
+            safeToast(context, if (bluetooth) str(R.string.bluetooth_on) else str(R.string.bluetooth_off))
         },
         onToggleSpeaker = {
             speaker = !speaker
-            safeToast(context, if (speaker) "Hoparlör açık" else "Hoparlör kapalı")
+            safeToast(context, if (speaker) str(R.string.speaker_on) else str(R.string.speaker_off))
         },
         onToggleMute = {
             muted = !muted
-            safeToast(context, if (muted) "Mikrofon sessize alındı" else "Mikrofon açık")
+            safeToast(context, if (muted) str(R.string.microphone_muted) else str(R.string.microphone_on))
         },
         onDtmfStart = {},
         onDtmfStop = {},
         onHangUp = onHangUp,
-        onKeypadChanged = { open -> safeToast(context, if (open) "Klavye açıldı" else "Klavye kapatıldı") },
+        onKeypadChanged = { open -> safeToast(context, if (open) str(R.string.keypad_opened) else str(R.string.keypad_closed)) },
         // Önizlemede gerçek kayıt yapılmaz; yalnızca düğmenin görünümü denenir.
         recordVisible = settings.callRecording,
         recording = recording,
@@ -529,7 +531,7 @@ fun PreviewActiveCallScreen(
         onToggleRecord = {
             recording = !recording
             recordStart = if (recording) System.currentTimeMillis() else 0L
-            safeToast(context, if (recording) "Önizleme: kayıt başladı (dosya oluşturulmaz)" else "Önizleme: kayıt durdu")
+            safeToast(context, if (recording) str(R.string.preview_recording_started_no_file) else str(R.string.preview_recording_stopped))
         }
     )
 }
@@ -550,7 +552,7 @@ private fun ElapsedText(startedAt: Long) {
         text,
         fontSize = 20.sp,
         color = Color.White,
-        modifier = Modifier.semantics { contentDescription = "Konuşma süresi $text" }
+        modifier = Modifier.semantics { contentDescription = str(R.string.call_duration_x, text) }
     )
 }
 
@@ -596,10 +598,10 @@ fun ActiveCallScreen(
 
     val statusText = remember(onHold, bluetooth, speaker, muted) {
         val parts = buildList {
-            if (onHold) add("Beklemede")
-            if (muted) add("Sessiz")
-            if (speaker) add("Hoparlör")
-            if (bluetooth) add("Bluetooth")
+            if (onHold) add(str(R.string.on_hold))
+            if (muted) add(str(R.string.mute))
+            if (speaker) add(str(R.string.speaker))
+            if (bluetooth) add(str(R.string.bluetooth))
         }
         if (parts.isEmpty()) null else parts.joinToString(" · ")
     }
@@ -651,7 +653,7 @@ fun ActiveCallScreen(
                     color = Color.White,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    modifier = Modifier.semantics { contentDescription = "Girilen tuşlar $dtmf" }
+                    modifier = Modifier.semantics { contentDescription = str(R.string.digits_entered_x, dtmf) }
                 )
             }
         } else {
@@ -733,16 +735,16 @@ fun ActiveCallScreen(
                         if (recordVisible) {
                             RecordControlItem(recording, recordEnabled && !recordBusy, recordStartedAt, onToggleRecord)
                         } else {
-                            ControlItem(Icons.Rounded.Add, "Çağrı ekle", false, onAddCall)
+                            ControlItem(Icons.Rounded.Add, str(R.string.add_call), false, onAddCall)
                         }
-                        ControlItem(AppIcons.Pause, "Beklet", onHold, onToggleHold)
-                        ControlItem(AppIcons.Bluetooth, "Bluetooth", bluetooth, onToggleBluetooth)
+                        ControlItem(AppIcons.Pause, str(R.string.hold), onHold, onToggleHold)
+                        ControlItem(AppIcons.Bluetooth, str(R.string.bluetooth), bluetooth, onToggleBluetooth)
                     }
                     Spacer(Modifier.size(20.dp))
                     Row(Modifier.fillMaxWidth()) {
-                        ControlItem(AppIcons.VolumeUp, "Hoparlör", speaker, onToggleSpeaker)
-                        ControlItem(if (muted) AppIcons.MicOff else AppIcons.Mic, "Sessiz", muted, onToggleMute)
-                        ControlItem(AppIcons.Dialpad, "Klavye", keypad) {
+                        ControlItem(AppIcons.VolumeUp, str(R.string.speaker), speaker, onToggleSpeaker)
+                        ControlItem(if (muted) AppIcons.MicOff else AppIcons.Mic, str(R.string.mute), muted, onToggleMute)
+                        ControlItem(AppIcons.Dialpad, str(R.string.keypad), keypad) {
                             keypad = true
                             onKeypadChanged(true)
                         }
@@ -756,10 +758,10 @@ fun ActiveCallScreen(
                         .size(72.dp)
                         .clip(CircleShape)
                         .background(DeclineRed)
-                        .clickable(role = Role.Button, onClickLabel = "Kapat", onClick = { safely(onHangUp) }),
+                        .clickable(role = Role.Button, onClickLabel = str(R.string.hang_up), onClick = { safely(onHangUp) }),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(AppIcons.CallEnd, contentDescription = "Kapat", tint = Color.White, modifier = Modifier.size(34.dp))
+                    Icon(AppIcons.CallEnd, contentDescription = str(R.string.hang_up), tint = Color.White, modifier = Modifier.size(34.dp))
                 }
             }
         }
@@ -780,7 +782,7 @@ private fun androidx.compose.foundation.layout.RowScope.RecordControlItem(
     startedAt: Long,
     onClick: () -> Unit
 ) {
-    val label = if (recording) "Kaydı durdur" else "Kaydı başlat"
+    val label = if (recording) str(R.string.stop_recording) else str(R.string.start_recording)
     Column(
         modifier = Modifier
             .weight(1f)
@@ -813,7 +815,7 @@ private fun androidx.compose.foundation.layout.RowScope.RecordControlItem(
             RecordElapsed(startedAt)
         } else {
             Text(
-                "Kaydet",
+                str(R.string.save),
                 fontSize = 14.sp,
                 color = if (enabled) Color.White else Color(0xFF8E8E93),
                 maxLines = 1,
@@ -911,7 +913,7 @@ private fun InCallKeypad(
                     Box(
                         modifier = Modifier
                             .size(width = 96.dp, height = 68.dp)
-                            .semantics { contentDescription = "Tuş $key" }
+                            .semantics { contentDescription = str(R.string.key_x, key) }
                             .pointerInput(key) {
                                 detectTapGestures(onPress = {
                                     pressed = true
@@ -948,14 +950,14 @@ private fun InCallKeypad(
         }
         Spacer(Modifier.size(12.dp))
         Row(Modifier.fillMaxWidth()) {
-            KeypadControl(AppIcons.VolumeUp, "Hoparlör", if (speaker) AccentGreen else Color.White, onToggleSpeaker)
+            KeypadControl(AppIcons.VolumeUp, str(R.string.speaker), if (speaker) AccentGreen else Color.White, onToggleSpeaker)
             KeypadControl(
                 if (muted) AppIcons.MicOff else AppIcons.Mic,
-                "Sessiz",
+                str(R.string.mute),
                 if (muted) AccentGreen else Color.White,
                 onToggleMute
             )
-            KeypadControl(AppIcons.Dialpad, "Gizle", AccentGreen, onClose)
+            KeypadControl(AppIcons.Dialpad, str(R.string.hide), AccentGreen, onClose)
         }
     }
 }
@@ -1136,7 +1138,7 @@ fun QuickReplySheet(
                         ) {
                             if (draft.isEmpty()) {
                                 Text(
-                                    if (canWrite) "Yeni mesaj yaz" else "Numara gizli",
+                                    if (canWrite) str(R.string.write_a_new_message) else str(R.string.hidden_number),
                                     fontSize = 16.sp,
                                     color = rowTextColor.copy(alpha = 0.55f)
                                 )
@@ -1156,7 +1158,7 @@ fun QuickReplySheet(
                 ) {
                     Icon(
                         Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = "Gönder",
+                        contentDescription = str(R.string.send),
                         tint = if (canSend) Color.Black else Color.White.copy(alpha = 0.45f),
                         modifier = Modifier.size(22.dp)
                     )

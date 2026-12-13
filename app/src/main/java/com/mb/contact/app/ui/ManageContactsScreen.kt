@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -137,7 +139,7 @@ fun ManageContactsScreen(
         val action = pendingWrite
         pendingWrite = null
         if (ok) action?.invoke()
-        else shortToast(context, "Rehbere yazma izni verilmedi; işlem yapılmadı")
+        else shortToast(context, str(R.string.contacts_write_permission_denied_nothing))
     }
     val withWritePermission: (() -> Unit) -> Unit = { action ->
         if (hasPerm(context, Manifest.permission.WRITE_CONTACTS)) action()
@@ -158,8 +160,8 @@ fun ManageContactsScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             vm.exportContacts(uri) { r ->
-                r.onSuccess { shortToast(context, "$it kişi dışa aktarıldı") }
-                    .onFailure { shortToast(context, "Dışa aktarma başarısız oldu") }
+                r.onSuccess { shortToast(context, str(R.string.contacts_exported_x, it)) }
+                    .onFailure { shortToast(context, str(R.string.export_failed)) }
             }
         }
     }
@@ -169,17 +171,17 @@ fun ManageContactsScreen(
         if (uri != null) {
             vm.previewImport(uri) { r ->
                 r.onSuccess { p ->
-                    if (p.entries.isEmpty()) shortToast(context, "Dosyada kişi bulunamadı")
+                    if (p.entries.isEmpty()) shortToast(context, str(R.string.no_contacts_found_in_the))
                     else importPreview = p
-                }.onFailure { shortToast(context, "Dosya okunamadı") }
+                }.onFailure { shortToast(context, str(R.string.couldn_t_read_the_file)) }
             }
         }
     }
 
     val title = when (sub) {
-        SUB_DUPLICATES -> "Tekrarlanan kişiler"
-        SUB_NO_NUMBER -> "Numarasız kişiler"
-        else -> "Kişileri yönetin"
+        SUB_DUPLICATES -> str(R.string.duplicate_contacts)
+        SUB_NO_NUMBER -> str(R.string.contacts_without_numbers)
+        else -> str(R.string.manage_contacts)
     }
 
     Scaffold(
@@ -189,7 +191,7 @@ fun ManageContactsScreen(
                 title = { Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { if (sub != SUB_MAIN) sub = SUB_MAIN else onBack() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = str(R.string.back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -234,28 +236,28 @@ fun ManageContactsScreen(
         val template = parsePhoneTemplate(input)
         AlertDialog(
             onDismissRequest = { formatInput = null },
-            title = { Text("Numara biçimi") },
+            title = { Text(str(R.string.number_format)) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = input,
                         onValueChange = { formatInput = it },
-                        label = { Text("İstediğiniz biçim") },
+                        label = { Text(str(R.string.format_you_want)) },
                         singleLine = true,
                         isError = template == null,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        if (template != null) "Örnek: ${applyPhoneTemplate(template, "5341234567")}"
-                        else "Geçersiz biçim. Örn. +90 534, +90534, 0534, 534",
+                        if (template != null) str(R.string.example_x, applyPhoneTemplate(template, "5341234567"))
+                        else str(R.string.invalid_format_e_g_90),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Örnek numara veya X şablonu yazabilirsiniz (+90 XXX XXX XX XX). " +
-                            "Boşluk yazmazsanız numara bitişik olur. Yurt dışı numaralar +CC düzeninde kalır.",
+                        str(R.string.type_a_sample_number_or) +
+                            str(R.string.without_spaces_the_number_is),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -271,28 +273,28 @@ fun ManageContactsScreen(
                             r.onSuccess { p ->
                                 if (p.changes.isEmpty()) {
                                     savePhoneTemplate(context, chosen)
-                                    shortToast(context, "Değişecek numara yok")
+                                    shortToast(context, str(R.string.no_numbers_to_change))
                                 } else formatPreview = p
-                            }.onFailure { e -> shortToast(context, "Numaralar okunamadı (${e.javaClass.simpleName})") }
+                            }.onFailure { e -> shortToast(context, str(R.string.couldn_t_read_numbers_x, e.javaClass.simpleName)) }
                         }
                     }
-                ) { Text("Önizle", fontWeight = FontWeight.SemiBold) }
+                ) { Text(str(R.string.preview), fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { formatInput = null }) { Text("Vazgeç") } }
+            dismissButton = { TextButton(onClick = { formatInput = null }) { Text(str(R.string.cancel)) } }
         )
     }
 
     formatPreview?.let { p ->
         AlertDialog(
             onDismissRequest = { formatPreview = null },
-            title = { Text("Numaraları biçimlendir") },
+            title = { Text(str(R.string.format_numbers)) },
             text = {
                 Column {
                     Text(
-                        "${p.changes.size} telefon numarasının biçimi değişecek " +
-                            "(${p.domesticCount} yurt içi, ${p.internationalCount} yurt dışı; ${p.contactCount} kişi). " +
-                            "Yurt içi: ${p.template}, yurt dışı: +CC XXX XXX XX XX. " +
-                            "112, 155 gibi kısa numaralara dokunulmaz.",
+                        str(R.string.phone_numbers_whose_format_will, p.changes.size) +
+                            str(R.string.domestic_x_international_x_contacts, p.domesticCount, p.internationalCount, p.contactCount) +
+                            str(R.string.domestic_x_international_cc_xxx, p.template) +
+                            str(R.string.short_numbers_such_as_112),
                         fontSize = 15.sp
                     )
                     Spacer(Modifier.height(12.dp))
@@ -316,14 +318,14 @@ fun ManageContactsScreen(
                             r.onSuccess { n ->
                                 shortToast(
                                     context,
-                                    if (n > 0) "$n numara düzenlendi" else "Hiçbir numara düzenlenemedi"
+                                    if (n > 0) str(R.string.numbers_formatted_x, n) else str(R.string.no_number_could_be_formatted)
                                 )
-                            }.onFailure { shortToast(context, "Numaralar düzenlenemedi") }
+                            }.onFailure { shortToast(context, str(R.string.couldn_t_format_the_numbers)) }
                         }
                     }
-                }) { Text("Düzenle", fontWeight = FontWeight.SemiBold) }
+                }) { Text(str(R.string.apply), fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { formatPreview = null }) { Text("Vazgeç") } }
+            dismissButton = { TextButton(onClick = { formatPreview = null }) { Text(str(R.string.cancel)) } }
         )
     }
 
@@ -335,8 +337,8 @@ fun ManageContactsScreen(
                 importPreview = null
                 withWritePermission {
                     vm.runImport(p, skipExisting) { r ->
-                        r.onSuccess { shortToast(context, "$it kişi rehbere eklendi") }
-                            .onFailure { shortToast(context, "İçe aktarma başarısız oldu") }
+                        r.onSuccess { shortToast(context, str(R.string.contacts_added_x, it)) }
+                            .onFailure { shortToast(context, str(R.string.import_failed)) }
                     }
                 }
             }
@@ -380,7 +382,7 @@ private fun ManageMain(
         if (!canRead) {
             ManageCard {
                 Text(
-                    "Rehber izni kapalı. İstatistik, temizlik ve dışa aktarma için Kişiler sekmesinden izin verin.",
+                    str(R.string.contacts_permission_is_off_allow),
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp)
@@ -389,84 +391,84 @@ private fun ManageMain(
         }
 
         // ---- Görünüm ve Sıralama ----
-        ManageSection("Görünüm ve Sıralama")
+        ManageSection(str(R.string.view_and_sorting))
         ManageCard {
             ManageSwitchRow(
                 icon = Icons.Rounded.AccountCircle,
-                title = "Kişinin profil resmini göster",
-                subtitle = "Kişi satırlarında fotoğraf / avatar",
+                title = str(R.string.show_contact_pictures),
+                subtitle = str(R.string.photo_avatar_in_contact_rows),
                 checked = settings.showPhoto,
                 onCheckedChange = { onChange(settings.copy(showPhoto = it)) }
             )
             ManageDivider()
             ManageSwitchRow(
                 icon = Icons.Rounded.Phone,
-                title = "Sadece telefon numarası olanları görüntüle",
-                subtitle = "Numarası olmayan kayıtları listede gizler",
+                title = str(R.string.show_only_contacts_with_phone),
+                subtitle = str(R.string.hides_entries_without_a_number),
                 checked = settings.onlyWithPhone,
                 onCheckedChange = { onChange(settings.copy(onlyWithPhone = it)) }
             )
             ManageDivider()
             ChoiceRow(
                 icon = Icons.AutoMirrored.Rounded.List,
-                title = "Sıralama düzeni",
-                options = listOf("Ada göre", "Soyada göre"),
+                title = str(R.string.sort_order),
+                options = listOf(str(R.string.by_first_name), str(R.string.by_last_name)),
                 selected = if (settings.sortByLastName) 1 else 0,
                 onSelect = { onChange(settings.copy(sortByLastName = it == 1)) }
             )
             ManageDivider()
             ChoiceRow(
                 icon = Icons.Rounded.Create,
-                title = "İsim biçimi",
-                options = listOf("Ad Soyad", "Soyad, Ad"),
+                title = str(R.string.name_format),
+                options = listOf(str(R.string.first_last), str(R.string.last_first)),
                 selected = if (settings.lastNameFirst) 1 else 0,
                 onSelect = { onChange(settings.copy(lastNameFirst = it == 1)) }
             )
         }
 
         // ---- Temizlik ve Bakım ----
-        ManageSection("Temizlik ve Bakım")
+        ManageSection(str(R.string.cleanup_and_maintenance))
         ManageCard {
             NavRow(
                 icon = Icons.Rounded.Build,
-                title = "Tekrarlanan kişileri kontrol et",
-                subtitle = "Aynı ad veya numaraya sahip kayıtları bul, önizle ve güvenle birleştir",
+                title = str(R.string.check_for_duplicate_contacts),
+                subtitle = str(R.string.find_entries_with_the_same),
                 enabled = canRead,
                 onClick = onOpenDuplicates
             )
             ManageDivider()
             NavRow(
                 icon = Icons.Rounded.Phone,
-                title = "Numaraları düzenle / biçimlendir",
-                subtitle = "İstediğiniz biçimi yazın (+90 534, 0534, 534…)",
+                title = str(R.string.edit_format_numbers),
+                subtitle = str(R.string.type_the_format_you_want),
                 enabled = canRead && !busy,
                 onClick = onFormatNumbers
             )
             ManageDivider()
             NavRow(
                 icon = Icons.Rounded.Info,
-                title = "Numarasız kişileri görüntüle",
-                subtitle = if (canRead) "${stats.withoutPhone} kişinin telefon numarası yok" else "Rehber izni gerekli",
+                title = str(R.string.show_contacts_without_numbers),
+                subtitle = if (canRead) str(R.string.contacts_without_a_phone_number, stats.withoutPhone) else str(R.string.contacts_permission_needed),
                 enabled = canRead,
                 onClick = onOpenNoNumber
             )
         }
 
         // ---- Yedekleme ve Aktarım ----
-        ManageSection("Yedekleme ve Aktarım")
+        ManageSection(str(R.string.backup_and_transfer))
         ManageCard {
             NavRow(
                 icon = Icons.Rounded.Share,
-                title = "Kişileri dışa aktar (.vcf)",
-                subtitle = "Tüm kişileri tek bir vCard dosyasına kaydet",
+                title = str(R.string.export_contacts_vcf),
+                subtitle = str(R.string.save_all_contacts_to_a),
                 enabled = canRead && !busy,
                 onClick = onExport
             )
             ManageDivider()
             NavRow(
                 icon = Icons.Rounded.AddCircle,
-                title = "Kişileri içe aktar (.vcf)",
-                subtitle = "Dosyadaki kişileri önizleyip rehbere ekle (mevcutlar değişmez)",
+                title = str(R.string.import_contacts_vcf),
+                subtitle = str(R.string.preview_the_file_s_contacts),
                 enabled = !busy,
                 onClick = onImport
             )
@@ -492,22 +494,22 @@ private fun ManageMain(
         }
 
         // ---- Özet ve Hızlı Erişim ----
-        ManageSection("Özet ve Hızlı Erişim")
+        ManageSection(str(R.string.summary_and_quick_access))
         ManageCard {
             Column(Modifier.padding(16.dp)) {
-                Text("Rehber istatistikleri", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(str(R.string.contact_statistics), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Toplam kişi", stats.total, Modifier.weight(1f))
-                    StatTile("Favori", stats.favorites, Modifier.weight(1f))
+                    StatTile(str(R.string.total_contacts), stats.total, Modifier.weight(1f))
+                    StatTile(str(R.string.favorites_2), stats.favorites, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Numarası olan", stats.withPhone, Modifier.weight(1f))
-                    StatTile("Numarası olmayan", stats.withoutPhone, Modifier.weight(1f))
+                    StatTile(str(R.string.with_a_number), stats.withPhone, Modifier.weight(1f))
+                    StatTile(str(R.string.without_a_number), stats.withoutPhone, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
-                StatTile("Dahili engellenen numara", stats.blockedInApp, Modifier.fillMaxWidth())
+                StatTile(str(R.string.numbers_blocked_in_app), stats.blockedInApp, Modifier.fillMaxWidth())
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -515,8 +517,8 @@ private fun ManageMain(
             NavRow(
                 icon = AppIcons.Block,
                 iconTint = BlockedIconRed,
-                title = "Engellenen numaralar",
-                subtitle = "${vm.blockedNumbers.size} numara engelli",
+                title = str(R.string.blocked_numbers),
+                subtitle = str(R.string.blocked_numbers_x_2, vm.blockedNumbers.size),
                 onClick = onOpenBlocked
             )
             ManageDivider()
@@ -525,7 +527,7 @@ private fun ManageMain(
                     .fillMaxWidth()
                     .heightIn(min = 64.dp)
                     .clickable(enabled = canRead && !vm.refreshing) {
-                        vm.refreshContacts { shortToast(context, "Rehber yenilendi") }
+                        vm.refreshContacts { shortToast(context, str(R.string.contacts_refreshed)) }
                     }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -539,9 +541,9 @@ private fun ManageMain(
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Rehberi yenile", fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    Text(str(R.string.refresh_contacts), fontSize = 17.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        if (vm.refreshing) "Yükleniyor…" else "Kişileri arka planda yeniden yükler",
+                        if (vm.refreshing) str(R.string.loading) else str(R.string.reloads_contacts_in_the_background),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -572,11 +574,11 @@ private fun DuplicatesView(
 
     val list = groups
     when {
-        list == null || merging -> CenterProgress(if (merging) "Birleştiriliyor…" else "Kayıtlar taranıyor…")
+        list == null || merging -> CenterProgress(if (merging) str(R.string.merging) else str(R.string.scanning_entries))
         else -> {
             val visible = list.filter { it.key !in ignored }
             if (visible.isEmpty()) {
-                CenterMessage("Tekrarlanan kişi bulunamadı.\nRehberiniz temiz görünüyor.")
+                CenterMessage(str(R.string.no_duplicate_contacts_found_nyour))
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
@@ -584,8 +586,8 @@ private fun DuplicatesView(
                 ) {
                     item(key = "summary") {
                         Text(
-                            "${visible.size} grup bulundu. Birleştirme hiçbir bilgiyi silmez; kayıtlar tek kişi " +
-                                "altında bağlanır ve rehber uygulamasından geri ayrılabilir.",
+                            str(R.string.groups_found_x_merging_deletes, visible.size) +
+                                str(R.string.and_can_be_separated_again),
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -614,10 +616,10 @@ private fun DuplicatesView(
         AlertDialog(
             onDismissRequest = { confirmGroup = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Kişiler birleştirilsin mi?") },
+            title = { Text(str(R.string.merge_contacts)) },
             text = {
                 Column {
-                    Text("Sonuç (önizleme):", fontWeight = FontWeight.SemiBold)
+                    Text(str(R.string.result_preview), fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(g.contacts.first().displayName, fontSize = 17.sp)
                     if (numbers.isNotEmpty()) {
@@ -629,8 +631,8 @@ private fun DuplicatesView(
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "${g.contacts.size} kayıt tek kişi altında bağlanacak. Numara, e-posta, adres ve notların " +
-                            "tamamı korunur; hiçbir kayıt silinmez.",
+                        str(R.string.entries_to_link_as_one, g.contacts.size) +
+                            str(R.string.are_kept_no_entry_is),
                         fontSize = 14.sp,
                         lineHeight = 20.sp
                     )
@@ -645,16 +647,16 @@ private fun DuplicatesView(
                             merging = false
                             if (ok) {
                                 ignored = ignored + g.key
-                                shortToast(context, "Kişiler birleştirildi")
+                                shortToast(context, str(R.string.contacts_merged))
                             } else {
-                                shortToast(context, "Birleştirilemedi; rehberde değişiklik yapılmadı")
+                                shortToast(context, str(R.string.couldn_t_merge_contacts_weren))
                             }
                         }
                     }
-                }) { Text("Birleştir") }
+                }) { Text(str(R.string.merge)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmGroup = null }) { Text("Vazgeç") }
+                TextButton(onClick = { confirmGroup = null }) { Text(str(R.string.cancel)) }
             }
         )
     }
@@ -671,7 +673,7 @@ private fun DuplicateCard(
     ManageCard {
         Column(Modifier.padding(top = 14.dp)) {
             Text(
-                group.reason + " · ${group.contacts.size} kayıt",
+                group.reason + str(R.string.entries_x, group.contacts.size),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
@@ -690,10 +692,10 @@ private fun DuplicateCard(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onIgnore, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Yoksay", fontSize = 16.sp)
+                    Text(str(R.string.ignore), fontSize = 16.sp)
                 }
                 TextButton(onClick = onMerge, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Önizle ve birleştir", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(str(R.string.preview_and_merge), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -720,15 +722,15 @@ private fun NoNumberView(vm: MainViewModel, settings: AppSettings) {
     }
     val l = list
     when {
-        l == null -> CenterProgress("Yükleniyor…")
-        l.isEmpty() -> CenterMessage("Telefon numarası olmayan kişi yok.")
+        l == null -> CenterProgress(str(R.string.loading))
+        l.isEmpty() -> CenterMessage(str(R.string.every_contact_has_a_phone))
         else -> LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)
         ) {
             item(key = "info") {
                 Text(
-                    "${l.size} kişinin telefon numarası yok. Dokunarak kişiyi düzenleyebilir, numara ekleyebilir " +
-                        "veya rehber uygulamasından silebilirsiniz.",
+                    str(R.string.contacts_without_a_phone_number_2, l.size) +
+                        str(R.string.or_delete_them_in_the),
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -766,13 +768,13 @@ private fun ImportDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Kişileri içe aktar") },
+        title = { Text(str(R.string.import_contacts)) },
         text = {
             Column {
-                Text("Dosyada ${preview.entries.size} kişi bulundu.", fontSize = 16.sp)
+                Text(str(R.string.contacts_found_in_the_file, preview.entries.size), fontSize = 16.sp)
                 if (existing > 0) {
                     Text(
-                        "$existing tanesi rehberinizde zaten kayıtlı görünüyor (aynı numara).",
+                        str(R.string.already_in_your_contacts_same, existing),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -786,28 +788,28 @@ private fun ImportDialog(
                     ) {
                         Checkbox(checked = skip, onCheckedChange = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Rehberde olanları atla", fontSize = 15.sp)
+                        Text(str(R.string.skip_existing_contacts), fontSize = 15.sp)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 val names = preview.entries.take(5).joinToString(", ") { it.displayName }
                 Text(
-                    "Örnek: $names" + if (preview.entries.size > 5) "…" else "",
+                    str(R.string.example_x, names) + if (preview.entries.size > 5) "…" else "",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Mevcut kişileriniz değiştirilmez veya silinmez.",
+                    str(R.string.your_existing_contacts_won_t),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(skip) }, enabled = toAdd > 0) { Text("$toAdd kişiyi ekle") }
+            TextButton(onClick = { onConfirm(skip) }, enabled = toAdd > 0) { Text(str(R.string.add_contacts_x, toAdd)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } }
     )
 }
 
@@ -1004,14 +1006,14 @@ private fun PersonRow(contact: Contact, settings: AppSettings, onClick: () -> Un
                 fontWeight = FontWeight.Medium
             )
             Text(
-                if (contact.hasPhone) contact.phoneNumbers.joinToString(" · ") else "Telefon numarası yok",
+                if (contact.hasPhone) contact.phoneNumbers.joinToString(" · ") else str(R.string.no_phone_number),
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Icon(
             Icons.Rounded.Create,
-            contentDescription = "Düzenle",
+            contentDescription = str(R.string.edit),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp)
         )

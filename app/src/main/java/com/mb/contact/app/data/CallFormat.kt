@@ -1,28 +1,29 @@
 package com.mb.contact.app.data
 
+import com.mb.contact.app.str
+import com.mb.contact.app.uiLocale
+import com.mb.contact.app.R
 import android.provider.CallLog
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 // Çağrı kaydı metin biçimlendirmeleri. DateTimeFormatter iş parçacığı güvenlidir; bu yüzden
 // biçimlendirme arka planda (yükleme/gruplama sırasında) önceden yapılıp satırlara hazır metin verilir.
 
-private val TR = Locale("tr", "TR")
-private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", TR)
-private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d.MM.yyyy", TR)
-private val LONG_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", TR)
+private val TIME_FMT: DateTimeFormatter get() = DateTimeFormatter.ofPattern("HH:mm", uiLocale())
+private val DATE_FMT: DateTimeFormatter get() = DateTimeFormatter.ofPattern(str(R.string.fmt_date), uiLocale())
+private val LONG_FMT: DateTimeFormatter get() = DateTimeFormatter.ofPattern(str(R.string.fmt_long), uiLocale())
 
 fun typeLabel(type: Int): String = when (type) {
-    CallLog.Calls.INCOMING_TYPE -> "Gelen"
-    CallLog.Calls.OUTGOING_TYPE -> "Giden"
-    CallLog.Calls.MISSED_TYPE -> "Cevapsız"
-    CallLog.Calls.REJECTED_TYPE -> "Reddedilen"
-    CallLog.Calls.VOICEMAIL_TYPE -> "Sesli mesaj"
-    CallLog.Calls.BLOCKED_TYPE -> "Engellendi"
-    else -> "Arama"
+    CallLog.Calls.INCOMING_TYPE -> str(R.string.incoming)
+    CallLog.Calls.OUTGOING_TYPE -> str(R.string.outgoing)
+    CallLog.Calls.MISSED_TYPE -> str(R.string.missed)
+    CallLog.Calls.REJECTED_TYPE -> str(R.string.declined)
+    CallLog.Calls.VOICEMAIL_TYPE -> str(R.string.voicemail)
+    CallLog.Calls.BLOCKED_TYPE -> str(R.string.blocked)
+    else -> str(R.string.call)
 }
 
 fun isMissed(type: Int): Boolean =
@@ -39,12 +40,12 @@ fun shortDate(millis: Long): String {
     val time = TIME_FMT.format(then)
     return when {
         day == today -> time
-        day == today.minusDays(1) -> "Dün $time"
+        day == today.minusDays(1) -> str(R.string.yesterday_x, time)
         else -> DATE_FMT.format(then)
     }
 }
 
-private val DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy EEEE", TR)
+private val DAY_FMT: DateTimeFormatter get() = DateTimeFormatter.ofPattern(str(R.string.fmt_day), uiLocale())
 
 fun callDay(millis: Long): LocalDate =
     Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -53,8 +54,8 @@ fun callDay(millis: Long): LocalDate =
 fun dayTitle(day: LocalDate): String {
     val today = LocalDate.now()
     return when (day) {
-        today -> "Bugün"
-        today.minusDays(1) -> "Dün"
+        today -> str(R.string.today)
+        today.minusDays(1) -> str(R.string.yesterday)
         else -> DAY_FMT.format(day)
     }
 }
@@ -68,7 +69,7 @@ fun longDate(millis: Long): String =
 
 fun durationText(seconds: Long): String? = when {
     seconds <= 0 -> null
-    seconds < 60 -> "$seconds sn"
-    seconds < 3600 -> "${seconds / 60} dk ${seconds % 60} sn"
-    else -> "${seconds / 3600} sa ${(seconds % 3600) / 60} dk"
+    seconds < 60 -> str(R.string.x_sec, seconds)
+    seconds < 3600 -> str(R.string.x_min_x_sec, seconds / 60, seconds % 60)
+    else -> str(R.string.x_hr_x_min, seconds / 3600, (seconds % 3600) / 60)
 }

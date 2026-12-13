@@ -1,5 +1,7 @@
 package com.mb.contact.app.data
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.content.Context
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
@@ -291,10 +293,10 @@ object ContactDetailsRepository {
                             // DATA1 = Event.START_DATE: ham değer asla gösterilmez; GG.AA.YYYY'ye
                             // okuma sırasında (arka planda) bir kez çevrilir.
                             val label = when (type) {
-                                Event.TYPE_BIRTHDAY -> "Doğum günü"
-                                Event.TYPE_ANNIVERSARY -> "Yıldönümü"
-                                Event.TYPE_OTHER -> "Diğer"
-                                else -> custom?.takeIf { it.isNotBlank() } ?: "Özel gün"
+                                Event.TYPE_BIRTHDAY -> str(R.string.birthday)
+                                Event.TYPE_ANNIVERSARY -> str(R.string.anniversary)
+                                Event.TYPE_OTHER -> str(R.string.other)
+                                else -> custom?.takeIf { it.isNotBlank() } ?: str(R.string.special_date)
                             }
                             b.events += DetailItem(formatEventDate(d1), label)
                         }

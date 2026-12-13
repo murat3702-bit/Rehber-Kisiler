@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -216,10 +218,10 @@ fun HomeScreen(
 
 private class CapsuleItemDef(val tab: Int, val label: String, val icon: () -> ImageVector)
 
-private val CapsuleItems = listOf(
-    CapsuleItemDef(HomeTabs.KEYPAD, "Tuşlar") { AppIcons.CapsuleKeypad },
-    CapsuleItemDef(HomeTabs.RECENTS, "Aramalar") { AppIcons.CapsuleRecents },
-    CapsuleItemDef(HomeTabs.CONTACTS, "Kişiler") { AppIcons.CapsuleContacts }
+private val CapsuleItems get() = listOf(
+    CapsuleItemDef(HomeTabs.KEYPAD, str(R.string.keypad_2)) { AppIcons.CapsuleKeypad },
+    CapsuleItemDef(HomeTabs.RECENTS, str(R.string.recents)) { AppIcons.CapsuleRecents },
+    CapsuleItemDef(HomeTabs.CONTACTS, str(R.string.contacts)) { AppIcons.CapsuleContacts }
 )
 
 /** Sıvı cam kapsülün renk takımı (koyu/OLED ve açık tema). */

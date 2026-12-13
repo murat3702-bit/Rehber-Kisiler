@@ -1,5 +1,7 @@
 package com.mb.contact.app.call
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -73,10 +75,10 @@ class CallActivity : ComponentActivity() {
 }
 
 /** Hızlı mesaj seçenekleri (referans: "Please text me." / "Can you call back later?" / "I'll call you back."). */
-private val QuickReplies = listOf(
-    "Lütfen bana mesaj at.",
-    "Daha sonra geri arayabilir misin?",
-    "Seni geri arayacağım."
+private val QuickReplies get() = listOf(
+    str(R.string.please_text_me),
+    str(R.string.can_you_call_me_back),
+    str(R.string.i_ll_call_you_back)
 )
 
 @Composable
@@ -89,7 +91,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
     // Mikrofon izni yoksa kayıt düğmesinde istenir; verilirse kayıt hemen başlar.
     val recordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) CallManager.toggleRecording(context)
-        else safeToast(context, "Mikrofon izni verilmedi; görüşme kaydı yapılamaz")
+        else safeToast(context, str(R.string.microphone_permission_denied_the_call))
     }
 
     // Yazmaya başlanınca çağrı reddedilir; panel açık kalsın diye arayan bilgisi burada saklanır.
@@ -120,17 +122,17 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
     // Reddedilmiş çağrıya SMS: başarılıysa rehbere dönülür, değilse panel ve metin korunur.
     val sendAndReturn = { msg: String ->
         if (DirectSms.send(context, replyNumber, msg, replySubId)) {
-            safeToast(context, "Mesaj gönderiliyor")
+            safeToast(context, str(R.string.sending_message))
             closeSheet()
             returnToApp()
         } else {
-            safeToast(context, "Mesaj gönderilemedi")
+            safeToast(context, str(R.string.message_could_not_be_sent))
         }
     }
     val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val msg = pendingMessage
         pendingMessage = null
-        if (!granted) safeToast(context, "SMS izni verilmedi; mesaj gönderilemedi")
+        if (!granted) safeToast(context, str(R.string.sms_permission_denied_message_could))
         else if (msg != null) sendAndReturn(msg)
     }
     // İlk karakterde (veya yazmadan SMS gerektiğinde) çağrıyı bir kez reddet, zili hemen sustur.
@@ -178,7 +180,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
             CallPhase.NONE -> Unit
             CallPhase.RINGING -> IncomingCallScreen(
                 party = ui.party,
-                lastCallText = ui.lastCallText.ifBlank { "Kayıt yok" },
+                lastCallText = ui.lastCallText.ifBlank { str(R.string.no_record) },
                 settings = settings,
                 onAnswer = { CallManager.answer() },
                 onDecline = { CallManager.decline() },
@@ -191,9 +193,9 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                     if (ui.connectTimeMillis > 0L) ui.connectTimeMillis else fallbackStart
                 } else 0L,
                 statusLine = when (ui.phase) {
-                    CallPhase.DIALING -> "Aranıyor…"
-                    CallPhase.SELECT_ACCOUNT -> "Hat seçin"
-                    CallPhase.ENDING -> "Görüşme bitti"
+                    CallPhase.DIALING -> str(R.string.calling)
+                    CallPhase.SELECT_ACCOUNT -> str(R.string.choose_a_line)
+                    CallPhase.ENDING -> str(R.string.call_ended)
                     else -> null
                 },
                 onHold = ui.phase == CallPhase.HOLDING,
@@ -208,15 +210,15 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         )
                     } catch (_: Exception) {
-                        safeToast(context, "Tuş takımı açılamadı")
+                        safeToast(context, str(R.string.couldn_t_open_the_keypad))
                     }
                 },
                 onToggleHold = {
                     if (ui.canHold || ui.phase == CallPhase.HOLDING) CallManager.toggleHold()
-                    else safeToast(context, "Bu çağrı bekletilemiyor")
+                    else safeToast(context, str(R.string.this_call_can_t_be))
                 },
                 onToggleBluetooth = {
-                    if (!CallManager.toggleBluetooth()) safeToast(context, "Bağlı Bluetooth cihazı yok")
+                    if (!CallManager.toggleBluetooth()) safeToast(context, str(R.string.no_bluetooth_device_connected))
                 },
                 onToggleSpeaker = { CallManager.toggleSpeaker() },
                 onToggleMute = { CallManager.toggleMute() },
@@ -235,7 +237,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                         try {
                             recordPermission.launch(Manifest.permission.RECORD_AUDIO)
                         } catch (_: Exception) {
-                            safeToast(context, "Mikrofon izni istenemedi")
+                            safeToast(context, str(R.string.couldn_t_request_microphone_permission))
                         }
                     }
                 }
@@ -261,7 +263,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { CallManager.hangUp() },
                 containerColor = colors.surfaceContainerLow,
-                title = { Text("Hat seçin", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text(str(R.string.choose_a_line), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
                 text = {
                     Column {
                         ui.accounts.forEach { a ->
@@ -269,12 +271,12 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                                 Text(a.label, fontSize = 16.sp)
                             }
                         }
-                        if (ui.accounts.isEmpty()) Text("Kullanılabilir hat bulunamadı.", fontSize = 16.sp)
+                        if (ui.accounts.isEmpty()) Text(str(R.string.no_available_line_found), fontSize = 16.sp)
                     }
                 },
                 confirmButton = {},
                 dismissButton = {
-                    TextButton(onClick = { CallManager.hangUp() }) { Text("Vazgeç", fontSize = 16.sp) }
+                    TextButton(onClick = { CallManager.hangUp() }) { Text(str(R.string.cancel), fontSize = 16.sp) }
                 }
             )
         }
@@ -287,10 +289,10 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                 returnToApp()
             }
             QuickReplySheet(
-                remindLabel = "1 saat sonra hatırlat",
+                remindLabel = str(R.string.remind_me_in_1_hour),
                 replies = QuickReplies,
                 canWrite = number.isNotBlank(),
-                statusText = if (rejected) "Çağrı reddedildi · $name" else null,
+                statusText = if (rejected) str(R.string.call_declined_x, name) else null,
                 onStartTyping = { rejectForReply() },
                 onRemind = {
                     CallReminder.schedule(context, name, number)
@@ -310,7 +312,7 @@ private fun CallRoot(settings: AppSettings, onClose: () -> Unit) {
                             smsPermission.launch(Manifest.permission.SEND_SMS)
                         }
                     } else {
-                        safeToast(context, "Numara gizli; mesaj gönderilemez")
+                        safeToast(context, str(R.string.hidden_number_can_t_send))
                     }
                 },
                 // Yazmadan kapatılırsa çağrı sürer; reddedildiyse rehbere dönülür.

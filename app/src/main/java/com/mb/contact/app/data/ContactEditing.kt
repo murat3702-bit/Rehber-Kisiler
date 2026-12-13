@@ -1,5 +1,7 @@
 package com.mb.contact.app.data
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.content.ContentProviderOperation
 import android.content.Context
 import android.provider.ContactsContract
@@ -100,31 +102,31 @@ sealed interface EditSaveResult {
 object ContactEditing {
 
     /** Düzenleyicide gösterilen telefon türleri (Android tür kodu → Türkçe ad). */
-    val phoneTypes: List<Pair<Int, String>> = listOf(
-        Phone.TYPE_MOBILE to "Mobil",
-        Phone.TYPE_HOME to "Ev",
-        Phone.TYPE_WORK to "İş",
-        Phone.TYPE_OTHER to "Diğer"
+    val phoneTypes: List<Pair<Int, String>> get() = listOf(
+        Phone.TYPE_MOBILE to str(R.string.mobile),
+        Phone.TYPE_HOME to str(R.string.home),
+        Phone.TYPE_WORK to str(R.string.work),
+        Phone.TYPE_OTHER to str(R.string.other)
     )
 
-    val emailTypes: List<Pair<Int, String>> = listOf(
-        Email.TYPE_HOME to "Ev",
-        Email.TYPE_WORK to "İş",
-        Email.TYPE_MOBILE to "Mobil",
-        Email.TYPE_OTHER to "Diğer"
+    val emailTypes: List<Pair<Int, String>> get() = listOf(
+        Email.TYPE_HOME to str(R.string.home),
+        Email.TYPE_WORK to str(R.string.work),
+        Email.TYPE_MOBILE to str(R.string.mobile),
+        Email.TYPE_OTHER to str(R.string.other)
     )
 
-    val addressTypes: List<Pair<Int, String>> = listOf(
-        StructuredPostal.TYPE_HOME to "Ev",
-        StructuredPostal.TYPE_WORK to "İş",
-        StructuredPostal.TYPE_OTHER to "Diğer"
+    val addressTypes: List<Pair<Int, String>> get() = listOf(
+        StructuredPostal.TYPE_HOME to str(R.string.home),
+        StructuredPostal.TYPE_WORK to str(R.string.work),
+        StructuredPostal.TYPE_OTHER to str(R.string.other)
     )
 
-    val websiteTypes: List<Pair<Int, String>> = listOf(
-        Website.TYPE_HOMEPAGE to "Ana sayfa",
-        Website.TYPE_WORK to "İş",
-        Website.TYPE_HOME to "Ev",
-        Website.TYPE_OTHER to "Diğer"
+    val websiteTypes: List<Pair<Int, String>> get() = listOf(
+        Website.TYPE_HOMEPAGE to str(R.string.home_page),
+        Website.TYPE_WORK to str(R.string.work),
+        Website.TYPE_HOME to str(R.string.home),
+        Website.TYPE_OTHER to str(R.string.other)
     )
 
     /** Boş olmayan telefonlar arasında varsayılan olan; işaretli yoksa ilk numara. */
@@ -673,7 +675,7 @@ object ContactEditing {
             val birthday = edited.birthday.trim()
             if (birthday != orig.birthday.trim()) {
                 val iso = if (birthday.isEmpty()) null else birthdayToIso(birthday)
-                    ?: return@withContext EditSaveResult.Failed("Doğum tarihi geçersiz") to null
+                    ?: return@withContext EditSaveResult.Failed(str(R.string.invalid_date_of_birth)) to null
                 val id = orig.birthdayRowId
                 when {
                     id != null && iso == null -> delete(id)
@@ -760,7 +762,7 @@ object ContactEditing {
                 if (!isNew) rejoinIfSplit(context, beforeRaws, raw)
                 EditSaveResult.Saved to newId
             } catch (e: android.content.OperationApplicationException) {
-                EditSaveResult.Failed("kayıt bu sırada değişmiş, ekranı kapatıp yeniden açın") to null
+                EditSaveResult.Failed(str(R.string.the_record_changed_in_the)) to null
             } catch (e: SecurityException) {
                 EditSaveResult.NoPermission to null
             } catch (e: Exception) {

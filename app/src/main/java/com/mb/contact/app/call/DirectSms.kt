@@ -1,5 +1,7 @@
 package com.mb.contact.app.call
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -42,7 +44,7 @@ object DirectSms {
 class SmsSentReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (resultCode != android.app.Activity.RESULT_OK) {
-            Toast.makeText(context, "Mesaj gönderilemedi", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, str(R.string.message_could_not_be_sent), Toast.LENGTH_LONG).show()
         }
     }
 }

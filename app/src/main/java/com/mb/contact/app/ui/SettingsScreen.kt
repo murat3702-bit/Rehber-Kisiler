@@ -1,5 +1,8 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.AppLanguage
+import com.mb.contact.app.R
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -93,18 +96,18 @@ fun SettingsScreen(
             containerColor = colors.surfaceContainerLow,
             titleContentColor = colors.onSurface,
             textContentColor = colors.onSurface,
-            title = { Text("Hakkında", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+            title = { Text(str(R.string.about), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 // x.xx = Gradle versionName (BuildConfig.VERSION_NAME); GitHub Actions her derlemede artırır.
                 Text(
-                    "Yapım Murat BOSTANCI ® 2026 Vers. ${BuildConfig.VERSION_NAME}",
+                    str(R.string.made_by_murat_bostanci_2026, BuildConfig.VERSION_NAME),
                     fontSize = 16.sp,
                     lineHeight = 22.sp
                 )
             },
             confirmButton = {
                 TextButton(onClick = { aboutOpen = false }) {
-                    Text("Tamam", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(str(R.string.ok), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
             }
         )
@@ -114,10 +117,10 @@ fun SettingsScreen(
         containerColor = colors.background,
         topBar = {
             TopAppBar(
-                title = { Text("Ayarlar", fontSize = 22.sp, fontWeight = FontWeight.Bold) },
+                title = { Text(str(R.string.settings), fontSize = 22.sp, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = str(R.string.back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -135,7 +138,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
-            SectionLabel("Telefon uygulaması")
+            SectionLabel(str(R.string.phone_app))
             SettingsCard {
                 Row(
                     modifier = Modifier
@@ -144,25 +147,25 @@ fun SettingsScreen(
                         .clickable(
                             enabled = !isDefaultDialer,
                             role = Role.Button,
-                            onClickLabel = "Varsayılan telefon uygulaması yap",
+                            onClickLabel = str(R.string.set_as_default_phone_app),
                             onClick = onRequestDialer
                         )
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Varsayılan telefon uygulaması", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text(str(R.string.default_phone_app), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (isDefaultDialer) "Açık: gelen ve giden aramalar bu uygulamada açılır."
-                            else "Kapalı: aramalar telefonun kendi ekranında açılıyor. Bu uygulamayı varsayılan yapmak için dokunun.",
+                            if (isDefaultDialer) str(R.string.on_incoming_and_outgoing_calls)
+                            else str(R.string.off_calls_open_on_the),
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
                             color = if (isDefaultDialer) colors.primary else colors.onSurfaceVariant
                         )
                     }
                     if (!isDefaultDialer) {
-                        Text("Yap", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                        Text(str(R.string.set), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                     }
                 }
             }
@@ -170,10 +173,10 @@ fun SettingsScreen(
             // Canlı önizleme: yalnızca bu üç metin ayarlanan boyutlarda gösterilir.
             SettingsCard {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text("Önizleme", fontSize = 13.sp, color = colors.onSurfaceVariant)
+                    Text(str(R.string.preview_2), fontSize = 13.sp, color = colors.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Ayşe Yılmaz",
+                        str(R.string.ay_e_y_lmaz),
                         fontSize = settings.nameSp.sp,
                         lineHeight = (settings.nameSp * 1.3f).sp,
                         fontWeight = FontWeight.SemiBold,
@@ -190,7 +193,7 @@ fun SettingsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        "Ara: Ahmet",
+                        str(R.string.call_ahmet),
                         fontSize = settings.searchSp.sp,
                         lineHeight = (settings.searchSp * 1.3f).sp,
                         color = colors.onSurface,
@@ -204,7 +207,7 @@ fun SettingsScreen(
             var sizesOpen by rememberSaveable { mutableStateOf(false) }
             val arrowRotation by animateFloatAsState(if (sizesOpen) 180f else 0f, label = "sizesArrow")
 
-            SectionLabel("Yazı boyutları")
+            SectionLabel(str(R.string.text_sizes))
             SettingsCard {
                 Row(
                     modifier = Modifier
@@ -212,14 +215,14 @@ fun SettingsScreen(
                         .heightIn(min = 56.dp)
                         .clickable(
                             role = Role.Button,
-                            onClickLabel = if (sizesOpen) "Yazı boyutlarını kapat" else "Yazı boyutlarını aç",
+                            onClickLabel = if (sizesOpen) str(R.string.hide_text_sizes) else str(R.string.show_text_sizes),
                             onClick = { sizesOpen = !sizesOpen }
                         )
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Kişi adı · Telefon · Arama kutusu",
+                        str(R.string.contact_name_phone_search_box),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -248,7 +251,7 @@ fun SettingsScreen(
                     Column(Modifier.fillMaxWidth()) {
                         CardDivider()
                         SizeRow(
-                            title = "Kişi adı",
+                            title = str(R.string.contact_name),
                             value = settings.nameSp,
                             min = AppSettings.NAME_MIN,
                             max = AppSettings.NAME_MAX,
@@ -256,7 +259,7 @@ fun SettingsScreen(
                         )
                         CardDivider()
                         SizeRow(
-                            title = "Telefon numarası",
+                            title = str(R.string.phone_number),
                             value = settings.phoneSp,
                             min = AppSettings.PHONE_MIN,
                             max = AppSettings.PHONE_MAX,
@@ -264,7 +267,7 @@ fun SettingsScreen(
                         )
                         CardDivider()
                         SizeRow(
-                            title = "Arama kutusu",
+                            title = str(R.string.search_box),
                             value = settings.searchSp,
                             min = AppSettings.SEARCH_MIN,
                             max = AppSettings.SEARCH_MAX,
@@ -279,7 +282,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Varsayılan ${AppSettings.NAME_DEFAULT} / ${AppSettings.PHONE_DEFAULT} / " +
+                                str(R.string.default_x_x, AppSettings.NAME_DEFAULT, AppSettings.PHONE_DEFAULT) +
                                     "${AppSettings.SEARCH_DEFAULT} sp",
                                 fontSize = 13.sp,
                                 color = colors.onSurfaceVariant,
@@ -296,108 +299,124 @@ fun SettingsScreen(
                                     )
                                 }
                             ) {
-                                Text("Sıfırla", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(str(R.string.reset), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
                 }
             }
 
-            SectionLabel("Kişi listesi")
+            SectionLabel(str(R.string.contact_list))
             SettingsCard {
                 SwitchRow(
-                    title = "İsim altında telefon numarası",
-                    subtitle = "Kapalıyken numara yalnızca kişiye dokununca açılan pencerede görünür.",
+                    title = str(R.string.phone_number_under_name),
+                    subtitle = str(R.string.when_off_the_number_only),
                     checked = settings.showNumberInList,
                     onCheckedChange = { onChange(settings.copy(showNumberInList = it)) }
                 )
                 CardDivider()
                 SwitchRow(
-                    title = "Sağda ara ikonu",
-                    subtitle = "Yeşil telefon ikonuna dokunmak kişiyi doğrudan arar.",
+                    title = str(R.string.call_icon_on_the_right),
+                    subtitle = str(R.string.tapping_the_green_phone_icon),
                     checked = settings.showCallIcon,
                     onCheckedChange = { onChange(settings.copy(showCallIcon = it)) }
                 )
             }
 
-            SectionLabel("Kişi kartı")
+            SectionLabel(str(R.string.contact_card))
             SettingsCard {
                 SwitchRow(
-                    title = "WhatsApp'ta kayıtlı olmayanlarda WhatsApp bölümünü gizle",
-                    subtitle = "Açıkken WhatsApp hesabı bulunmayan kişilerde (sabit hat vb.) Mesaj gönder, " +
-                        "Sesli ara ve Görüntülü ara seçenekleri gösterilmez.",
+                    title = str(R.string.hide_whatsapp_section_for_non),
+                    subtitle = str(R.string.when_on_contacts_without_whatsapp) +
+                        str(R.string.voice_call_or_video_call),
                     checked = settings.hideWhatsAppIfMissing,
                     onCheckedChange = { onChange(settings.copy(hideWhatsAppIfMissing = it)) }
                 )
             }
 
-            SectionLabel("Tema")
+            SectionLabel("Dil / Language")
+            SettingsCard {
+                listOf(
+                    AppLanguage.SYSTEM to str(R.string.system_default),
+                    AppLanguage.TURKISH to "Türkçe",
+                    AppLanguage.ENGLISH to "English"
+                ).forEachIndexed { index, (code, name) ->
+                    if (index > 0) CardDivider()
+                    ThemeOption(
+                        label = name,
+                        selected = settings.language == code,
+                        onClick = { onChange(settings.copy(language = code)) }
+                    )
+                }
+            }
+
+            SectionLabel(str(R.string.theme))
             SettingsCard {
                 ThemeOption(
-                    label = "Koyu (gerçek siyah, OLED)",
+                    label = str(R.string.dark_true_black_oled),
                     selected = settings.darkTheme,
                     onClick = { onChange(settings.copy(darkTheme = true)) }
                 )
                 CardDivider()
                 ThemeOption(
-                    label = "Açık",
+                    label = str(R.string.light),
                     selected = !settings.darkTheme,
                     onClick = { onChange(settings.copy(darkTheme = false)) }
                 )
             }
 
-            SectionLabel("Çağrı cevaplama")
+            SectionLabel(str(R.string.answering_calls))
             SettingsCard {
                 ThemeOption(
-                    label = "Dokunarak cevapla / reddet",
+                    label = str(R.string.tap_to_answer_decline),
                     selected = !settings.answerBySwipe,
                     onClick = { onChange(settings.copy(answerBySwipe = false)) }
                 )
                 CardDivider()
                 ThemeOption(
-                    label = "Kaydırarak cevapla / reddet",
+                    label = str(R.string.swipe_to_answer_decline),
                     selected = settings.answerBySwipe,
                     onClick = { onChange(settings.copy(answerBySwipe = true)) }
                 )
                 CardDivider()
                 SwitchRow(
-                    title = "Titreşim",
-                    subtitle = "Görüşme cevaplandığında ve görüşme bittiğinde kısa titreşim verir.",
+                    title = str(R.string.vibration),
+                    subtitle = str(R.string.short_vibration_when_a_call),
                     checked = settings.vibrateOnCall,
                     onCheckedChange = { onChange(settings.copy(vibrateOnCall = it)) }
                 )
                 CardDivider()
                 SwitchRow(
-                    title = "Arama ve iptal titreşimi",
-                    subtitle = "Arama başlatıldığında ve bağlanmadan iptal edildiğinde kısa titreşim verir.",
+                    title = str(R.string.dial_and_cancel_vibration),
+                    subtitle = str(R.string.short_vibration_when_a_call_2),
                     checked = settings.vibrateOnDial,
                     onCheckedChange = { onChange(settings.copy(vibrateOnDial = it)) }
                 )
                 CardDivider()
                 SwitchRow(
-                    title = "Kayan bildirimi kapat (her zaman tam ekran arama)",
-                    subtitle = "Açıkken gelen aramada üstten kayan bildirim çıkmaz; ekran açık veya kilitli olsun, doğrudan tam ekran arama açılır.",
+                    title = str(R.string.no_pop_up_notification_always),
+                    subtitle = str(R.string.when_on_incoming_calls_open),
                     checked = settings.alwaysFullScreenCall,
                     onCheckedChange = { onChange(settings.copy(alwaysFullScreenCall = it)) }
                 )
             }
 
-            SectionLabel("Gelen arama kişi resmi")
+            SectionLabel(str(R.string.incoming_call_picture))
             SettingsCard {
                 ThemeOption(
-                    label = "Avatar Yok",
+                    label = str(R.string.no_avatar),
                     selected = settings.callAvatarMode == CallAvatarMode.OFF,
                     onClick = { onChange(settings.copy(callAvatarMode = CallAvatarMode.OFF)) }
                 )
                 CardDivider()
                 ThemeOption(
-                    label = "Normal",
+                    label = str(R.string.normal),
                     selected = settings.callAvatarMode == CallAvatarMode.NORMAL,
                     onClick = { onChange(settings.copy(callAvatarMode = CallAvatarMode.NORMAL)) }
                 )
                 CardDivider()
                 ThemeOption(
-                    label = "Büyük",
+                    label = str(R.string.large),
                     selected = settings.callAvatarMode == CallAvatarMode.LARGE,
                     onClick = { onChange(settings.copy(callAvatarMode = CallAvatarMode.LARGE)) }
                 )
@@ -405,14 +424,14 @@ fun SettingsScreen(
 
             CallRecordingSection(settings = settings, onChange = onChange)
 
-            SectionLabel("Arama ekranları (önizleme)")
+            SectionLabel(str(R.string.call_screens_preview))
             SettingsCard {
-                ActionRow("Gelen arama ekranını göster", onPreviewIncoming)
+                ActionRow(str(R.string.show_incoming_call_screen), onPreviewIncoming)
                 CardDivider()
-                ActionRow("Konuşma ekranını göster", onPreviewActive)
+                ActionRow(str(R.string.show_in_call_screen), onPreviewActive)
             }
 
-            SectionLabel("Uygulama")
+            SectionLabel(str(R.string.app))
             SettingsCard {
                 Row(
                     modifier = Modifier
@@ -420,13 +439,13 @@ fun SettingsScreen(
                         .heightIn(min = 56.dp)
                         .clickable(
                             role = Role.Button,
-                            onClickLabel = "Hakkında penceresini aç",
+                            onClickLabel = str(R.string.open_the_about_window),
                             onClick = { aboutOpen = true }
                         )
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Hakkında", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(str(R.string.about), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -455,7 +474,7 @@ private fun CallRecordingSection(settings: AppSettings, onChange: (AppSettings) 
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onChange(settings.copy(callRecording = true))
-        else safeToast(context, "Mikrofon izni verilmedi; görüşme kaydı Pasif kaldı")
+        else safeToast(context, str(R.string.microphone_permission_denied_call_recording))
     }
 
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -469,16 +488,16 @@ private fun CallRecordingSection(settings: AppSettings, onChange: (AppSettings) 
                 settings.copy(recordFolderUri = uri.toString(), recordFolderName = CallRecorder.folderLabel(uri))
             )
         } catch (e: Exception) {
-            safeToast(context, "Bu klasöre yazma izni alınamadı; varsayılan klasör kullanılacak")
+            safeToast(context, str(R.string.couldn_t_get_write_access))
         }
     }
 
-    SectionLabel("Görüşme kaydı")
+    SectionLabel(str(R.string.call_recording))
     SettingsCard {
         SwitchRow(
-            title = "Görüşme kaydı",
-            subtitle = if (settings.callRecording) "Aktif: konuşma ekranında Kaydet düğmesi görünür."
-            else "Pasif: konuşma ekranında kayıt düğmesi gösterilmez.",
+            title = str(R.string.call_recording),
+            subtitle = if (settings.callRecording) str(R.string.on_a_record_button_appears)
+            else str(R.string.off_no_record_button_on),
             checked = settings.callRecording,
             onCheckedChange = { on ->
                 if (!on) {
@@ -491,7 +510,7 @@ private fun CallRecordingSection(settings: AppSettings, onChange: (AppSettings) 
                     try {
                         micPermission.launch(Manifest.permission.RECORD_AUDIO)
                     } catch (e: Exception) {
-                        safeToast(context, "Mikrofon izni istenemedi")
+                        safeToast(context, str(R.string.couldn_t_request_microphone_permission))
                     }
                 }
             }
@@ -502,100 +521,100 @@ private fun CallRecordingSection(settings: AppSettings, onChange: (AppSettings) 
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Erişilebilirlik ayarlarını aç") {
-                        if (!CallA11yService.openSettings(context)) safeToast(context, "Erişilebilirlik ayarları açılamadı")
+                    .clickable(role = Role.Button, onClickLabel = str(R.string.open_accessibility_settings)) {
+                        if (!CallA11yService.openSettings(context)) safeToast(context, str(R.string.couldn_t_open_accessibility_settings))
                     }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Erişilebilirlik hizmeti", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(str(R.string.accessibility_service), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (a11yOn) "Açık: çağrı sırasında kayıt sesi alınabilir."
-                        else "Kapalı: kayıt sessiz (amp0) olur. Dokunun > Yüklü uygulamalar > " +
-                            "\"Rehber görüşme kaydı\" > Aç.",
+                        if (a11yOn) str(R.string.on_call_audio_can_be)
+                        else str(R.string.off_recordings_are_silent_amp0) +
+                            str(R.string.rehber_call_recording_turn_on),
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = if (a11yOn) colors.primary else colors.error
                     )
                 }
-                Text(if (a11yOn) "Açık" else "Aç", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                Text(if (a11yOn) str(R.string.on) else str(R.string.turn_on), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary)
             }
             if (!a11yOn) {
                 CardDivider()
-                ActionRow("Gri / açılmıyorsa: Uygulama bilgisi > ⋮ > Kısıtlanmış ayarlara izin ver") {
-                    if (!CallA11yService.openAppInfo(context)) safeToast(context, "Uygulama bilgisi açılamadı")
+                ActionRow(str(R.string.greyed_out_won_t_turn)) {
+                    if (!CallA11yService.openAppInfo(context)) safeToast(context, str(R.string.couldn_t_open_app_info))
                 }
             }
             CardDivider()
             SwitchRow(
-                title = "Kayıtta çağrı sesini artır",
-                subtitle = "Kayıt sürerken görüşme sesini en yükseğe alır, bitince eski seviyeye döner. " +
-                    "Karşı tarafın sesi kayıtta daha belirgin olur.",
+                title = str(R.string.boost_call_volume_while_recording),
+                subtitle = str(R.string.sets_call_volume_to_maximum) +
+                    str(R.string.the_other_party_is_clearer),
                 checked = settings.boostCallVolume,
                 onCheckedChange = { onChange(settings.copy(boostCallVolume = it)) }
             )
             CardDivider()
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
-                Text("Gelen sesi güçlendir", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(str(R.string.amplify_incoming_voice), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Kayıtta kısık kalan karşı tarafın sesini otomatik yükseltir; yüksek sesleri kırpmadan sınırlar.",
+                    str(R.string.automatically_raises_a_quiet_caller),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     color = colors.onSurfaceVariant
                 )
             }
-            ThemeOption("Kapalı", settings.recordGainLevel == 0) { onChange(settings.copy(recordGainLevel = 0)) }
-            ThemeOption("Orta (+12 dB'e kadar)", settings.recordGainLevel == 1) { onChange(settings.copy(recordGainLevel = 1)) }
-            ThemeOption("Yüksek (+18 dB'e kadar)", settings.recordGainLevel == 2) { onChange(settings.copy(recordGainLevel = 2)) }
+            ThemeOption(str(R.string.off), settings.recordGainLevel == 0) { onChange(settings.copy(recordGainLevel = 0)) }
+            ThemeOption(str(R.string.medium_up_to_12_db), settings.recordGainLevel == 1) { onChange(settings.copy(recordGainLevel = 1)) }
+            ThemeOption(str(R.string.high_up_to_18_db), settings.recordGainLevel == 2) { onChange(settings.copy(recordGainLevel = 2)) }
             CardDivider()
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
-                Text("Kısık sesleri öne çıkarma", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(str(R.string.emphasis_on_quiet_sounds), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Hedef seviye yükseldikçe kısık sesler biraz daha belirgin olur; yüksek sesler değişmez. " +
-                        "Gelen ses güçlendirme Kapalı iken etkisizdir.",
+                    str(R.string.a_higher_target_level_makes) +
+                        str(R.string.has_no_effect_when_incoming),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     color = colors.onSurfaceVariant
                 )
             }
-            ThemeOption("Hafif (1500)", settings.recordTargetLevel == 1500) { onChange(settings.copy(recordTargetLevel = 1500)) }
-            ThemeOption("Varsayılan (1800)", settings.recordTargetLevel == 1800) { onChange(settings.copy(recordTargetLevel = 1800)) }
-            ThemeOption("Belirgin (2200)", settings.recordTargetLevel == 2200) { onChange(settings.copy(recordTargetLevel = 2200)) }
+            ThemeOption(str(R.string.light_1500), settings.recordTargetLevel == 1500) { onChange(settings.copy(recordTargetLevel = 1500)) }
+            ThemeOption(str(R.string.default_1800), settings.recordTargetLevel == 1800) { onChange(settings.copy(recordTargetLevel = 1800)) }
+            ThemeOption(str(R.string.strong_2200), settings.recordTargetLevel == 2200) { onChange(settings.copy(recordTargetLevel = 2200)) }
             CardDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Kayıt klasörünü seç") {
+                    .clickable(role = Role.Button, onClickLabel = str(R.string.choose_recording_folder)) {
                         try {
                             folderPicker.launch(null)
                         } catch (e: Exception) {
-                            safeToast(context, "Klasör seçici açılamadı")
+                            safeToast(context, str(R.string.couldn_t_open_the_folder))
                         }
                     }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Kayıt klasörü", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(str(R.string.recording_folder), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (settings.recordFolderUri.isNotBlank()) settings.recordFolderName.ifBlank { "Seçili klasör" }
-                        else "Varsayılan: ${CallRecorder.DEFAULT_FOLDER_LABEL}",
+                        if (settings.recordFolderUri.isNotBlank()) settings.recordFolderName.ifBlank { str(R.string.selected_folder_2) }
+                        else str(R.string.default_x, CallRecorder.DEFAULT_FOLDER_LABEL),
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = colors.onSurfaceVariant
                     )
                 }
-                Text("Seç", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                Text(str(R.string.choose), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary)
             }
             if (settings.recordFolderUri.isNotBlank()) {
                 CardDivider()
-                ActionRow("Varsayılan klasöre dön") {
+                ActionRow(str(R.string.use_default_folder)) {
                     try {
                         context.contentResolver.releasePersistableUriPermission(
                             android.net.Uri.parse(settings.recordFolderUri),
@@ -741,7 +760,7 @@ private fun SizeRow(
                 maxLines = 1
             )
         }
-        StepButton("−", "$title küçült", enabled = current > min) { onChange((current - 1).coerceIn(min, max)) }
+        StepButton("−", str(R.string.decrease_x, title), enabled = current > min) { onChange((current - 1).coerceIn(min, max)) }
         Text(
             "$current sp",
             fontSize = 16.sp,
@@ -749,7 +768,7 @@ private fun SizeRow(
             textAlign = TextAlign.Center,
             modifier = Modifier.width(56.dp)
         )
-        StepButton("+", "$title büyüt", enabled = current < max) { onChange((current + 1).coerceIn(min, max)) }
+        StepButton("+", str(R.string.increase_x, title), enabled = current < max) { onChange((current + 1).coerceIn(min, max)) }
     }
 }
 

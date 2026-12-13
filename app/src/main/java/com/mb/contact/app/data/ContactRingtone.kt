@@ -1,5 +1,7 @@
 package com.mb.contact.app.data
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -41,6 +43,6 @@ object ContactRingtone {
                 ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: runCatching { RingtoneManager.getRingtone(context, parsed)?.getTitle(context) }.getOrNull()
-            ?: "Özel ses"
+            ?: str(R.string.custom_sound)
     }
 }

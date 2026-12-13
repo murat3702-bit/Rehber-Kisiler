@@ -21,8 +21,8 @@ data class CallEntry(
     // Satırlarda hesaplanmasın diye yükleme sırasında (arka plan) hazırlanan değerler.
     /** Son 10 rakam: farklı yazımlar (0532…, +90532…) aynı numara sayılır. */
     val normalized: String = normalizePhone(number)
-    val longDateText: String = longDate(date)
-    val metaText: String = listOfNotNull(typeLabel(type), durationText(duration)).joinToString(" · ")
+    val longDateText: String get() = longDate(date)
+    val metaText: String get() = listOfNotNull(typeLabel(type), durationText(duration)).joinToString(" · ")
 }
 
 object CallLogRepository {

@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -111,7 +113,7 @@ fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onConfirm: (ByteArray) -> Un
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "Sürükleyin, iki parmakla yakınlaştırın",
+                    str(R.string.drag_and_pinch_with_two),
                     fontSize = 18.sp, color = colors.onSurface
                 )
                 BoxWithConstraints(
@@ -122,7 +124,7 @@ fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onConfirm: (ByteArray) -> Un
                     side = with(LocalDensity.current) { boxSide.toPx() }
                     if (bitmap == null) {
                         Text(
-                            if (loaded == null) "Yükleniyor…" else "Görsel açılamadı",
+                            if (loaded == null) str(R.string.loading) else str(R.string.couldn_t_open_the_image),
                             color = colors.onSurfaceVariant
                         )
                     } else {
@@ -171,7 +173,7 @@ fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onConfirm: (ByteArray) -> Un
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onCancel) { Text("İptal", fontSize = 18.sp) }
+                    TextButton(onClick = onCancel) { Text(str(R.string.cancel_2), fontSize = 18.sp) }
                     Button(
                         enabled = bitmap != null && side > 0f,
                         onClick = {
@@ -181,7 +183,7 @@ fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onConfirm: (ByteArray) -> Un
                                 onConfirm(crop(b, c.x - size / 2f, c.y - size / 2f, size))
                             }
                         }
-                    ) { Text("Kaydet", fontSize = 18.sp) }
+                    ) { Text(str(R.string.save), fontSize = 18.sp) }
                 }
             }
         }

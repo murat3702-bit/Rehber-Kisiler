@@ -1,5 +1,7 @@
 package com.mb.contact.app.call
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -43,9 +45,9 @@ object CallReminder {
     fun show(ctx: Context, name: String, number: String) {
         try {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-            if (nm.getNotificationChannel(CH_REMINDER) == null) {
+            run {
                 nm.createNotificationChannel(
-                    NotificationChannel(CH_REMINDER, "Arama hatırlatıcıları", NotificationManager.IMPORTANCE_DEFAULT)
+                    NotificationChannel(CH_REMINDER, str(R.string.call_reminders), NotificationManager.IMPORTANCE_DEFAULT)
                 )
             }
             val id = BASE_ID + (number.hashCode() and 0x0FFF)
@@ -56,13 +58,13 @@ object CallReminder {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val who = name.ifBlank { number }.ifBlank { "Bilinmeyen numara" }
+            val who = name.ifBlank { number }.ifBlank { str(R.string.unknown_number) }
             nm.notify(
                 id,
                 Notification.Builder(ctx, CH_REMINDER)
                     .setSmallIcon(android.R.drawable.sym_action_call)
-                    .setContentTitle("Geri ara: $who")
-                    .setContentText(if (name.isNotBlank() && number.isNotBlank()) number else "Arama hatırlatıcısı")
+                    .setContentTitle(str(R.string.call_back_x, who))
+                    .setContentText(if (name.isNotBlank() && number.isNotBlank()) number else str(R.string.call_reminder))
                     .setAutoCancel(true)
                     .setContentIntent(open)
                     .build()

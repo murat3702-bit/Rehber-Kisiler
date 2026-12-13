@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -170,7 +172,7 @@ private fun ContactEditorDialog(
     var ringtoneName by remember { mutableStateOf("") }
 
     LaunchedEffect(ringtone) {
-        ringtoneName = ringtone?.let { ContactRingtone.title(context, it) } ?: "Varsayılan"
+        ringtoneName = ringtone?.let { ContactRingtone.title(context, it) } ?: str(R.string.default_2)
     }
 
     val ringtonePicker = rememberLauncherForActivityResult(
@@ -182,7 +184,7 @@ private fun ContactEditorDialog(
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 ringtone = uri.toString()
             } catch (e: SecurityException) {
-                Toast.makeText(context, "Bu dosya için kalıcı izin alınamadı", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, str(R.string.couldn_t_get_lasting_access), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -269,12 +271,12 @@ private fun ContactEditorDialog(
                 e.phones.any { it.value.isNotBlank() } || e.emails.any { it.value.isNotBlank() } ||
                 e.addresses.any { it.value.isNotBlank() } || e.websites.any { it.value.isNotBlank() }
             if (!hasContent) {
-                toast("Kaydetmek için bir ad veya numara girin")
+                toast(str(R.string.enter_a_name_or_number))
                 saving = false
                 return@launch
             }
             if (e.birthday.isNotBlank() && ContactEditing.birthdayToIso(e.birthday) == null) {
-                toast("Doğum tarihi GG.AA.YYYY biçiminde olmalı (ör. 21.05.1967)")
+                toast(str(R.string.date_of_birth_must_be))
                 saving = false
                 return@launch
             }
@@ -297,7 +299,7 @@ private fun ContactEditorDialog(
             ) {
                 vm.reloadContactsAndWait()
                 // Diğer alanlar yazıldı; düzenleyici güncel veriyle yeniden açılsın diye kapatılır.
-                toast(if (contact == null) "Kişi kaydedildi, zil sesi atanamadı" else "Zil sesi kaydedilemedi")
+                toast(if (contact == null) str(R.string.contact_saved_but_the_ringtone) else str(R.string.couldn_t_save_the_ringtone))
                 onClose()
                 return@launch
             }
@@ -308,19 +310,19 @@ private fun ContactEditorDialog(
             }
             when (result) {
                 EditSaveResult.Saved -> {
-                    toast("Kişi kaydedildi")
+                    toast(str(R.string.contact_saved))
                     onClose()
                 }
                 EditSaveResult.NoChange -> {
-                    if (ringtoneChanged) toast("Kişi kaydedildi")
+                    if (ringtoneChanged) toast(str(R.string.contact_saved))
                     onClose()
                 }
                 EditSaveResult.NoPermission ->
-                    toast("Rehbere yazma izni yok; kişi kaydedilemedi")
+                    toast(str(R.string.no_permission_to_write_contacts))
                 EditSaveResult.NotEditable ->
-                    toast("Bu kişi yalnızca WhatsApp kaydı içerdiği için düzenlenemez")
+                    toast(str(R.string.this_contact_only_has_a))
                 is EditSaveResult.Failed ->
-                    toast("Kişi kaydedilemedi" + (result.reason?.let { ": $it" } ?: ""))
+                    toast(str(R.string.couldn_t_save_the_contact) + (result.reason?.let { ": $it" } ?: ""))
             }
         }
     }
@@ -328,7 +330,7 @@ private fun ContactEditorDialog(
     val writePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) runSave() else toast("Rehbere yazma izni verilmedi; kişi kaydedilemedi")
+        if (granted) runSave() else toast(str(R.string.contacts_write_permission_denied_contact))
     }
 
     // Fotoğraf, onaylandığı anda kaydedilir (alttaki alanlardan bağımsız).
@@ -343,7 +345,7 @@ private fun ContactEditorDialog(
     val photoPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) photoAction?.invoke() else toast("Rehbere yazma izni verilmedi; fotoğraf değişmedi")
+        if (granted) photoAction?.invoke() else toast(str(R.string.contacts_write_permission_denied_photo))
         photoAction = null
     }
 
@@ -357,7 +359,7 @@ private fun ContactEditorDialog(
                     AvatarCache.invalidate()
                     vm.loadContacts()
                 }
-                toast(if (ok) done else "Fotoğraf değiştirilemedi")
+                toast(if (ok) done else str(R.string.couldn_t_change_the_photo))
             }
             Unit
         }
@@ -410,10 +412,10 @@ private fun ContactEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = requestClose) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = colors.onSurface)
+                        Icon(Icons.Rounded.Close, contentDescription = str(R.string.close), tint = colors.onSurface)
                     }
                     Text(
-                        text = if (contact == null) "Yeni kişi" else "Kişiyi düzenle",
+                        text = if (contact == null) str(R.string.new_contact) else str(R.string.edit_contact),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface,
@@ -423,15 +425,15 @@ private fun ContactEditorDialog(
                         onClick = onSaveClick,
                         enabled = orig != null && !notEditable && !saving
                     ) {
-                        Text(if (saving) "Kaydediliyor…" else "Kaydet", fontSize = 16.sp)
+                        Text(if (saving) str(R.string.saving) else str(R.string.save), fontSize = 16.sp)
                     }
                     Spacer(Modifier.width(8.dp))
                 }
                 HorizontalDivider(color = colors.outlineVariant)
 
                 when {
-                    loadFailed -> EditorMessage("Kişi bilgileri okunamadı.")
-                    orig == null -> EditorMessage("Yükleniyor…")
+                    loadFailed -> EditorMessage(str(R.string.couldn_t_read_the_contact))
+                    orig == null -> EditorMessage(str(R.string.loading))
                     else -> Column(
                         modifier = Modifier
                             .weight(1f)
@@ -443,7 +445,7 @@ private fun ContactEditorDialog(
                     ) {
                         if (notEditable) {
                             Text(
-                                "Bu kişi yalnızca WhatsApp kaydı içeriyor; burada düzenlenemez.",
+                                str(R.string.this_contact_only_has_a_2),
                                 fontSize = 15.sp,
                                 color = colors.error
                             )
@@ -456,30 +458,30 @@ private fun ContactEditorDialog(
                                 Box(
                                     Modifier.clickable(
                                         enabled = !notEditable && !saving,
-                                        onClickLabel = "Fotoğrafı değiştir"
+                                        onClickLabel = str(R.string.change_photo)
                                     ) { photoMenu = true }
                                 ) {
                                     Avatar(name = contact?.name ?: given, photoUri = photoUri, size = 96.dp, highRes = true)
                                 }
                                 DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
                                     DropdownMenuItem(
-                                        text = { Text("Görsel seç", fontSize = 18.sp) },
+                                        text = { Text(str(R.string.choose_image), fontSize = 18.sp) },
                                         onClick = {
                                             photoMenu = false
                                             runCatching { photoPicker.launch("image/*") }
-                                                .onFailure { toast("Dosya seçici açılamadı") }
+                                                .onFailure { toast(str(R.string.couldn_t_open_the_file_2)) }
                                         }
                                     )
                                     if (photoUri != null) {
                                         DropdownMenuItem(
-                                            text = { Text("Fotoğrafı kaldır", fontSize = 18.sp) },
+                                            text = { Text(str(R.string.remove_photo), fontSize = 18.sp) },
                                             onClick = {
                                                 photoMenu = false
                                                 if (contact == null) {
                                                     newPhoto = null
                                                     newPhotoUri = null
                                                 } else {
-                                                    writePhoto("Fotoğraf kaldırıldı") {
+                                                    writePhoto(str(R.string.photo_removed)) {
                                                         ContactPhoto.remove(context.applicationContext, contact.id)
                                                     }
                                                 }
@@ -489,24 +491,24 @@ private fun ContactEditorDialog(
                                 }
                             }
                         }
-                        SectionTitle("Ad")
+                        SectionTitle(str(R.string.first_name))
                         // Ek ad alanları yalnızca kayıtta doluysa görünür.
                         if (orig?.prefix?.isNotEmpty() == true) {
-                            EditorTextField(prefix, { prefix = it }, "Ön ek", fieldSp, capitalization = KeyboardCapitalization.Words)
+                            EditorTextField(prefix, { prefix = it }, str(R.string.prefix), fieldSp, capitalization = KeyboardCapitalization.Words)
                         }
-                        EditorTextField(given, { given = it }, "Ad", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        EditorTextField(given, { given = it }, str(R.string.first_name), fieldSp, capitalization = KeyboardCapitalization.Words)
                         if (orig?.middle?.isNotEmpty() == true) {
-                            EditorTextField(middle, { middle = it }, "İkinci ad", fieldSp, capitalization = KeyboardCapitalization.Words)
+                            EditorTextField(middle, { middle = it }, str(R.string.middle_name), fieldSp, capitalization = KeyboardCapitalization.Words)
                         }
-                        EditorTextField(family, { family = it }, "Soyad", fieldSp, capitalization = KeyboardCapitalization.Words)
+                        EditorTextField(family, { family = it }, str(R.string.last_name), fieldSp, capitalization = KeyboardCapitalization.Words)
                         if (orig?.suffix?.isNotEmpty() == true) {
-                            EditorTextField(suffix, { suffix = it }, "Ek ad (son ek)", fieldSp, capitalization = KeyboardCapitalization.Words)
+                            EditorTextField(suffix, { suffix = it }, str(R.string.suffix), fieldSp, capitalization = KeyboardCapitalization.Words)
                         }
 
                         FieldListEditor(
-                            title = "Telefon",
-                            addLabel = "Numara ekle",
-                            fieldLabel = "Telefon numarası",
+                            title = str(R.string.phone),
+                            addLabel = str(R.string.add_number),
+                            fieldLabel = str(R.string.phone_number),
                             fields = phones,
                             types = ContactEditing.phoneTypes,
                             defaultType = Phone.TYPE_MOBILE,
@@ -516,7 +518,7 @@ private fun ContactEditorDialog(
                                 ContactEditing.phoneTypes.firstOrNull { it.first == f.type }?.second
                                     ?: runCatching {
                                         Phone.getTypeLabel(context.resources, f.type, f.label).toString()
-                                    }.getOrDefault("Diğer")
+                                    }.getOrDefault(str(R.string.other))
                             },
                             newId = { nextId++ },
                             customTypeCode = Phone.TYPE_CUSTOM,
@@ -524,9 +526,9 @@ private fun ContactEditorDialog(
                             defaultSelectable = true
                         )
                         FieldListEditor(
-                            title = "E-posta",
-                            addLabel = "E-posta ekle",
-                            fieldLabel = "E-posta adresi",
+                            title = str(R.string.email),
+                            addLabel = str(R.string.add_email),
+                            fieldLabel = str(R.string.email_address),
                             fields = emails,
                             types = ContactEditing.emailTypes,
                             defaultType = Email.TYPE_HOME,
@@ -536,15 +538,15 @@ private fun ContactEditorDialog(
                                 ContactEditing.emailTypes.firstOrNull { it.first == f.type }?.second
                                     ?: runCatching {
                                         Email.getTypeLabel(context.resources, f.type, f.label).toString()
-                                    }.getOrDefault("Diğer")
+                                    }.getOrDefault(str(R.string.other))
                             },
                             newId = { nextId++ }
                         )
 
                         FieldListEditor(
-                            title = "Adres",
-                            addLabel = "Adres ekle",
-                            fieldLabel = "Adres",
+                            title = str(R.string.address),
+                            addLabel = str(R.string.add_address),
+                            fieldLabel = str(R.string.address),
                             fields = addresses,
                             types = ContactEditing.addressTypes,
                             defaultType = StructuredPostal.TYPE_HOME,
@@ -555,14 +557,14 @@ private fun ContactEditorDialog(
                                 ContactEditing.addressTypes.firstOrNull { it.first == f.type }?.second
                                     ?: runCatching {
                                         StructuredPostal.getTypeLabel(context.resources, f.type, f.label).toString()
-                                    }.getOrDefault("Diğer")
+                                    }.getOrDefault(str(R.string.other))
                             },
                             newId = { nextId++ }
                         )
                         FieldListEditor(
-                            title = "Web sitesi",
-                            addLabel = "Web sitesi ekle",
-                            fieldLabel = "Web sitesi",
+                            title = str(R.string.website),
+                            addLabel = str(R.string.add_website),
+                            fieldLabel = str(R.string.website),
                             fields = websites,
                             types = ContactEditing.websiteTypes,
                             defaultType = android.provider.ContactsContract.CommonDataKinds.Website.TYPE_HOMEPAGE,
@@ -570,40 +572,40 @@ private fun ContactEditorDialog(
                             fieldSp = fieldSp,
                             typeLabelOf = { f ->
                                 ContactEditing.websiteTypes.firstOrNull { it.first == f.type }?.second
-                                    ?: f.label?.takeIf { it.isNotBlank() } ?: "Diğer"
+                                    ?: f.label?.takeIf { it.isNotBlank() } ?: str(R.string.other)
                             },
                             newId = { nextId++ }
                         )
 
-                        SectionTitle("Doğum tarihi")
+                        SectionTitle(str(R.string.date_of_birth))
                         EditorTextField(
-                            birthday, { birthday = it }, "Doğum tarihi (GG.AA.YYYY)", fieldSp,
+                            birthday, { birthday = it }, str(R.string.date_of_birth_dd_mm), fieldSp,
                             keyboardType = KeyboardType.Number
                         )
 
-                        SectionTitle("Şirket")
+                        SectionTitle(str(R.string.company))
                         // Rehberde birden çok şirket / unvan satırı varsa her biri ayrı çift olarak gösterilir.
                         orgs.forEachIndexed { i, o ->
                             EditorTextField(
-                                o.company, { orgs[i] = orgs[i].copy(company = it) }, "Şirket", fieldSp,
+                                o.company, { orgs[i] = orgs[i].copy(company = it) }, str(R.string.company), fieldSp,
                                 capitalization = KeyboardCapitalization.Words
                             )
                             EditorTextField(
-                                o.title, { orgs[i] = orgs[i].copy(title = it) }, "Unvan", fieldSp,
+                                o.title, { orgs[i] = orgs[i].copy(title = it) }, str(R.string.job_title), fieldSp,
                                 capitalization = KeyboardCapitalization.Words
                             )
                         }
 
-                        SectionTitle("Not")
+                        SectionTitle(str(R.string.note))
                         notes.forEachIndexed { i, n ->
                             EditorTextField(
-                                n.text, { notes[i] = notes[i].copy(text = it) }, "Not", fieldSp,
+                                n.text, { notes[i] = notes[i].copy(text = it) }, str(R.string.note), fieldSp,
                                 capitalization = KeyboardCapitalization.Sentences,
                                 singleLine = false, minLines = 2
                             )
                         }
 
-                        SectionTitle("Özel Zil Sesi")
+                        SectionTitle(str(R.string.custom_ringtone))
                         Text(
                             ringtoneName,
                             fontSize = fieldSp,
@@ -621,12 +623,12 @@ private fun ContactEditorDialog(
                                             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                                     )
                                 runCatching { ringtonePicker.launch(intent) }
-                                    .onFailure { toast("Dosya seçici açılamadı") }
+                                    .onFailure { toast(str(R.string.couldn_t_open_the_file_2)) }
                             }
-                        ) { Text("Ses dosyası seç", fontSize = 16.sp) }
+                        ) { Text(str(R.string.choose_audio_file), fontSize = 16.sp) }
                         if (ringtone != null) {
                             TextButton(enabled = !saving, onClick = { ringtone = null }) {
-                                Text("Varsayılana döndür", fontSize = 16.sp)
+                                Text(str(R.string.reset_to_default), fontSize = 16.sp)
                             }
                         }
                     }
@@ -648,9 +650,9 @@ private fun ContactEditorDialog(
                         file.writeBytes(jpeg)
                         newPhoto = jpeg
                         newPhotoUri = Uri.fromFile(file).toString()
-                    }.onFailure { toast("Fotoğraf hazırlanamadı") }
+                    }.onFailure { toast(str(R.string.couldn_t_prepare_the_photo)) }
                 } else if (raw != null) {
-                    writePhoto("Fotoğraf kaydedildi") {
+                    writePhoto(str(R.string.photo_saved)) {
                         ContactPhoto.save(context.applicationContext, raw, jpeg)
                     }
                 }
@@ -662,16 +664,16 @@ private fun ContactEditorDialog(
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
             containerColor = colors.surfaceContainerLow,
-            title = { Text("Değişiklikler silinsin mi?", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
-            text = { Text("Kaydedilmemiş değişiklikler kaybolacak.", fontSize = 16.sp) },
+            title = { Text(str(R.string.discard_changes), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text(str(R.string.unsaved_changes_will_be_lost), fontSize = 16.sp) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDiscard = false
                     onClose()
-                }) { Text("Sil ve çık", fontSize = 16.sp) }
+                }) { Text(str(R.string.discard_and_exit), fontSize = 16.sp) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text("Düzenlemeye devam", fontSize = 16.sp) }
+                TextButton(onClick = { confirmDiscard = false }) { Text(str(R.string.keep_editing), fontSize = 16.sp) }
             }
         )
     }
@@ -762,7 +764,7 @@ private fun FieldListEditor(
                                 fields[0] = fields[0].copy(isDefault = true)
                             }
                         }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Sil", tint = colors.onSurfaceVariant)
+                            Icon(Icons.Rounded.Close, contentDescription = str(R.string.delete), tint = colors.onSurfaceVariant)
                         }
                     }
                 )
@@ -793,7 +795,7 @@ private fun FieldListEditor(
                     EditorTextField(
                         value = f.label.orEmpty(),
                         onValueChange = { fields[index] = f.copy(label = it) },
-                        label = "Etiket (ör. Büro)",
+                        label = str(R.string.label_e_g_office),
                         fontSize = fieldSp,
                         capitalization = KeyboardCapitalization.Words,
                         trailing = {
@@ -801,7 +803,7 @@ private fun FieldListEditor(
                                 IconButton(onClick = { open = true }) {
                                     Icon(
                                         Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = "Türü değiştir (Mobil / Ev / İş)",
+                                        contentDescription = str(R.string.change_type_mobile_home_work),
                                         tint = colors.onSurfaceVariant
                                     )
                                 }
@@ -837,7 +839,7 @@ private fun FieldListEditor(
                     ) {
                         RadioButton(selected = f.isDefault, onClick = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Varsayılan numara", fontSize = 16.sp, color = colors.onSurface)
+                        Text(str(R.string.default_number), fontSize = 16.sp, color = colors.onSurface)
                     }
                 }
             }

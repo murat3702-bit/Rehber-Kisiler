@@ -1,5 +1,6 @@
 package com.mb.contact.app.call
 
+import com.mb.contact.app.str
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -49,27 +50,27 @@ object CallNotifier {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
     private fun ensureChannels(nm: NotificationManager) {
-        if (nm.getNotificationChannel(CH_INCOMING) == null) {
+        run {
             nm.createNotificationChannel(
-                NotificationChannel(CH_INCOMING, "Gelen aramalar", NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel(CH_INCOMING, str(R.string.incoming_calls), NotificationManager.IMPORTANCE_HIGH).apply {
                     setSound(null, null)
                     enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
             )
         }
-        if (nm.getNotificationChannel(CH_INCOMING_LOCKED) == null) {
+        run {
             nm.createNotificationChannel(
-                NotificationChannel(CH_INCOMING_LOCKED, "Gelen aramalar (kilit ekranı)", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                NotificationChannel(CH_INCOMING_LOCKED, str(R.string.incoming_calls_lock_screen), NotificationManager.IMPORTANCE_DEFAULT).apply {
                     setSound(null, null)
                     enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
             )
         }
-        if (nm.getNotificationChannel(CH_ONGOING) == null) {
+        run {
             nm.createNotificationChannel(
-                NotificationChannel(CH_ONGOING, "Süren aramalar", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CH_ONGOING, str(R.string.ongoing_calls), NotificationManager.IMPORTANCE_LOW).apply {
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
             )
@@ -165,7 +166,9 @@ object CallNotifier {
     private fun incomingRemoteViews(ctx: Context, title: String): RemoteViews =
         RemoteViews(ctx.packageName, R.layout.notification_incoming_call).apply {
             setTextViewText(R.id.notif_title, title)
-            setTextViewText(R.id.notif_text, "Gelen arama")
+            setTextViewText(R.id.notif_text, str(R.string.incoming_call))
+            setTextViewText(R.id.btn_decline, str(R.string.decline))
+            setTextViewText(R.id.btn_answer, str(R.string.answer))
             setOnClickPendingIntent(R.id.btn_decline, actionIntent(ctx, 1, ACTION_DECLINE))
             setOnClickPendingIntent(R.id.btn_answer, actionIntent(ctx, 2, ACTION_ANSWER))
         }
@@ -236,7 +239,7 @@ object CallNotifier {
         Notification.Builder(ctx, CH_MISSED)
             .setSmallIcon(android.R.drawable.sym_call_missed)
             .setContentTitle(countText)
-            .setContentText("Cevapsız arama")
+            .setContentText(str(R.string.missed_call))
             .build()
 
     /**
@@ -246,9 +249,9 @@ object CallNotifier {
     fun showMissed(ctx: Context, number: String, name: String, time: Long) {
         try {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-            if (nm.getNotificationChannel(CH_MISSED) == null) {
+            run {
                 nm.createNotificationChannel(
-                    NotificationChannel(CH_MISSED, "Cevapsız aramalar", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    NotificationChannel(CH_MISSED, str(R.string.missed_calls), NotificationManager.IMPORTANCE_DEFAULT).apply {
                         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     }
                 )
@@ -261,7 +264,7 @@ object CallNotifier {
                 emptyList()
             }
             val total = others.size + 1
-            val countText = "$total cevapsız"
+            val countText = str(R.string.missed_calls_x, total)
             val intent = Intent(ctx, MainActivity::class.java)
                 .setAction(RecentsTarget.ACTION_OPEN_RECENTS)
                 .addFlags(
@@ -275,12 +278,12 @@ object CallNotifier {
                 ctx, id, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val title = name.ifBlank { number }.ifBlank { "Bilinmeyen numara" }
-            val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr", "TR")).format(java.util.Date(time))
+            val title = name.ifBlank { number }.ifBlank { str(R.string.unknown_number) }
+            val clock = java.text.SimpleDateFormat("HH:mm", com.mb.contact.app.uiLocale()).format(java.util.Date(time))
             val n = Notification.Builder(ctx, CH_MISSED)
                 .setSmallIcon(android.R.drawable.sym_call_missed)
                 .setContentTitle(title)
-                .setContentText("Cevapsız arama · $clock")
+                .setContentText(str(R.string.missed_call_x, clock))
                 // Kilit ekranında "1 bildirim" yerine "X cevapsız" görünsün.
                 .setSubText(countText)
                 .setPublicVersion(missedPublic(ctx, countText))
@@ -324,7 +327,7 @@ object CallNotifier {
                     Notification.Builder(ctx, CH_MISSED)
                         .setSmallIcon(android.R.drawable.sym_call_missed)
                         .setContentTitle(countText)
-                        .setContentText("Cevapsız aramalar")
+                        .setContentText(str(R.string.missed_calls))
                         .setGroup(MISSED_GROUP)
                         .setPublicVersion(missedPublic(ctx, countText))
                         .setGroupSummary(true)
@@ -359,7 +362,7 @@ object CallNotifier {
                 ctx, 0, callActivityIntent(ctx),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val title = ui.party.name.ifBlank { "Arama" }
+            val title = ui.party.name.ifBlank { str(R.string.call) }
 
             val n = if (ui.phase == CallPhase.RINGING) {
                 // Kişi kartında fotoğraf varsa largeIcon; yoksa / yüklenemezse görsel eklenmez.
@@ -372,7 +375,7 @@ object CallNotifier {
                     .apply { if (photo != null) setLargeIcon(photo) }
                     .setSmallIcon(android.R.drawable.sym_action_call)
                     .setContentTitle(title)
-                    .setContentText("Gelen arama")
+                    .setContentText(str(R.string.incoming_call))
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
@@ -387,10 +390,10 @@ object CallNotifier {
                     .build()
             } else {
                 val text = when (ui.phase) {
-                    CallPhase.DIALING, CallPhase.SELECT_ACCOUNT -> "Aranıyor…"
-                    CallPhase.HOLDING -> "Beklemede"
-                    CallPhase.ENDING -> "Görüşme bitti"
-                    else -> "Görüşme sürüyor"
+                    CallPhase.DIALING, CallPhase.SELECT_ACCOUNT -> str(R.string.calling)
+                    CallPhase.HOLDING -> str(R.string.on_hold)
+                    CallPhase.ENDING -> str(R.string.call_ended)
+                    else -> str(R.string.call_in_progress)
                 }
                 Notification.Builder(ctx, CH_ONGOING)
                     .setSmallIcon(android.R.drawable.stat_sys_phone_call)
@@ -408,7 +411,7 @@ object CallNotifier {
                             setUsesChronometer(true)
                         }
                     }
-                    .addAction(action(ctx, 3, ACTION_HANGUP, "Kapat", android.R.drawable.ic_menu_close_clear_cancel))
+                    .addAction(action(ctx, 3, ACTION_HANGUP, str(R.string.hang_up), android.R.drawable.ic_menu_close_clear_cancel))
                     .build()
             }
             nm.notify(ID, n)

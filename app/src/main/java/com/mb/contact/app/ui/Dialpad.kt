@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
@@ -345,7 +347,7 @@ fun DialpadScreen(
                         .size(72.dp)
                         .clip(CircleShape)
                         .background(DialpadCallGreen)
-                        .clickable(role = Role.Button, onClickLabel = "Ara") {
+                        .clickable(role = Role.Button, onClickLabel = str(R.string.call_2)) {
                             val typed = typedState.value
                             if (typed.isEmpty()) {
                                 // Boşken son aranan numarayı getirir (stok çeviriciler gibi).
@@ -358,7 +360,7 @@ fun DialpadScreen(
                 ) {
                     Icon(
                         Icons.Rounded.Call,
-                        contentDescription = "Ara",
+                        contentDescription = str(R.string.call_2),
                         tint = Color.White,
                         modifier = Modifier.size(34.dp)
                     )
@@ -393,29 +395,29 @@ private fun DialpadTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onOpenSearch) {
-            Icon(Icons.Rounded.Search, contentDescription = "Kişilerde ara")
+            Icon(Icons.Rounded.Search, contentDescription = str(R.string.search_contacts))
         }
         Box {
             IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Diğer seçenekler")
+                Icon(Icons.Rounded.MoreVert, contentDescription = str(R.string.more_options))
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text("Engelle ve filtrele", fontSize = 16.sp) },
+                    text = { Text(str(R.string.block_and_filter), fontSize = 16.sp) },
                     onClick = {
                         menuOpen = false
                         openBlockedNumbers(context)
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Kişileri yönetin", fontSize = 16.sp) },
+                    text = { Text(str(R.string.manage_contacts), fontSize = 16.sp) },
                     onClick = {
                         menuOpen = false
                         onOpenManage()
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Ayarlar", fontSize = 16.sp) },
+                    text = { Text(str(R.string.settings), fontSize = 16.sp) },
                     onClick = {
                         menuOpen = false
                         onOpenSettings()
@@ -491,7 +493,7 @@ private fun ColumnScope.MatchList(
     val colors = MaterialTheme.colorScheme
     if (result.matches.isEmpty() && result.forTyped == typed) {
         Text(
-            "Rehberde eşleşen kişi yok",
+            str(R.string.no_matching_contact),
             fontSize = 14.sp,
             color = colors.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
@@ -537,8 +539,8 @@ private fun BackspaceKey(
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
-                onClickLabel = "Son rakamı sil",
-                onLongClickLabel = "Tümünü sil",
+                onClickLabel = str(R.string.delete_last_digit),
+                onLongClickLabel = str(R.string.delete_all),
                 onClick = onDelete,
                 onLongClick = onClear
             ),
@@ -547,7 +549,7 @@ private fun BackspaceKey(
         if (enabled) {
             Icon(
                 AppIcons.Backspace,
-                contentDescription = "Sil",
+                contentDescription = str(R.string.delete),
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(28.dp)
             )
@@ -621,7 +623,7 @@ private fun DialKey(
         if (def.voicemail) {
             Icon(
                 AppIcons.Voicemail,
-                contentDescription = "Sesli mesaj",
+                contentDescription = str(R.string.voicemail),
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(width = 18.dp, height = 14.dp)
             )
@@ -670,7 +672,7 @@ private fun DialMatchRow(match: DialMatch, settings: AppSettings, onClick: () ->
         }
         Icon(
             Icons.Rounded.Call,
-            contentDescription = "${match.contact.name} kişisini ara",
+            contentDescription = str(R.string.call_x, match.contact.name),
             tint = callGreen(settings.darkTheme),
             modifier = Modifier.size(24.dp)
         )

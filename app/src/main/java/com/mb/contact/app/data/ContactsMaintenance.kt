@@ -1,5 +1,7 @@
 package com.mb.contact.app.data
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import android.content.ContentProviderOperation
 import android.content.Context
 import android.net.Uri
@@ -32,10 +34,10 @@ class DuplicateGroup(
     /** Grup kimliği: kişi kimliklerinden (sıralı) üretilir; LazyColumn anahtarı ve "yoksay" için. */
     val key: String = contacts.map { it.id }.sorted().joinToString("-")
 
-    val reason: String = when {
-        sameName && samePhone -> "Aynı ad ve aynı numara"
-        sameName -> "Aynı ad"
-        else -> "Aynı numara"
+    val reason: String get() = when {
+        sameName && samePhone -> str(R.string.same_name_and_same_number)
+        sameName -> str(R.string.same_name)
+        else -> str(R.string.same_number)
     }
 }
 
@@ -181,7 +183,7 @@ suspend fun exportVcf(
             if (i % 25 == 0 || i == list.size - 1) onProgress(i + 1, list.size)
         }
         out.flush()
-    } ?: throw IllegalStateException("Dosya açılamadı")
+    } ?: throw IllegalStateException(str(R.string.couldn_t_open_the_file))
     written
 }
 
@@ -365,7 +367,7 @@ fun parseVcf(text: String): List<VCardEntry> {
 suspend fun readVcfPreview(context: Context, source: Uri, existing: List<Contact>): VcfPreview =
     withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(source)?.use { it.readBytes() }
-            ?: throw IllegalStateException("Dosya okunamadı")
+            ?: throw IllegalStateException(str(R.string.couldn_t_read_the_file))
         val entries = parseVcf(String(bytes, Charsets.UTF_8))
         val phoneSet = HashSet<String>()
         val nameSet = HashSet<String>()

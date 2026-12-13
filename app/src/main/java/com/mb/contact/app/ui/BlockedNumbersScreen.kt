@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.str
+import com.mb.contact.app.R
 import com.mb.contact.app.data.displayPhone
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -80,10 +82,10 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
         containerColor = colors.background,
         topBar = {
             TopAppBar(
-                title = { Text("Engellenen numaralar", fontSize = 22.sp, fontWeight = FontWeight.Bold) },
+                title = { Text(str(R.string.blocked_numbers), fontSize = 22.sp, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = str(R.string.back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -104,7 +106,7 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
             item(key = "add") {
                 ManageCard {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Numara engelle", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(str(R.string.block_a_number), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
@@ -120,15 +122,15 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 onClick = {
                                     val n = input.trim()
                                     if (normalizePhone(n).length < 3) {
-                                        Toast.makeText(context, "Geçerli bir numara girin", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, str(R.string.enter_a_valid_number), Toast.LENGTH_SHORT).show()
                                     } else {
                                         vm.addAppBlocked(n)
                                         input = ""
-                                        Toast.makeText(context, "Numara engellendi", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, str(R.string.number_blocked), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier.heightIn(min = 52.dp)
-                            ) { Text("Engelle", fontSize = 16.sp) }
+                            ) { Text(str(R.string.block), fontSize = 16.sp) }
                         }
                     }
                 }
@@ -140,15 +142,15 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
-                    ) { Text("Sistem engel listesini aç", fontSize = 16.sp) }
+                    ) { Text(str(R.string.open_system_block_list), fontSize = 16.sp) }
                 }
             }
-            item(key = "label") { ManageSection("Engelli numaralar (${blockedList.size})") }
+            item(key = "label") { ManageSection(str(R.string.blocked_numbers_x, blockedList.size)) }
             if (blockedList.isEmpty()) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            "Engellenen numara yok.",
+                            str(R.string.no_blocked_numbers),
                             fontSize = 16.sp,
                             textAlign = TextAlign.Center,
                             color = colors.onSurfaceVariant
@@ -174,9 +176,9 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     if (b.name != null) append(displayPhone(b.number)).append(" · ")
                                     append(
                                         when {
-                                            b.inApp && b.inSystem -> "Dahili + sistem"
-                                            b.inApp -> "Dahili"
-                                            else -> "Sistem"
+                                            b.inApp && b.inSystem -> str(R.string.in_app_system)
+                                            b.inApp -> str(R.string.in_app)
+                                            else -> str(R.string.system)
                                         }
                                     )
                                 },
@@ -185,7 +187,7 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
                             )
                         }
                         TextButton(onClick = { confirm = b }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Kaldır", fontSize = 16.sp)
+                            Text(str(R.string.remove), fontSize = 16.sp)
                         }
                     }
                 }
@@ -197,21 +199,21 @@ fun BlockedNumbersScreen(vm: MainViewModel, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirm = null },
             containerColor = colors.surfaceContainerHigh,
-            title = { Text("Engel kaldırılsın mı?") },
-            text = { Text("${b.name ?: displayPhone(b.number)} numarasının engeli kaldırılacak.") },
+            title = { Text(str(R.string.unblock_this_number)) },
+            text = { Text(str(R.string.x_will_be_unblocked, b.name ?: displayPhone(b.number))) },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null
                     vm.unblockNumbers(listOf(b.number)) { still ->
                         Toast.makeText(
                             context,
-                            if (still) "Sistem engeli buradan kaldırılamadı" else "Engel kaldırıldı",
+                            if (still) str(R.string.couldn_t_remove_the_system) else str(R.string.number_unblocked),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                }) { Text("Kaldır") }
+                }) { Text(str(R.string.remove)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Vazgeç") } }
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(str(R.string.cancel)) } }
         )
     }
 }
