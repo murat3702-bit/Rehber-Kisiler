@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+// Yerel derlemeler için local.properties dosyasını oku (varsa)
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        load(localPropertiesFile.inputStream())
+    }
 }
 
 android {
@@ -13,29 +23,49 @@ android {
         targetSdk = 34
         versionCode = 149
         versionName = "2.49"
+    }
 
-        // Çıktı dosyalarının ön adını "rehber" yapar (rehber-release.apk / rehber-debug.apk)
-        base.archivesName.set("rehber")
+    // Sadece Türkçe (tr) kaynaklarını APK içine dahil et, diğer dilleri çıkar
+    androidResources {
+        localeFilters += listOf("tr")
+    }
+
+    // Çıktı APK dosyasını sürüm numarasına göre isimlendir (rehber-v2.49-release.apk)
+    applicationVariants.all {
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                "rehber-v${defaultConfig.versionName}-${buildType.name}.apk"
+        }
     }
 
     signingConfigs {
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_PATH")
-            if (!keystorePath.isNullOrEmpty()) {
+                ?: localProperties.getProperty("KEYSTORE_PATH")
+            if (!keystorePath.isNullOrEmpty() && file(keystorePath).exists()) {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("KEY_STORE_PASSWORD")
+                    ?: localProperties.getProperty("KEY_STORE_PASSWORD")
                 keyAlias = System.getenv("ALIAS")
+                    ?: localProperties.getProperty("ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
+                    ?: localProperties.getProperty("KEY_PASSWORD")
             }
         }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // Sadece GitHub Actions veya keystore tanımlıysa imzala
-            if (!System.getenv("KEYSTORE_PATH").isNullOrEmpty()) {
-                signingConfig = signingConfigs.getByName("release")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile?.exists() == true) {
+                signingConfig = releaseSigning
             }
         }
     }
@@ -66,6 +96,17 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+// Eski derleme çıktılarını ve APK önbelleğini temizleyen görev
+tasks.register<Delete>("cleanApkCache") {
+    delete(layout.buildDirectory.dir("outputs/apk"))
+    delete(layout.buildDirectory.dir("intermediates"))
+}
+
+// Her release derlemesinden önce eski APK önbelleğini temizle
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    dependsOn("cleanApkCache")
 }
 
 dependencies {
