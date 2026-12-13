@@ -34,15 +34,16 @@ jobs:
         run: |
           FILE="app/build.gradle.kts"
 
-          # 1. versionCode değerini +1 artırır (149 -> 150...)
-          CURRENT_CODE=$(grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' "$FILE" | grep -oE '[0-9]+' | head -n 1)
+          # 1. versionCode değerini +1 artırır
+          CURRENT_CODE=$(grep -E 'versionCode' "$FILE" | grep -oE '[0-9]+' | head -n 1)
           NEW_CODE=$(( ${CURRENT_CODE:-0} + 1 ))
           sed -i -E "s/(versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1$NEW_CODE/" "$FILE"
 
-          # 2. versionName değerini +0.01 artırır (2.49 -> 2.50)
-          CURRENT_NAME=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+(\.[0-9]+)?"' "$FILE" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1)
+          # 2. versionName değerini esnek şekilde okur ve +0.01 artırır (2.50 -> 2.51)
+          CURRENT_NAME=$(grep -E 'versionName' "$FILE" | grep -oE '[0-9]+\.[0-9]+' | head -n 1)
           if [ -z "$CURRENT_NAME" ]; then
-            echo "HATA: versionName bulunamadı!"
+            echo "HATA: versionName bulunamadı! Dosyadaki ilgili satır:"
+            grep -i "version" "$FILE" || true
             exit 1
           fi
 
@@ -54,7 +55,7 @@ jobs:
             MINOR=0
           fi
           NEW_NAME=$(printf "%d.%02d" "$MAJOR" "$MINOR")
-          sed -i -E "s/(versionName[[:space:]]*=[[:space:]]*\")[0-9]+\.[0-9]+(\.[0-9]+)?(\")/\1$NEW_NAME\3/" "$FILE"
+          sed -i -E "s/(versionName[[:space:]]*=[[:space:]]*\")[^\"]+(\")/\1$NEW_NAME\2/" "$FILE"
 
           echo "Yeni Sürüm -> versionCode: $NEW_CODE | versionName: $NEW_NAME"
 
@@ -94,14 +95,21 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -di > app/release-key.jks
           fi
 
-      - name: Release APK derle
+      - name: Release APK derle ve isimlendir
         if: github.event_name != 'schedule'
         env:
           KEYSTORE_PATH: release-key.jks
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon --no-build-cache
+        run: |
+          gradle assembleRelease --no-daemon --no-build-cache
+          SRC_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
+          if [ -z "$SRC_APK" ]; then
+            echo "HATA: APK bulunamadı!"
+            exit 1
+          fi
+          cp "$SRC_APK" "Rehber-v${{ steps.version.outputs.new_name }}.apk"
 
       - name: Release Signed APK (GitHub Releases)
         if: github.event_name != 'schedule'
@@ -109,7 +117,7 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.new_name }}
           name: Rehber v${{ steps.version.outputs.new_name }}
-          files: app/build/outputs/apk/release/rehber-v${{ steps.version.outputs.new_name }}-release.apk
+          files: Rehber-v${{ steps.version.outputs.new_name }}.apk
           make_latest: true
 
       - name: 24 Saatten Eski Sürümleri, Tag'leri ve Önbellekleri Temizle
