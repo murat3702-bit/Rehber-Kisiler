@@ -39,11 +39,10 @@ jobs:
           NEW_CODE=$(( ${CURRENT_CODE:-0} + 1 ))
           sed -i -E "s/(versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1$NEW_CODE/" "$FILE"
 
-          # 2. versionName değerini esnek şekilde okur ve +0.01 artırır (2.50 -> 2.51)
+          # 2. versionName değerini esnek şekilde okur ve +0.01 artırır
           CURRENT_NAME=$(grep -E 'versionName' "$FILE" | grep -oE '[0-9]+\.[0-9]+' | head -n 1)
           if [ -z "$CURRENT_NAME" ]; then
-            echo "HATA: versionName bulunamadı! Dosyadaki ilgili satır:"
-            grep -i "version" "$FILE" || true
+            echo "HATA: versionName bulunamadı!"
             exit 1
           fi
 
