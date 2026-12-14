@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.data.ContactDetailsRepository
 import androidx.compose.foundation.shape.CircleShape
 import com.mb.contact.app.str
 import com.mb.contact.app.R
@@ -1364,6 +1365,7 @@ private fun ContactDetailSheet(
             }
             if (showWhatsApp && active != null) {
                 WhatsAppCard(
+                    contactId = contact.id,
                     number = active.digits,
                     entries = details?.whatsapp.orEmpty(),
                     singlePhone = contact.phones.size == 1,
@@ -1400,6 +1402,7 @@ private fun ContactDetailSheet(
 /** WhatsApp bölümü: Mesaj gönder · Sesli ara · Görüntülü ara (üstteki 4 kutucuktan bağımsız). */
 @Composable
 private fun WhatsAppCard(
+    contactId: Long,
     number: String,
     entries: List<WhatsAppEntry>,
     singlePhone: Boolean,
@@ -1408,6 +1411,13 @@ private fun WhatsAppCard(
     labelColor: Color
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Dokunma anında Data satırları yeniden okunur (kişinin tüm ham kayıtları); önbellek eskimiş olabilir.
+    val withRows: ((List<WhatsAppEntry>) -> Unit) -> Unit = { action ->
+        scope.launch {
+            action(ContactDetailsRepository.load(context, contactId).whatsapp.ifEmpty { entries })
+        }
+    }
     // Telefonda yüklü WhatsApp'ın (yoksa WhatsApp Business) kendi uygulama simgesi.
     // res/drawable-nodpi/ic_whatsapp.png eklenirse o dosya kullanılır.
     val customIcon = remember {
@@ -1440,8 +1450,9 @@ private fun WhatsAppCard(
                 iconTint = iconTint,
                 labelColor = labelColor,
                 onClick = {
-                    val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
-                    openWhatsAppChat(context, number, chat)
+                    withRows { rows ->
+                        openWhatsAppChat(context, number, findWhatsAppEntry(rows, WaKind.CHAT, number, singlePhone))
+                    }
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -1451,7 +1462,7 @@ private fun WhatsAppCard(
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
                 labelColor = labelColor,
-                onClick = { startWhatsAppCall(context, WaKind.VOICE, number, entries, singlePhone) },
+                onClick = { withRows { startWhatsAppCall(context, WaKind.VOICE, number, it, singlePhone) } },
                 modifier = Modifier.weight(1f)
             )
             ActionTile(
@@ -1460,7 +1471,7 @@ private fun WhatsAppCard(
                 tileColor = Color.Transparent,
                 iconTint = iconTint,
                 labelColor = labelColor,
-                onClick = { startWhatsAppCall(context, WaKind.VIDEO, number, entries, singlePhone) },
+                onClick = { withRows { startWhatsAppCall(context, WaKind.VIDEO, number, it, singlePhone) } },
                 modifier = Modifier.weight(1f)
             )
         }

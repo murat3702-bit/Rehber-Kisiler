@@ -399,7 +399,9 @@ fun findWhatsAppEntry(
     val ofKind = entries.filter { it.kind == kind }
     if (ofKind.isEmpty()) return null
     val tail = whatsAppNumber(activeNumber).takeLast(10)
-    return ofKind.firstOrNull { tail.length >= 7 && it.waNumber.takeLast(10) == tail }
+    return ofKind.firstOrNull {
+        tail.length >= 7 && (it.waNumber.takeLast(10) == tail || it.labelNumber.takeLast(10) == tail)
+    }
         ?: if (singlePhone) ofKind.first() else null
 }
 
@@ -503,6 +505,13 @@ fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry?
         return false
     }
     val steps = ArrayList<() -> Boolean>()
+    // Önce rehberdeki gerçek Data satırı; yoksa uyarıp numarayla açılır.
+    if (chatEntry != null && chatEntry.packageName in apps) {
+        steps += { startWhatsAppData(context, chatEntry) }
+    } else {
+        Log.w(WA_TAG, "Sohbet satırı (vnd.com.whatsapp.profile) bulunamadı; numarayla açılıyor")
+        toast(context, str(R.string.no_whatsapp_record_opening_by))
+    }
     if (clean.isNotEmpty()) {
         val entryPkg = chatEntry?.packageName
         val ordered = if (entryPkg != null && entryPkg in apps) {
@@ -511,9 +520,6 @@ fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry?
             apps
         }
         for (pkg in ordered) steps += { startWaMe(context, pkg, clean) }
-    }
-    if (chatEntry != null && chatEntry.packageName in apps) {
-        steps += { startWhatsAppData(context, chatEntry) }
     }
     if (clean.isNotEmpty()) {
         for (pkg in apps) steps += {
@@ -531,7 +537,7 @@ fun openWhatsAppChat(context: Context, number: String, chatEntry: WhatsAppEntry?
 }
 
 private fun startWhatsAppData(context: Context, entry: WhatsAppEntry): Boolean =
-    startWhatsAppRow(context, entry.dataId, entry.mimeType, entry.packageName)
+    startWhatsAppRow(context, entry.dataId, entry.mimeType, entry.packageName, grantRead = true)
 
 private fun startWhatsAppRow(
     context: Context,
@@ -616,6 +622,6 @@ fun startWhatsAppCall(
     } else {
         str(R.string.this_contact_has_no_whatsapp_2)
     }
-    Log.i(WA_TAG, "Engellendi: kind=$kind number=$number -> $message")
+    Log.w(WA_TAG, "Data satırı bulunamadı: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
