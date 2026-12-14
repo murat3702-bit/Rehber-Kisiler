@@ -5,6 +5,7 @@ import android.app.LocaleManager
 import android.content.Context
 import android.os.LocaleList
 import androidx.annotation.StringRes
+import com.mb.contact.app.call.RecordingBalancer
 import com.mb.contact.app.data.SettingsRepository
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ class RehberApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        RecordingBalancer.recover(this)
         // Kayıtlı dil (ör. yedekten geri yüklenen DataStore) sistemdekinden farklıysa uygulanır.
         CoroutineScope(Dispatchers.Main).launch {
             runCatching { AppLanguage.apply(this@RehberApp, SettingsRepository(this@RehberApp).settingsFlow.first().language) }

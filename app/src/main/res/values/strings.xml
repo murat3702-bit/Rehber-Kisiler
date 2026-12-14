@@ -477,4 +477,7 @@
     <string name="fmt_long">EEEE, d MMMM yyyy, HH:mm</string>
     <string name="fmt_day">EEEE, d MMMM yyyy</string>
     <string name="system_default">System default</string>
+    <string name="recording_audio_balanced">Recording audio balanced</string>
+    <string name="recording_balance_failed">Couldn\'t balance the audio; original recording kept</string>
+    <string name="balancing_recording_audio">Balancing recording audio</string>
 </resources>

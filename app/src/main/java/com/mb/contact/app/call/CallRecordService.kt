@@ -55,9 +55,24 @@ class CallRecordService : Service() {
             }
         }
 
+        /** Kayıt bittikten sonraki dengeleme sırasında bildirimin metnini günceller. */
+        fun showBalancing(ctx: Context) {
+            try {
+                val n = Notification.Builder(ctx, CHANNEL)
+                    .setSmallIcon(android.R.drawable.ic_popup_sync)
+                    .setContentTitle(str(R.string.balancing_recording_audio))
+                    .setOngoing(true)
+                    .build()
+                ctx.getSystemService(NotificationManager::class.java).notify(ID, n)
+            } catch (_: Exception) {
+            }
+        }
+
         fun stop(ctx: Context) {
             try {
                 ctx.stopService(Intent(ctx, CallRecordService::class.java))
+                // Servis açılamadıysa da dengeleme bildirimi ekranda kalmasın.
+                ctx.getSystemService(NotificationManager::class.java)?.cancel(ID)
             } catch (_: Exception) {
             }
         }

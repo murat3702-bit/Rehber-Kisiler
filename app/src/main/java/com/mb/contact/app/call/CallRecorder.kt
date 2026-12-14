@@ -73,6 +73,9 @@ object CallRecorder {
     private var savedCallVolume = -1
     private var recorderGen = 0
 
+    /** Süren dengeleme sayısı (yalnızca ana iş parçacığı); bitene kadar ön plan servisi açık kalır. */
+    private var balancing = 0
+
     private class Output(
         val pfd: ParcelFileDescriptor,
         val uri: Uri?,
@@ -80,7 +83,10 @@ object CallRecorder {
         val mediaStore: Boolean,
         val name: String,
         val folderLabel: String
-    )
+    ) {
+        var gainLevel = 0
+        var targetLevel = 0
+    }
 
     private sealed interface StartResult {
         data class Started(val name: String, val folder: String, val fellBack: Boolean, val gen: Int) : StartResult
@@ -89,7 +95,7 @@ object CallRecorder {
     }
 
     private sealed interface StopResult {
-        data class Saved(val name: String) : StopResult
+        data class Saved(val name: String, val uri: Uri, val gainLevel: Int, val targetLevel: Int) : StopResult
         data object TooShort : StopResult
         data object None : StopResult
     }
@@ -136,7 +142,7 @@ object CallRecorder {
                     watchAmplitude(app, result.gen)
                 }
                 is StartResult.Failed -> {
-                    CallRecordService.stop(app)
+                    stopServiceIfIdle(app)
                     safeToast(app, result.message)
                 }
                 StartResult.Ignored -> Unit
@@ -160,14 +166,39 @@ object CallRecorder {
             isRecording = recordingFlag.get()
             if (!isRecording) {
                 startedAt = 0L
-                app?.let { CallRecordService.stop(it) }
+                if (result !is StopResult.Saved) app?.let { stopServiceIfIdle(it) }
             }
             if (app != null) when (result) {
-                is StopResult.Saved -> safeToast(app, str(R.string.recording_saved_x, result.name))
+                is StopResult.Saved -> {
+                    safeToast(app, str(R.string.recording_saved_x, result.name))
+                    balanceSaved(app, result)
+                }
                 StopResult.TooShort -> safeToast(app, str(R.string.recording_was_too_short_and))
                 StopResult.None -> Unit
             }
         }
+    }
+
+    /** Kapatılan dosyayı arka planda dengeler; başarısız olursa orijinal kayıt kalır. */
+    private fun balanceSaved(app: Context, saved: StopResult.Saved) {
+        balancing++
+        scope.launch {
+            try {
+                if (saved.gainLevel > 0 && !recordingFlag.get()) CallRecordService.showBalancing(app)
+                when (RecordingBalancer.balance(app, saved.uri, saved.gainLevel, saved.targetLevel)) {
+                    RecordingBalancer.Result.BALANCED -> safeToast(app, str(R.string.recording_audio_balanced))
+                    RecordingBalancer.Result.FAILED -> safeToast(app, str(R.string.recording_balance_failed))
+                    RecordingBalancer.Result.NOT_NEEDED -> Unit
+                }
+            } finally {
+                balancing--
+                stopServiceIfIdle(app)
+            }
+        }
+    }
+
+    private fun stopServiceIfIdle(app: Context) {
+        if (balancing == 0 && !recordingFlag.get() && !busy) CallRecordService.stop(app)
     }
 
     /**
@@ -233,6 +264,8 @@ object CallRecorder {
             discard(ctx, out)
             return StartResult.Failed(str(R.string.the_microphone_is_busy_couldn))
         }
+        out.gainLevel = gainLevel
+        out.targetLevel = targetLevel
         recorder = rec
         output = out
         partCount = part
@@ -269,7 +302,8 @@ object CallRecorder {
                     )
                 } catch (_: Exception) {}
             }
-            StopResult.Saved(out.name)
+            val uri = out.uri ?: Uri.fromFile(out.file!!)
+            StopResult.Saved(out.name, uri, out.gainLevel, out.targetLevel)
         } else {
             if (ctx != null) discard(ctx, out)
             if (rec != null) StopResult.TooShort else StopResult.None
