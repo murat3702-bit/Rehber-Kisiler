@@ -480,4 +480,5 @@
     <string name="recording_audio_balanced">Recording audio balanced</string>
     <string name="recording_balance_failed">Couldn\'t balance the audio; original recording kept</string>
     <string name="balancing_recording_audio">Balancing recording audio</string>
+    <string name="no_whatsapp_record_opening_by">No WhatsApp record in contacts; opening by number</string>
 </resources>
