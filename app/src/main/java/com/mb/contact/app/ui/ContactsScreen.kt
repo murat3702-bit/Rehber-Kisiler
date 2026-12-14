@@ -833,7 +833,7 @@ private fun ContactsList(
                                 onDone = onDoneFavEdit,
                                 onResetAlphabetical = onResetFavorites
                             )
-                            is LetterEntry -> LetterBadge(entry.letter)
+                            is LetterEntry -> LetterBand(entry.letter)
                             is ContactEntry ->
                                 if (favEditMode && !searching && entry.favIndex >= 0) {
                                     val rowKey = entry.key
@@ -1017,23 +1017,22 @@ private fun ContactRow(
 // ---------------------------------------------------------------------------------------------
 
 
-/** Alfabetik grup başlığı: tema renginde yuvarlak rozet. */
+/** Alfabetik grup başlığı: satır genişliğinde koyu bant içinde harf (avatarlarla karışmaz). */
 @Composable
-private fun LetterBadge(letter: String) {
+private fun LetterBand(letter: String) {
     Box(
         modifier = Modifier
-            .padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .heightIn(min = 44.dp)
+            .padding(start = 32.dp, top = 8.dp, bottom = 8.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
         Text(
             text = letter,
-            // Sistem yazı ölçeği büyük olsa da harf daireye sığsın.
-            fontSize = with(LocalDensity.current) { 18.dp.toSp() },
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPrimary
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }

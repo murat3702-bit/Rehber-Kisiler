@@ -121,7 +121,7 @@ internal fun contactsGranted(context: Context): Boolean =
         PackageManager.PERMISSION_GRANTED
 
 /**
- * Arama türü simgesi: giden gri ahize + yeşil ↗, gelen gri ahize + mavi ↙, cevapsız kırmızı yatık
+ * Arama türü simgesi: giden gri ahize + yeşil ↗, gelen gri ahize + gri ↙, cevapsız kırmızı yatık
  * ahize + kırık ok. Reddedilen ve diğer türler eski simgeleriyle kalır.
  */
 @Composable
@@ -145,7 +145,7 @@ private fun CallTypeIcon(type: Int, neutral: Color, modifier: Modifier) {
             }
             type == CallLog.Calls.INCOMING_TYPE -> {
                 Icon(AppIcons.Phone, contentDescription = label, tint = neutral, modifier = fill)
-                Icon(AppIcons.LogArrowIn, contentDescription = null, tint = IncomingBlue, modifier = fill)
+                Icon(AppIcons.LogArrowIn, contentDescription = null, tint = neutral, modifier = fill)
             }
             else -> Icon(
                 AppIcons.CallReceived, contentDescription = label, tint = neutral,
@@ -157,8 +157,6 @@ private fun CallTypeIcon(type: Int, neutral: Color, modifier: Modifier) {
 
 /** Cevapsız arama rengi: koyu temada da açık pembe değil, belirgin kırmızı. */
 private val MissedRed = Color(0xFFE5342B)
-
-private val IncomingBlue = Color(0xFF2196F3)
 
 /** Engellenmiş kayıt: sistem "engellendi" türü veya numarası engelli listesinde. */
 private fun isBlockedType(type: Int): Boolean = type == CallLog.Calls.BLOCKED_TYPE
