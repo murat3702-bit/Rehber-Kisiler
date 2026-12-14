@@ -18,7 +18,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import kotlinx.coroutines.Job
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -431,50 +430,40 @@ private fun RoundCallButton(
     )
     val arrowColor = lerp(color, Color.White, 0.25f)
 
-    // Zil sallantısı: yaklaşık her 3 saniyede kısa, sönümlenen bir salınım; arada ikon durur.
+    // Zil sallantısı: yaklaşık 2,4 saniyede bir belirgin, sönümlenen salınım; arada ikon durur.
     val iconSwing = pulse.animateFloat(
         initialValue = 0f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
             animation = keyframes {
-                durationMillis = 3000
+                durationMillis = 2400
                 0f at 0
-                0f at 2000
-                -13f at 2100
-                11f at 2220
-                -8f at 2340
-                6f at 2460
-                -3f at 2580
-                0f at 2700
+                0f at 1300
+                -26f at 1400
+                24f at 1520
+                -21f at 1640
+                18f at 1760
+                -13f at 1880
+                9f at 2000
+                -4f at 2100
+                0f at 2200
             },
             repeatMode = RepeatMode.Restart
         ),
         label = "callIconSwing"
     )
 
-    // Dokunma nabzı: 0 = düğme kenarı, 1 = en geniş ve tamamen saydam (görünmez).
+    // Su dalgası: 0 = düğme kenarı, 1 = en geniş ve tamamen saydam (görünmez).
     val pressRing = remember { Animatable(1f) }
-    var pressed by remember { mutableStateOf(false) }
-    var ringJob by remember { mutableStateOf<Job?>(null) }
-    // Olayları tüketmeden izler; tıklama ve kaydırma davranışı değişmez.
+    // Olayları tüketmeden yalnızca ilk basışı izler; tıklama ve kaydırma davranışı değişmez.
     val pressModifier = Modifier.pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            pressed = true
-            ringJob?.cancel()
-            ringJob = scope.launch {
-                // Basılı tutuldukça yinelenir; bırakılınca başlamış halka sonuna kadar oynar.
-                do {
-                    pressRing.snapTo(0f)
-                    pressRing.animateTo(1f, tween(durationMillis = 750, easing = LinearOutSlowInEasing))
-                } while (pressed)
-            }
-            try {
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                } while (event.changes.any { it.pressed })
-            } finally {
-                pressed = false
+            // Her basışta bir kez; basılı tutmak veya bırakmak yeni dalga başlatmaz.
+            // Yeni basış süren dalgayı keser (Animatable) ve baştan başlatır.
+            scope.launch {
+                pressRing.snapTo(0f)
+                pressRing.animateTo(1f, tween(durationMillis = 850, easing = LinearOutSlowInEasing))
             }
         }
     }
@@ -511,7 +500,7 @@ private fun RoundCallButton(
                     }
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
-                // Dokunma halkası: 64 dp'den 1,6 katına genişler; kırpılmaz, sürüklemede düğmeyle gider.
+                // Su dalgası: 64 dp'den 1,6 katına genişler; kırpılmaz, sürüklemede düğmeyle gider.
                 .drawBehind {
                     val p = pressRing.value
                     if (p < 1f) {
