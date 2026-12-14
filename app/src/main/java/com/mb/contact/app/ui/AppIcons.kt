@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -442,6 +443,37 @@ object AppIcons {
     val CallMissed: ImageVector by lazy {
         simpleIcon("CallMissed", "M19.59,7L12,14.59 6.41,9H11V7H3v8h2v-4.59l7,7 9,-9z")
     }
+
+    /* Arama geçmişi iki renkli simgeleri: ahize ve ok ayrı katmandır, renk Icon(tint) ile verilir. */
+
+    /** Giden arama oku ↗ (ahizenin sağ üst boşluğunda). */
+    val LogArrowOut: ImageVector by lazy { strokeIcon("LogArrowOut", "M13.5,10.5L20,4M15,4h5v5") }
+
+    /** Gelen arama oku ↙. */
+    val LogArrowIn: ImageVector by lazy { strokeIcon("LogArrowIn", "M20.5,3.5L14,10M14,5v5h5") }
+
+    /** Cevapsız arama: yatık ahizenin üstündeki kırık ok. */
+    val LogArrowMissed: ImageVector by lazy { strokeIcon("LogArrowMissed", "M18,3.5L12.5,9L7,3.5M7,7.5v-4h4") }
+
+    /** Cevapsız arama ahizesi (aşağı alınmış yatık ahize). */
+    val LogMissedHandset: ImageVector by lazy {
+        ImageVector.Builder("LogMissedHandset", 24.dp, 24.dp, 24f, 24f)
+            .addGroup(scaleX = 0.9f, scaleY = 0.9f, pivotX = 12f, pivotY = 12f, translationY = 5f)
+            .addPath(pathData = CallEnd.root.first().let { (it as VectorPath).pathData }, fill = SolidColor(Color.Black))
+            .clearGroup()
+            .build()
+    }
+
+    private fun strokeIcon(name: String, pathData: String): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+            .addPath(
+                pathData = addPathNodes(pathData),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+            .build()
 
     /** Telefon ahizesi (dolu). */
     val Phone: ImageVector by lazy {

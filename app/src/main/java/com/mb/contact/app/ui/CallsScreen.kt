@@ -120,29 +120,45 @@ internal fun contactsGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
         PackageManager.PERMISSION_GRANTED
 
-/** Arama yönü oku: giden ↗, gelen ↙, cevapsız/reddedilen ↘↗. */
-private fun directionIcon(type: Int): ImageVector = when {
-    type == CallLog.Calls.OUTGOING_TYPE -> AppIcons.CallMade
-    type == CallLog.Calls.REJECTED_TYPE -> AppIcons.CallRejected
-    isMissed(type) -> AppIcons.CallMissed
-    else -> AppIcons.CallReceived
+/**
+ * Arama türü simgesi: giden gri ahize + yeşil ↗, gelen gri ahize + mavi ↙, cevapsız kırmızı yatık
+ * ahize + kırık ok. Reddedilen ve diğer türler eski simgeleriyle kalır.
+ */
+@Composable
+private fun CallTypeIcon(type: Int, neutral: Color, modifier: Modifier) {
+    val label = typeLabel(type)
+    Box(modifier) {
+        val fill = Modifier.fillMaxSize()
+        when {
+            type == CallLog.Calls.REJECTED_TYPE -> Icon(
+                AppIcons.CallRejected, contentDescription = label, tint = MissedRed,
+                // Eski ölçüsünde kalır.
+                modifier = fill.padding(2.dp)
+            )
+            type == CallLog.Calls.OUTGOING_TYPE -> {
+                Icon(AppIcons.Phone, contentDescription = label, tint = neutral, modifier = fill)
+                Icon(AppIcons.LogArrowOut, contentDescription = null, tint = OutgoingCallGreen, modifier = fill)
+            }
+            isMissed(type) -> {
+                Icon(AppIcons.LogMissedHandset, contentDescription = label, tint = MissedRed, modifier = fill)
+                Icon(AppIcons.LogArrowMissed, contentDescription = null, tint = MissedRed, modifier = fill)
+            }
+            type == CallLog.Calls.INCOMING_TYPE -> {
+                Icon(AppIcons.Phone, contentDescription = label, tint = neutral, modifier = fill)
+                Icon(AppIcons.LogArrowIn, contentDescription = null, tint = IncomingBlue, modifier = fill)
+            }
+            else -> Icon(
+                AppIcons.CallReceived, contentDescription = label, tint = neutral,
+                modifier = fill.padding(2.dp)
+            )
+        }
+    }
 }
 
 /** Cevapsız arama rengi: koyu temada da açık pembe değil, belirgin kırmızı. */
 private val MissedRed = Color(0xFFE5342B)
 
 private val IncomingBlue = Color(0xFF2196F3)
-
-/**
- * Ok rengi: giden yeşil, gelen mavi, cevapsız/reddedilen kırmızı; diğer türler
- * [fallback] (gri) renginde kalır.
- */
-private fun directionTint(type: Int, missedColor: Color, fallback: Color): Color = when {
-    type == CallLog.Calls.OUTGOING_TYPE -> OutgoingCallGreen
-    type == CallLog.Calls.INCOMING_TYPE -> IncomingBlue
-    isMissed(type) -> missedColor
-    else -> fallback
-}
 
 /** Engellenmiş kayıt: sistem "engellendi" türü veya numarası engelli listesinde. */
 private fun isBlockedType(type: Int): Boolean = type == CallLog.Calls.BLOCKED_TYPE
@@ -655,12 +671,7 @@ private fun CallGroupRow(
                 modifier = Modifier.size(20.dp)
             )
         } else {
-            Icon(
-                directionIcon(latest.type),
-                contentDescription = typeLabel(latest.type),
-                tint = directionTint(latest.type, MissedRed, colors.onSurfaceVariant),
-                modifier = Modifier.size(20.dp)
-            )
+            CallTypeIcon(latest.type, colors.onSurfaceVariant, Modifier.size(24.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(
@@ -954,12 +965,7 @@ private fun CallHistoryRow(
                 modifier = Modifier.size(22.dp)
             )
         } else {
-            Icon(
-                directionIcon(entry.type),
-                contentDescription = typeLabel(entry.type),
-                tint = directionTint(entry.type, MissedRed, colors.onSurfaceVariant),
-                modifier = Modifier.size(22.dp)
-            )
+            CallTypeIcon(entry.type, colors.onSurfaceVariant, Modifier.size(26.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

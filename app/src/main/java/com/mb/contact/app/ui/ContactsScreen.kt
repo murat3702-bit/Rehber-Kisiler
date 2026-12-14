@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import com.mb.contact.app.str
 import com.mb.contact.app.R
 import android.provider.ContactsContract
@@ -832,13 +833,7 @@ private fun ContactsList(
                                 onDone = onDoneFavEdit,
                                 onResetAlphabetical = onResetFavorites
                             )
-                            is LetterEntry -> Text(
-                                text = entry.letter,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp)
-                            )
+                            is LetterEntry -> LetterBadge(entry.letter)
                             is ContactEntry ->
                                 if (favEditMode && !searching && entry.favIndex >= 0) {
                                     val rowKey = entry.key
@@ -1021,6 +1016,27 @@ private fun ContactRow(
 // Favoriler bölümü: başlık ve sıralama modu satırı
 // ---------------------------------------------------------------------------------------------
 
+
+/** Alfabetik grup başlığı: tema renginde yuvarlak rozet. */
+@Composable
+private fun LetterBadge(letter: String) {
+    Box(
+        modifier = Modifier
+            .padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = letter,
+            // Sistem yazı ölçeği büyük olsa da harf daireye sığsın.
+            fontSize = with(LocalDensity.current) { 18.dp.toSp() },
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimary
+        )
+    }
+}
 
 @Composable
 private fun FavoritesHeader(
