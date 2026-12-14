@@ -36,7 +36,9 @@ class WhatsAppEntry(
     val mimeType: String,
     val kind: WaKind,
     val waNumber: String,
-    val packageName: String
+    val packageName: String,
+    /** DATA3'teki görünen numara ("… +90 532 …"); DATA1 telefon dışı bir kimlik (ör. @lid) olabilir. */
+    val labelNumber: String = ""
 )
 
 /**
@@ -267,7 +269,10 @@ object ContactDetailsRepository {
                     val waInfo = WA_MIME_TYPES[mime]
                     if (waInfo != null) {
                         val waNumber = d1.substringBefore('@').filter { it.isDigit() }
-                        b.whatsapp += WhatsAppEntry(c.getLong(5), mime, waInfo.first, waNumber, waInfo.second)
+                        val labelNumber = c.getString(3).orEmpty().filter { it.isDigit() }
+                        b.whatsapp += WhatsAppEntry(
+                            c.getLong(5), mime, waInfo.first, waNumber, waInfo.second, labelNumber
+                        )
                         continue
                     }
 
