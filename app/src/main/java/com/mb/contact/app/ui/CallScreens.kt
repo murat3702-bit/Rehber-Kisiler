@@ -18,6 +18,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import kotlinx.coroutines.Job
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -299,7 +305,7 @@ fun IncomingCallScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, str(R.string.answer), settings.answerBySwipe, onAnswer)
+                RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, str(R.string.answer), settings.answerBySwipe, onAnswer, ringingIcon = true)
                 RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, str(R.string.decline), settings.answerBySwipe, onDecline)
             }
 
@@ -369,7 +375,8 @@ private fun RoundCallButton(
     color: Color,
     label: String,
     swipe: Boolean,
-    onTrigger: () -> Unit
+    onTrigger: () -> Unit,
+    ringingIcon: Boolean = false
 ) {
     val density = LocalDensity.current
     val thresholdPx = remember(density) { with(density) { 96.dp.toPx() } }
@@ -417,17 +424,66 @@ private fun RoundCallButton(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "callArrowWave"
     )
     val arrowColor = lerp(color, Color.White, 0.25f)
 
+    // Zil sallantısı: yaklaşık her 3 saniyede kısa, sönümlenen bir salınım; arada ikon durur.
+    val iconSwing = pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 3000
+                0f at 0
+                0f at 2000
+                -13f at 2100
+                11f at 2220
+                -8f at 2340
+                6f at 2460
+                -3f at 2580
+                0f at 2700
+            },
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "callIconSwing"
+    )
+
+    // Dokunma nabzı: 0 = düğme kenarı, 1 = en geniş ve tamamen saydam (görünmez).
+    val pressRing = remember { Animatable(1f) }
+    var pressed by remember { mutableStateOf(false) }
+    var ringJob by remember { mutableStateOf<Job?>(null) }
+    // Olayları tüketmeden izler; tıklama ve kaydırma davranışı değişmez.
+    val pressModifier = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            pressed = true
+            ringJob?.cancel()
+            ringJob = scope.launch {
+                // Basılı tutuldukça yinelenir; bırakılınca başlamış halka sonuna kadar oynar.
+                do {
+                    pressRing.snapTo(0f)
+                    pressRing.animateTo(1f, tween(durationMillis = 750, easing = LinearOutSlowInEasing))
+                } while (pressed)
+            }
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                pressed = false
+            }
+        }
+    }
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 64 dp daire (eskiden 76 dp).
         Box(
-            modifier = gestureModifier
+            modifier = pressModifier
+                .then(gestureModifier)
                 // Oklar yalnızca çizilir (yer kaplamaz) ve offset'ten önce olduğu için sürüklemede yerinde kalır.
                 .drawBehind {
                     // Düğme yukarı sürüklendikçe oklar söner.
@@ -439,7 +495,8 @@ private fun RoundCallButton(
                     val bottom = 4.dp.toPx()
                     repeat(3) { i ->
                         val distance = abs(arrowWave - (0.2f + i * 0.25f))
-                        val glow = (1f - minOf(distance, 1f - distance) / 0.32f).coerceAtLeast(0f)
+                        val near = (1f - minOf(distance, 1f - distance) / 0.45f).coerceAtLeast(0f)
+                        val glow = near * near * (3f - 2f * near) // yumuşak giriş ve çıkış
                         val baseY = bottom - i * step
                         val arrow = Path().apply {
                             moveTo(center.x - half, baseY)
@@ -448,12 +505,26 @@ private fun RoundCallButton(
                         }
                         drawPath(
                             path = arrow,
-                            color = arrowColor.copy(alpha = (0.15f + 0.85f * glow) * dragFade),
+                            color = arrowColor.copy(alpha = (0.18f + 0.72f * glow) * dragFade),
                             style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                         )
                     }
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                // Dokunma halkası: 64 dp'den 1,6 katına genişler; kırpılmaz, sürüklemede düğmeyle gider.
+                .drawBehind {
+                    val p = pressRing.value
+                    if (p < 1f) {
+                        val radius = 32.dp.toPx() * (1f + 0.6f * p)
+                        val fade = 1f - p
+                        drawCircle(color = arrowColor.copy(alpha = 0.30f * fade), radius = radius)
+                        drawCircle(
+                            color = arrowColor.copy(alpha = 0.95f * fade),
+                            radius = radius,
+                            style = Stroke(width = (2f + 3f * fade).dp.toPx())
+                        )
+                    }
+                }
                 .size(100.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -465,7 +536,14 @@ private fun RoundCallButton(
                     .border(3.dp, IncomingButtonRing, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(
+                    icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .graphicsLayer { rotationZ = if (ringingIcon) iconSwing.value else 0f }
+                )
             }
         }
     }
