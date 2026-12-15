@@ -690,6 +690,8 @@ fun ActiveCallScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+    // Column içinden örtük receiver ile maxHeight çağrılamaz; değer burada alınır.
+    val availableHeight = maxHeight
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -745,7 +747,7 @@ fun ActiveCallScreen(
                         (if (party.number.isNotBlank()) (settings.phoneSp * 1.35f).dp else 0.dp)
                     // üst satır + boşluklar + isim/numara + durum satırı + alt panel
                     val fixed = 20.dp + 28.dp + 28.dp + 16.dp + nameBlock + 26.dp + panel
-                    (maxHeight - fixed).coerceIn(CallAvatarSize, CallAvatarLargeSize)
+                    (availableHeight - fixed).coerceIn(CallAvatarSize, CallAvatarLargeSize)
                 } else {
                     CallAvatarSize
                 }
