@@ -598,7 +598,11 @@ fun startWhatsAppCall(
         if (activity != null) {
             stopBounce = watchBounce(activity) {
                 Log.w(WA_TAG, "CallContactLandingActivity erken döndü; sohbete düşmeden rehberde kalınıyor")
-                toast(context, failMsg)
+                // Yedek: sohbet. Arama satırı yeniden denenmesin diye sohbet satırı verilir.
+                val chat = findWhatsAppEntry(entries, WaKind.CHAT, number, singlePhone)
+                if (number.isBlank() || !openWhatsAppChat(context, number, chatEntry = chat)) {
+                    toast(context, failMsg)
+                }
             }
         }
 
@@ -624,4 +628,8 @@ fun startWhatsAppCall(
     }
     Log.w(WA_TAG, "Data satırı bulunamadı: kind=$kind number=$number -> $message")
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    // Yedek: numara varsa en azından WhatsApp sohbetine düş.
+    if (whatsAppNumber(number).isNotEmpty()) {
+        openWhatsAppChat(context, number, chatEntry = null)
+    }
 }

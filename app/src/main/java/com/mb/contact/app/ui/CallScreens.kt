@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import com.mb.contact.app.str
 import com.mb.contact.app.R
 import com.mb.contact.app.data.displayPhone
@@ -677,12 +679,19 @@ fun ActiveCallScreen(
         Brush.verticalGradient(listOf(Color(0xFF1E4A2E), Color(0xFF0C1A12), Color(0xFF000000)))
     }
 
-    Column(
+    // Alt panelin ölçülen yüksekliği (kenar boşlukları dahil); büyük avatarın sığacağı alanı hesaplar.
+    var panelPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+    ) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Üst: ahize + canlı süre (veya "Aranıyor…")
@@ -725,10 +734,23 @@ fun ActiveCallScreen(
             }
         } else {
             // Kayıtlı kişi resmi (ayar açıksa); klavye açıkken yer açmak için gizlenir.
-            val showCallPhoto = settings.showPhotoInCalls && !party.photoUri.isNullOrBlank() && !keypad
+            // "Büyük" seçiliyken fotoğrafsız kişide de varsayılan avatar (renkli daire + kişi ikonu) gösterilir.
+            val largeAvatar = settings.callAvatarMode == CallAvatarMode.LARGE
+            val showCallPhoto = settings.showPhotoInCalls && !keypad &&
+                (largeAvatar || !party.photoUri.isNullOrBlank())
             if (showCallPhoto) {
+                val callAvatarSize = if (largeAvatar) {
+                    val panel = if (panelPx > 0) with(density) { panelPx.toDp() } else 380.dp
+                    val nameBlock = (settings.nameSp * 1.3f * 2).dp +
+                        (if (party.number.isNotBlank()) (settings.phoneSp * 1.35f).dp else 0.dp)
+                    // üst satır + boşluklar + isim/numara + durum satırı + alt panel
+                    val fixed = 20.dp + 28.dp + 28.dp + 16.dp + nameBlock + 26.dp + panel
+                    (maxHeight - fixed).coerceIn(CallAvatarSize, CallAvatarLargeSize)
+                } else {
+                    CallAvatarSize
+                }
                 Spacer(Modifier.size(28.dp))
-                Avatar(name = party.name, photoUri = party.photoUri, size = CallAvatarSize, highRes = true)
+                Avatar(name = party.name, photoUri = party.photoUri, size = callAvatarSize, highRes = true)
                 Spacer(Modifier.size(16.dp))
             } else {
                 Spacer(Modifier.size(48.dp))
@@ -772,6 +794,7 @@ fun ActiveCallScreen(
             shape = RoundedCornerShape(28.dp),
             border = BorderStroke(0.5.dp, Color(0xFF2C2C2E)),
             modifier = Modifier
+                .onSizeChanged { panelPx = it.height }
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
@@ -832,6 +855,7 @@ fun ActiveCallScreen(
                 }
             }
         }
+    }
     }
 }
 
