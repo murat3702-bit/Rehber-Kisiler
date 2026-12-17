@@ -1418,25 +1418,7 @@ private fun WhatsAppCard(
             action(ContactDetailsRepository.load(context, contactId).whatsapp.ifEmpty { entries })
         }
     }
-    // Telefonda yüklü WhatsApp'ın (yoksa WhatsApp Business) kendi uygulama simgesi.
-    // res/drawable-nodpi/ic_whatsapp.png eklenirse o dosya kullanılır.
-    val customIcon = remember {
-        context.resources.getIdentifier("ic_whatsapp", "drawable", context.packageName)
-    }
-    val appIcon = remember {
-        if (customIcon != 0) {
-            android.graphics.BitmapFactory.decodeResource(context.resources, customIcon)?.asImageBitmap()
-        } else listOf("com.whatsapp", "com.whatsapp.w4b").firstNotNullOfOrNull { pkg ->
-            runCatching {
-                val drawable = context.packageManager.getApplicationIcon(pkg)
-                val bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
-                drawable.setBounds(0, 0, 96, 96)
-                drawable.draw(android.graphics.Canvas(bitmap))
-                bitmap.asImageBitmap()
-            }.getOrNull()
-        }
-    }
-    DetailCard(str(R.string.whatsapp), tileColor, icon = AppIcons.ChatCall, iconTint = WhatsAppGreen, image = appIcon) {
+    DetailCard(str(R.string.whatsapp), tileColor, icon = AppIcons.ChatCall, iconTint = iconTint) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1542,7 +1524,6 @@ private fun ContactDetailSections(
 }
 
 /** WhatsApp bölüm başlığı ikonunun yeşil tonu. */
-private val WhatsAppGreen = Color(0xFF22C55E)
 
 /**
  * Başlık + koyu yuvarlak köşeli kart (aksiyon kutucuklarıyla aynı yüzey rengi).
