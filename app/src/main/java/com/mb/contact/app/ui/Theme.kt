@@ -83,26 +83,24 @@ class AccentPalette(
     /** Menü / aksiyon ikonları. */
     val action: Color,
     /** Kişi detayındaki yumuşak ikonlar. */
-    val soft: Color,
-    /** Arama geçmişindeki giden arama oku. */
-    val outgoing: Color
+    val soft: Color
 )
 
 fun accentPalette(accent: AccentColor, dark: Boolean): AccentPalette = when (accent) {
     AccentColor.GREEN -> if (dark) AccentPalette(
-        Color(0xFF6EE7A0), Color(0xFF0F3D22), Color(0xFF2A2A2C), Color(0xFF4ADE80), Color(0xFF34C759), Color(0xFF58B07C), Color(0xFF34C759)
+        Color(0xFF6EE7A0), Color(0xFF0F3D22), Color(0xFF2A2A2C), Color(0xFF4ADE80), Color(0xFF34C759), Color(0xFF58B07C)
     ) else AccentPalette(
-        Color(0xFF0B6B2E), Color(0xFFCDEBD6), Color(0xFFDDE7DD), Color(0xFF2E7D32), Color(0xFF2E7D32), Color(0xFF3D8B5C), Color(0xFF34C759)
+        Color(0xFF0B6B2E), Color(0xFFCDEBD6), Color(0xFFDDE7DD), Color(0xFF2E7D32), Color(0xFF2E7D32), Color(0xFF3D8B5C)
     )
     AccentColor.ORANGE -> if (dark) AccentPalette(
-        Color(0xFFFFB066), Color(0xFF4A2A0A), Color(0xFF2A2A2C), Color(0xFFFFA24D), Color(0xFFFF9500), Color(0xFFC98A4B), Color(0xFFFF9500)
+        Color(0xFFFFB066), Color(0xFF4A2A0A), Color(0xFF2A2A2C), Color(0xFFFFA24D), Color(0xFFFF9500), Color(0xFFC98A4B)
     ) else AccentPalette(
-        Color(0xFFB34700), Color(0xFFFFDDBF), Color(0xFFEDE4DA), Color(0xFFC25E00), Color(0xFFC25E00), Color(0xFFB5733A), Color(0xFFFF9500)
+        Color(0xFFB34700), Color(0xFFFFDDBF), Color(0xFFEDE4DA), Color(0xFFC25E00), Color(0xFFC25E00), Color(0xFFB5733A)
     )
     AccentColor.BLUE -> if (dark) AccentPalette(
-        Color(0xFF8AB4FF), Color(0xFF0F2A4D), Color(0xFF2A2A2C), Color(0xFF6AA9FF), Color(0xFF3D8BFF), Color(0xFF5B8FD6), Color(0xFF3D8BFF)
+        Color(0xFF8AB4FF), Color(0xFF0F2A4D), Color(0xFF2A2A2C), Color(0xFF6AA9FF), Color(0xFF3D8BFF), Color(0xFF5B8FD6)
     ) else AccentPalette(
-        Color(0xFF0B57D0), Color(0xFFD3E3FD), Color(0xFFDCE4EE), Color(0xFF1A5FD0), Color(0xFF1A5FD0), Color(0xFF3F6FB5), Color(0xFF3D8BFF)
+        Color(0xFF0B57D0), Color(0xFFD3E3FD), Color(0xFFDCE4EE), Color(0xFF1A5FD0), Color(0xFF1A5FD0), Color(0xFF3F6FB5)
     )
 }
 

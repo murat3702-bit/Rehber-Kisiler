@@ -60,9 +60,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Giden arama oku: vurgu rengi (varsayılan yeşil). */
-@Composable
-fun outgoingCallColor(darkTheme: Boolean): Color = accentPalette(LocalAccent.current, darkTheme).outgoing
+/** Giden arama oku: tüm vurgu renklerinde ve temalarda sabit yeşil (yeşil temadaki değer). */
+val OutgoingCallColor = Color(0xFF34C759)
 
 /** Engellenmiş numara ikonu (kırmızı). */
 val BlockedIconRed = Color(0xFFFF3B30)

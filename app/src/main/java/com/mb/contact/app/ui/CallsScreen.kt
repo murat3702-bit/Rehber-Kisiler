@@ -137,7 +137,7 @@ private fun CallTypeIcon(type: Int, neutral: Color, darkTheme: Boolean, modifier
             )
             type == CallLog.Calls.OUTGOING_TYPE -> {
                 Icon(AppIcons.Phone, contentDescription = label, tint = neutral, modifier = fill)
-                Icon(AppIcons.LogArrowOut, contentDescription = null, tint = outgoingCallColor(darkTheme), modifier = fill)
+                Icon(AppIcons.LogArrowOut, contentDescription = null, tint = OutgoingCallColor, modifier = fill)
             }
             isMissed(type) -> {
                 Icon(AppIcons.LogMissedHandset, contentDescription = label, tint = MissedRed, modifier = fill)
