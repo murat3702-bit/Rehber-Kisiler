@@ -481,4 +481,8 @@
     <string name="recording_balance_failed">Ses dengelenemedi; orijinal kayıt korundu</string>
     <string name="balancing_recording_audio">Kayıt sesi dengeleniyor</string>
     <string name="no_whatsapp_record_opening_by">Rehberde WhatsApp kaydı yok; numarayla açılıyor</string>
+    <string name="accent_color">Vurgu rengi</string>
+    <string name="accent_green">Yeşil</string>
+    <string name="accent_orange">Turuncu</string>
+    <string name="accent_blue">Mavi</string>
 </resources>

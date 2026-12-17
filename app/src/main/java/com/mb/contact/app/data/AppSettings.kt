@@ -67,7 +67,9 @@ data class AppSettings(
     /** Kısık sesleri öne çekme hedef seviyesi (zarf): 1500 = hafif, 1800 = varsayılan, 2200 = belirgin. */
     val recordTargetLevel: Int = RECORD_TARGET_DEFAULT,
     /** Arayüz dili: "system", "tr" veya "en". */
-    val language: String = "system"
+    val language: String = "system",
+    /** Vurgu rengi: "green", "orange" veya "blue". */
+    val accent: String = "green"
 ) {
     companion object {
         val RECORD_TARGET_LEVELS = intArrayOf(1500, 1800, 2200)
@@ -119,6 +121,7 @@ class SettingsRepository(private val context: Context) {
         val PHONE_SP = intPreferencesKey("phone_sp_v2")
         val SEARCH_SP = intPreferencesKey("search_sp_v2")
         val DARK = booleanPreferencesKey("dark_theme")
+        val ACCENT = stringPreferencesKey("accent_color")
         val LANGUAGE = stringPreferencesKey("app_language")
         val SHOW_NUMBER = booleanPreferencesKey("show_number_in_list")
         val SHOW_CALL_ICON = booleanPreferencesKey("show_call_icon")
@@ -149,6 +152,7 @@ class SettingsRepository(private val context: Context) {
             searchSp = AppSettings.clampSearch(p[Keys.SEARCH_SP] ?: AppSettings.SEARCH_DEFAULT),
             darkTheme = p[Keys.DARK] ?: true,
             language = p[Keys.LANGUAGE] ?: "system",
+            accent = p[Keys.ACCENT] ?: "green",
             showNumberInList = p[Keys.SHOW_NUMBER] ?: true,
             showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true,
             hideWhatsAppIfMissing = p[Keys.HIDE_WA_IF_MISSING] ?: true,
@@ -182,6 +186,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.SEARCH_SP] = s.searchSp
             p[Keys.DARK] = s.darkTheme
             p[Keys.LANGUAGE] = s.language
+            p[Keys.ACCENT] = s.accent
             p[Keys.SHOW_NUMBER] = s.showNumberInList
             p[Keys.SHOW_CALL_ICON] = s.showCallIcon
             p[Keys.HIDE_WA_IF_MISSING] = s.hideWhatsAppIfMissing

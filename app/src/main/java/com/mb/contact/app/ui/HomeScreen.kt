@@ -391,7 +391,7 @@ private fun CapsuleNavBar(
                     activeColor = glass.active,
                     inactiveColor = glass.inactive,
                     // Yalnızca aktif sekmenin simgesi: projedeki arama yeşili (kişi listesindeki ahize ile aynı).
-                    activeIconColor = callGreen(darkTheme),
+                    activeIconColor = if (darkTheme) Color(0xFF4ADE80) else Color(0xFF2E7D32), // alt çubuk: sabit yeşil
                     onClick = onClick,
                     modifier = Modifier.weight(1f)
                 )

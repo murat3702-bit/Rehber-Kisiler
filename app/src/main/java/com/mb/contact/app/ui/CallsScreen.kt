@@ -125,7 +125,7 @@ internal fun contactsGranted(context: Context): Boolean =
  * ahize + kırık ok. Reddedilen ve diğer türler eski simgeleriyle kalır.
  */
 @Composable
-private fun CallTypeIcon(type: Int, neutral: Color, modifier: Modifier) {
+private fun CallTypeIcon(type: Int, neutral: Color, darkTheme: Boolean, modifier: Modifier) {
     val label = typeLabel(type)
     Box(modifier) {
         val fill = Modifier.fillMaxSize()
@@ -137,7 +137,7 @@ private fun CallTypeIcon(type: Int, neutral: Color, modifier: Modifier) {
             )
             type == CallLog.Calls.OUTGOING_TYPE -> {
                 Icon(AppIcons.Phone, contentDescription = label, tint = neutral, modifier = fill)
-                Icon(AppIcons.LogArrowOut, contentDescription = null, tint = OutgoingCallGreen, modifier = fill)
+                Icon(AppIcons.LogArrowOut, contentDescription = null, tint = outgoingCallColor(darkTheme), modifier = fill)
             }
             isMissed(type) -> {
                 Icon(AppIcons.LogMissedHandset, contentDescription = label, tint = MissedRed, modifier = fill)
@@ -669,7 +669,7 @@ private fun CallGroupRow(
                 modifier = Modifier.size(20.dp)
             )
         } else {
-            CallTypeIcon(latest.type, colors.onSurfaceVariant, Modifier.size(24.dp))
+            CallTypeIcon(latest.type, colors.onSurfaceVariant, settings.darkTheme, Modifier.size(24.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(
@@ -963,7 +963,7 @@ private fun CallHistoryRow(
                 modifier = Modifier.size(22.dp)
             )
         } else {
-            CallTypeIcon(entry.type, colors.onSurfaceVariant, Modifier.size(26.dp))
+            CallTypeIcon(entry.type, colors.onSurfaceVariant, settings.darkTheme, Modifier.size(26.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

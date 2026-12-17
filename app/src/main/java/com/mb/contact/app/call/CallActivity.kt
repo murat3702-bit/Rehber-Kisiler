@@ -39,6 +39,7 @@ import com.mb.contact.app.MainActivity
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.SettingsRepository
 import com.mb.contact.app.ui.ActiveCallScreen
+import com.mb.contact.app.ui.AccentColor
 import com.mb.contact.app.ui.AppTheme
 import com.mb.contact.app.ui.IncomingCallScreen
 import com.mb.contact.app.ui.QuickReplySheet
@@ -62,7 +63,7 @@ class CallActivity : ComponentActivity() {
         val repo = SettingsRepository(applicationContext)
         setContent {
             val settings by repo.settingsFlow.collectAsState(initial = AppSettings())
-            AppTheme(darkTheme = settings.darkTheme) {
+            AppTheme(darkTheme = settings.darkTheme, accent = AccentColor.fromKey(settings.accent)) {
                 CallRoot(settings = settings, onClose = { finishAndRemoveTask() })
             }
         }

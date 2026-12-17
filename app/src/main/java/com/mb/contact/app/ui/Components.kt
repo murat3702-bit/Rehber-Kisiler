@@ -60,23 +60,24 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Giden arama oku (yeşil). */
-val OutgoingCallGreen = Color(0xFF34C759)
+/** Giden arama oku: vurgu rengi (varsayılan yeşil). */
+@Composable
+fun outgoingCallColor(darkTheme: Boolean): Color = accentPalette(LocalAccent.current, darkTheme).outgoing
 
 /** Engellenmiş numara ikonu (kırmızı). */
 val BlockedIconRed = Color(0xFFFF3B30)
 
 /** Siyah (OLED) temada canlı, açık temada koyu yeşil. */
-fun callGreen(darkTheme: Boolean): Color =
-    if (darkTheme) Color(0xFF4ADE80) else Color(0xFF2E7D32)
+@Composable
+fun callGreen(darkTheme: Boolean): Color = accentPalette(LocalAccent.current, darkTheme).call
 
 /** BottomSheet aksiyon kutucuklarındaki ikon rengi (yeşil). */
-fun actionIconGreen(darkTheme: Boolean): Color =
-    if (darkTheme) Color(0xFF34C759) else Color(0xFF2E7D32)
+@Composable
+fun actionIconGreen(darkTheme: Boolean): Color = accentPalette(LocalAccent.current, darkTheme).action
 
 /** Kişi detayındaki WhatsApp / e-posta / adres / özel gün ikonları: üstteki ana aksiyonlardan daha yumuşak yeşil. */
-fun detailSoftGreen(darkTheme: Boolean): Color =
-    if (darkTheme) Color(0xFF58B07C) else Color(0xFF3D8B5C)
+@Composable
+fun detailSoftGreen(darkTheme: Boolean): Color = accentPalette(LocalAccent.current, darkTheme).soft
 
 /** Satır sonundaki kopyala ikonları: göz yormayan nötr açık gri (koyu temada #A3A3A3). */
 fun copyIconGray(darkTheme: Boolean): Color =

@@ -1,5 +1,10 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.border
 import com.mb.contact.app.str
 import com.mb.contact.app.AppLanguage
 import com.mb.contact.app.R
@@ -363,6 +368,12 @@ fun SettingsScreen(
                     selected = !settings.darkTheme,
                     onClick = { onChange(settings.copy(darkTheme = false)) }
                 )
+                CardDivider()
+                AccentPicker(
+                    selected = AccentColor.fromKey(settings.accent),
+                    darkTheme = settings.darkTheme,
+                    onSelect = { onChange(settings.copy(accent = it.key)) }
+                )
             }
 
             SectionLabel(str(R.string.answering_calls))
@@ -705,6 +716,52 @@ private fun SwitchRow(
             )
         }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** Vurgu rengi seçimi: üç renkli daire, seçili olanın çevresinde halka ve onay işareti. */
+@Composable
+private fun AccentPicker(selected: AccentColor, darkTheme: Boolean, onSelect: (AccentColor) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
+        Text(str(R.string.accent_color), fontSize = 16.sp)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            listOf(
+                AccentColor.GREEN to R.string.accent_green,
+                AccentColor.ORANGE to R.string.accent_orange,
+                AccentColor.BLUE to R.string.accent_blue
+            ).forEach { (accent, label) ->
+                val color = accentPalette(accent, darkTheme).primary
+                val name = str(label)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .selectable(selected = accent == selected, onClick = { onSelect(accent) }, role = Role.RadioButton)
+                        .semantics { contentDescription = name }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .border(
+                                width = if (accent == selected) 3.dp else 1.dp,
+                                color = if (accent == selected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.outline,
+                                shape = CircleShape
+                            )
+                            .padding(5.dp)
+                            .clip(CircleShape)
+                            .background(color),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (accent == selected) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 

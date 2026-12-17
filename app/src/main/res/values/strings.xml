@@ -481,4 +481,8 @@
     <string name="recording_balance_failed">Couldn\'t balance the audio; original recording kept</string>
     <string name="balancing_recording_audio">Balancing recording audio</string>
     <string name="no_whatsapp_record_opening_by">No WhatsApp record in contacts; opening by number</string>
+    <string name="accent_color">Accent color</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_blue">Blue</string>
 </resources>

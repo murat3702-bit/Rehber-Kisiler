@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.RecentsTarget
 import com.mb.contact.app.ui.PreviewActiveCallScreen
+import com.mb.contact.app.ui.AccentColor
 import com.mb.contact.app.ui.AppTheme
 import com.mb.contact.app.ui.CallParty
 import com.mb.contact.app.ui.IncomingCallScreen
@@ -79,7 +80,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by vm.settings.collectAsState()
             settings?.let { s ->
-                AppTheme(darkTheme = s.darkTheme) {
+                AppTheme(darkTheme = s.darkTheme, accent = AccentColor.fromKey(s.accent)) {
                     AppRoot(
                         vm = vm,
                         settings = s,
