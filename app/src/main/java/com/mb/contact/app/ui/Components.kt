@@ -1,5 +1,17 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.foundation.layout.requiredSize
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -216,6 +228,12 @@ fun Avatar(name: String, photoUri: String?, size: Dp, highRes: Boolean = false) 
 
 /**
  * Sağ kenardaki dikey harf şeridi. Dokununca/sürükleyince [onPick] ilgili harfle çağrılır.
+ *
+ * - Dokunma/sürükleme alanı görünür harf sütunundan geniştir ([TOUCH_WIDTH]); harfler sağ kenarda
+ *   eskisi gibi durur, alanın geri kalanı görünmezdir.
+ * - Dokunma yüksekliği şerit sınırlarına sabitlenir; uç harflerde sıçrama olmaz.
+ * - Harf yalnızca değiştiğinde kaydırma ve hafif dokunsal geri bildirim tetiklenir.
+ * - Şeride basılıyken harf, solda tema vurgu renginde büyük bir rozette gösterilir.
  */
 @Composable
 fun AlphabetStrip(
@@ -225,24 +243,36 @@ fun AlphabetStrip(
 ) {
     var heightPx by remember { mutableStateOf(0) }
     var active by remember { mutableStateOf<String?>(null) }
+    var bubbleVisible by remember { mutableStateOf(false) }
+    var bubbleLetter by remember { mutableStateOf("") }
+    var bubbleCenterY by remember { mutableStateOf(0f) }
+    var pressed by remember { mutableStateOf(false) }
     val currentLetters by rememberUpdatedState(letters)
     val currentOnPick by rememberUpdatedState(onPick)
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
 
     fun pickAt(y: Float) {
         val list = currentLetters
         if (list.isEmpty()) return
         val h = if (heightPx > 0) heightPx else 1
-        val idx = ((y / h) * list.size).toInt().coerceIn(0, list.size - 1)
+        // Üst/alt sınırın dışındaki dokunuşlar ilk/son harfe sabitlenir.
+        val cy = y.coerceIn(0f, (h - 1).toFloat())
+        val idx = ((cy / h) * list.size).toInt().coerceIn(0, list.size - 1)
         val letter = list[idx]
         if (letter != active) {
             active = letter
+            bubbleLetter = letter
+            bubbleCenterY = (idx + 0.5f) / list.size * h
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             currentOnPick(letter)
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
-            .width(28.dp)
+            .width(TOUCH_WIDTH)
             .heightIn(max = (letters.size * 20).dp)
             .fillMaxHeight()
             .onSizeChanged { heightPx = it.height }
@@ -250,6 +280,8 @@ fun AlphabetStrip(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    pressed = true
+                    bubbleVisible = true
                     pickAt(down.position.y)
                     do {
                         val event = awaitPointerEvent()
@@ -261,27 +293,78 @@ fun AlphabetStrip(
                         }
                     } while (event.changes.any { it.pressed })
                     active = null
+                    pressed = false
+                    // Rozet çok kısa bir süre sonra sönerek kaybolur.
+                    scope.launch {
+                        delay(250L)
+                        if (!pressed) bubbleVisible = false
+                    }
                 }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
+            }
     ) {
-        letters.forEach { letter ->
+        // Görünür harf sütunu: sağ kenarda, eski genişlikte.
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(28.dp)
+                .fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            letters.forEach { letter ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = letter,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+        }
+
+        // Harf rozeti: parmağın/şeridin solunda, seçili harfin hizasında.
+        AnimatedVisibility(
+            visible = bubbleVisible,
+            enter = fadeIn(tween(60)),
+            exit = fadeOut(tween(220)),
+            // requiredSize: şeridin dar (40 dp) ölçüsü rozeti küçültmesin.
+            modifier = Modifier.requiredSize(BUBBLE_SIZE).offset {
+                val size = BUBBLE_SIZE.roundToPx()
+                val gap = BUBBLE_GAP.roundToPx()
+                val maxY = (heightPx - size).coerceAtLeast(0)
+                IntOffset(
+                    x = -(size + gap),
+                    y = (bubbleCenterY - size / 2f).toInt().coerceIn(0, maxY)
+                )
+            }
+        ) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .size(BUBBLE_SIZE)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = letter,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.outline
+                    text = bubbleLetter,
+                    fontSize = with(density) { 30.dp.toSp() },
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
     }
 }
+
+/** Harf şeridinin görünmez dokunma alanı genişliği (görünür sütun 28 dp). */
+private val TOUCH_WIDTH = 40.dp
+private val BUBBLE_SIZE = 64.dp
+private val BUBBLE_GAP = 20.dp
 
 /** İzin isteme ekranı (rehber ve arama geçmişi için ortak). */
 @Composable
