@@ -147,7 +147,8 @@ private fun ContactEditorDialog(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val fieldSp = settings.phoneSp.sp
+    // Form alanları Ayarlar > Yazı boyutları'ndan bağımsızdır: sabit 18 sp.
+    val fieldSp = EDITOR_FIELD_SP.sp
 
     var orig by remember { mutableStateOf<ContactEditData?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
@@ -712,25 +713,36 @@ private fun EditorTextField(
     minLines: Int = 1,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        label = { Text(label) },
-        textStyle = LocalTextStyle.current.copy(fontSize = fontSize),
-        singleLine = singleLine,
-        minLines = minLines,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization),
-        trailingIcon = trailing,
-        // Tüm form kutuları için ortak hafif kavis (hap değil); odakta çerçeve tema vurgu rengini alır.
-        shape = EditorFieldShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            focusedLabelColor = MaterialTheme.colorScheme.primary,
-            cursorColor = MaterialTheme.colorScheme.primary
+    // Etiket/placeholder de aynı boyutta: kutudaki boş metin bodyLarge ile çizilir, yüzen etiket küçük kalır.
+    val typography = MaterialTheme.typography
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        shapes = MaterialTheme.shapes,
+        typography = typography.copy(bodyLarge = typography.bodyLarge.copy(fontSize = fontSize))
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            label = { Text(label) },
+            textStyle = LocalTextStyle.current.copy(fontSize = fontSize),
+            singleLine = singleLine,
+            minLines = minLines,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization),
+            trailingIcon = trailing,
+            // Tüm form kutuları için ortak hafif kavis (hap değil); odakta çerçeve tema vurgu rengini alır.
+            shape = EditorFieldShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                cursorColor = MaterialTheme.colorScheme.primary
+            )
         )
-    )
+    }
 }
+
+/** Form alanı metin boyutu (sp); ayarlardaki yazı boyutlarından bağımsız. */
+private const val EDITOR_FIELD_SP = 18
 
 /** Yeni kişi / kişi düzenleme giriş kutularının köşe yuvarlaklığı. */
 private val EditorFieldShape = RoundedCornerShape(10.dp)
