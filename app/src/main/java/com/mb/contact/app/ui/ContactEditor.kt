@@ -1,5 +1,7 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.mb.contact.app.str
 import com.mb.contact.app.R
 import android.Manifest
@@ -719,9 +721,19 @@ private fun EditorTextField(
         singleLine = singleLine,
         minLines = minLines,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization),
-        trailingIcon = trailing
+        trailingIcon = trailing,
+        // Tüm form kutuları için ortak hafif kavis (hap değil); odakta çerçeve tema vurgu rengini alır.
+        shape = EditorFieldShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            cursorColor = MaterialTheme.colorScheme.primary
+        )
     )
 }
+
+/** Yeni kişi / kişi düzenleme giriş kutularının köşe yuvarlaklığı. */
+private val EditorFieldShape = RoundedCornerShape(10.dp)
 
 /** Telefon / e-posta listesi: her satırda metin kutusu, tür seçici ve silme; altta "ekle" düğmesi. */
 @Composable
