@@ -34,6 +34,8 @@ data class AppSettings(
     val showNumberInList: Boolean = true,
     /** Kişi satırının sağında yeşil doğrudan arama ikonu gösterilsin mi. */
     val showCallIcon: Boolean = true,
+    /** Satırı kaydırarak ara (sağa) / SMS (sola); yalnızca [showCallIcon] kapalıyken etkindir. */
+    val swipeToCallSms: Boolean = false,
     /** WhatsApp kaydı olmayan kişilerde (sabit hat vb.) BottomSheet'teki WhatsApp bölümü gizlensin mi. */
     val hideWhatsAppIfMissing: Boolean = true,
     /** Kişi satırlarında profil resmi / avatar gösterilsin mi. */
@@ -130,6 +132,7 @@ class SettingsRepository(private val context: Context) {
         val ONLY_WITH_PHONE = booleanPreferencesKey("only_with_phone")
         val SORT_BY_LAST = booleanPreferencesKey("sort_by_last_name")
         val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
+        val SWIPE_CALL_SMS = booleanPreferencesKey("swipe_call_sms")
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
         val ALWAYS_FULL_SCREEN_CALL = booleanPreferencesKey("always_full_screen_call")
         val VIBRATE_ON_CALL = booleanPreferencesKey("vibrate_on_call")
@@ -155,6 +158,7 @@ class SettingsRepository(private val context: Context) {
             accent = p[Keys.ACCENT] ?: "green",
             showNumberInList = p[Keys.SHOW_NUMBER] ?: true,
             showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true,
+            swipeToCallSms = p[Keys.SWIPE_CALL_SMS] ?: false,
             hideWhatsAppIfMissing = p[Keys.HIDE_WA_IF_MISSING] ?: true,
             showPhoto = p[Keys.SHOW_PHOTO] ?: true,
             onlyWithPhone = p[Keys.ONLY_WITH_PHONE] ?: true,
@@ -189,6 +193,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.ACCENT] = s.accent
             p[Keys.SHOW_NUMBER] = s.showNumberInList
             p[Keys.SHOW_CALL_ICON] = s.showCallIcon
+            p[Keys.SWIPE_CALL_SMS] = s.swipeToCallSms
             p[Keys.HIDE_WA_IF_MISSING] = s.hideWhatsAppIfMissing
             p[Keys.SHOW_PHOTO] = s.showPhoto
             p[Keys.ONLY_WITH_PHONE] = s.onlyWithPhone

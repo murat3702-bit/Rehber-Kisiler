@@ -1,5 +1,10 @@
 package com.mb.contact.app.ui
 
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.mb.contact.app.data.ContactDetailsRepository
 import androidx.compose.foundation.shape.CircleShape
 import com.mb.contact.app.str
@@ -904,6 +909,9 @@ private fun EmptyMessage(text: String) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+/** Sola kaydırma (SMS) zemini; her vurgu renginde okunur, anlamı değişmez. */
+private val SwipeSmsBackground = Color(0xFF546E7A)
+
 @Composable
 private fun ContactRow(
     contact: Contact,
@@ -927,86 +935,161 @@ private fun ContactRow(
     // Avatar sütunu her zaman var: kapalıyken fotoğraf yerine baş harfler gösterilir.
     val dividerStart = 16.dp + avatarSize + 16.dp
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                val y = size.height - 0.5.dp.toPx()
-                drawLine(
-                    color = dividerColor,
-                    start = Offset(dividerStart.toPx(), y),
-                    end = Offset(size.width - endPad.toPx(), y),
-                    strokeWidth = 1.dp.toPx()
-                )
+    // Kaydırarak ara / SMS: yalnızca sağdaki ara ikonu kapalı ve ayar açıkken etkin.
+    val swipeActive = !settings.showCallIcon && settings.swipeToCallSms
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val offsetX = remember { Animatable(0f) }
+    var rowWidth by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    val triggerPx = with(density) { 88.dp.toPx() }
+    val currentContact by rememberUpdatedState(contact)
+    val currentOnCall by rememberUpdatedState(onCall)
+    val swipeModifier = if (!swipeActive) Modifier else Modifier.pointerInput(Unit) {
+        var crossed = false
+        detectHorizontalDragGestures(
+            onDragStart = { crossed = false },
+            onDragEnd = {
+                val dx = offsetX.value
+                scope.launch {
+                    if (abs(dx) >= triggerPx) {
+                        val c = currentContact
+                        if (!c.hasPhone || c.digits.isEmpty()) {
+                            Toast.makeText(context, str(R.string.no_phone_number), Toast.LENGTH_SHORT).show()
+                        } else if (dx > 0f) {
+                            currentOnCall()
+                        } else {
+                            sendSms(context, c.digits)
+                        }
+                    }
+                    // Eşik geçilmediyse (veya işlem tetiklendiyse) satır yumuşakça yerine döner.
+                    offsetX.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 400f))
+                }
+            },
+            onDragCancel = { scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 400f)) } },
+            onHorizontalDrag = { change, dragAmount ->
+                change.consume()
+                val limit = (rowWidth * 0.6f).coerceAtLeast(triggerPx * 1.5f)
+                val next = (offsetX.value + dragAmount).coerceIn(-limit, limit)
+                scope.launch { offsetX.snapTo(next) }
+                val nowCrossed = abs(next) >= triggerPx
+                if (nowCrossed && !crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                crossed = nowCrossed
             }
-            // Tek dokunma: kişi kartı. Uzun basma: favori / sil seçenekleri.
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                onLongClickLabel = str(R.string.options)
-            )
-            .heightIn(min = 60.dp)
-            .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // "Kişi avatarı göster" kapalıysa fotoğraf gizlenir; aynı renkli rozette baş harfler görünür.
-        Avatar(name = contact.name, photoUri = contact.photoUri, size = avatarSize, initials = !showPhoto)
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-        ) {
-            // Favoriler zaten üstte ayrı bölümde: satırda yıldız ikonu gösterilmez.
-            Text(
-                text = contact.name,
-                fontSize = nameSp.sp,
-                lineHeight = (nameSp * 1.4f).sp,
-                fontWeight = FontWeight.Medium,
-                // Uzun isimler kırpılmadan alt satıra sarar.
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            if (settings.showNumberInList && !contact.hasPhone) {
-                Spacer(Modifier.height(gap))
-                Text(
-                    text = str(R.string.no_phone_number),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else if (settings.showNumberInList) {
-                Spacer(Modifier.height(gap))
-                // Satırda ilk/varsayılan numara gösterilir.
-                Text(
-                    text = contact.number,
-                    fontSize = phoneSp.sp,
-                    lineHeight = (phoneSp * 1.4f).sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (contact.organizationLine.isNotEmpty()) {
-                Text(
-                    text = contact.organizationLine,
-                    fontSize = 14.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    Box(Modifier.fillMaxWidth().onSizeChanged { rowWidth = it.width }) {
+        if (swipeActive && offsetX.value != 0f) {
+            // Satırın altında beliren aksiyon zemini: sağa = ara (tema vurgu rengi), sola = SMS.
+            val call = offsetX.value > 0f
+            val progress = (abs(offsetX.value) / triggerPx).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(if (call) MaterialTheme.colorScheme.primary else SwipeSmsBackground),
+                contentAlignment = if (call) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                Icon(
+                    if (call) Icons.Rounded.Call else AppIcons.MessageBubble,
+                    contentDescription = null,
+                    tint = if (call) MaterialTheme.colorScheme.onPrimary else Color.White,
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .size(26.dp)
+                        .graphicsLayer {
+                            alpha = 0.35f + 0.65f * progress
+                            scaleX = 0.8f + 0.2f * progress
+                            scaleY = 0.8f + 0.2f * progress
+                        }
                 )
             }
         }
-        if (settings.showCallIcon && contact.hasPhone) {
-            // Yuvarlak arkaplansız, sade yeşil telefon ikonu: doğrudan arama başlatır.
-            IconButton(
-                onClick = onCall,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    Icons.Rounded.Call,
-                    contentDescription = str(R.string.call_x, contact.name),
-                    tint = callGreen(settings.darkTheme),
-                    modifier = Modifier.size(28.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .then(if (swipeActive) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
+                .then(swipeModifier)
+                .drawBehind {
+                    val y = size.height - 0.5.dp.toPx()
+                    drawLine(
+                        color = dividerColor,
+                        start = Offset(dividerStart.toPx(), y),
+                        end = Offset(size.width - endPad.toPx(), y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                // Tek dokunma: kişi kartı. Uzun basma: favori / sil seçenekleri.
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = str(R.string.options)
                 )
+                .heightIn(min = 60.dp)
+                .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // "Kişi avatarı göster" kapalıysa fotoğraf gizlenir; aynı renkli rozette baş harfler görünür.
+            Avatar(name = contact.name, photoUri = contact.photoUri, size = avatarSize, initials = !showPhoto)
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
+                // Favoriler zaten üstte ayrı bölümde: satırda yıldız ikonu gösterilmez.
+                Text(
+                    text = contact.name,
+                    fontSize = nameSp.sp,
+                    lineHeight = (nameSp * 1.4f).sp,
+                    fontWeight = FontWeight.Medium,
+                    // Uzun isimler kırpılmadan alt satıra sarar.
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (settings.showNumberInList && !contact.hasPhone) {
+                    Spacer(Modifier.height(gap))
+                    Text(
+                        text = str(R.string.no_phone_number),
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (settings.showNumberInList) {
+                    Spacer(Modifier.height(gap))
+                    // Satırda ilk/varsayılan numara gösterilir.
+                    Text(
+                        text = contact.number,
+                        fontSize = phoneSp.sp,
+                        lineHeight = (phoneSp * 1.4f).sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (contact.organizationLine.isNotEmpty()) {
+                    Text(
+                        text = contact.organizationLine,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (settings.showCallIcon && contact.hasPhone) {
+                // Yuvarlak arkaplansız, sade yeşil telefon ikonu: doğrudan arama başlatır.
+                IconButton(
+                    onClick = onCall,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Call,
+                        contentDescription = str(R.string.call_x, contact.name),
+                        tint = callGreen(settings.darkTheme),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
         }
     }

@@ -327,7 +327,7 @@
     <string name="import_failed">İçe aktarma başarısız oldu</string>
     <string name="contacts_permission_is_off_allow">Rehber izni kapalı. İstatistik, temizlik ve dışa aktarma için Kişiler sekmesinden izin verin.</string>
     <string name="view_and_sorting">Görünüm ve Sıralama</string>
-    <string name="show_contact_pictures">Kişinin profil resmini göster</string>
+    <string name="show_contact_pictures">Kişi fotoğrafını göster</string>
     <string name="photo_avatar_in_contact_rows">Kişi satırlarında fotoğraf / avatar</string>
     <string name="show_only_contacts_with_phone">Sadece telefon numarası olanları görüntüle</string>
     <string name="hides_entries_without_a_number">Numarası olmayan kayıtları listede gizler</string>
@@ -485,6 +485,9 @@
     <string name="accent_green">Yeşil</string>
     <string name="accent_orange">Turuncu</string>
     <string name="accent_blue">Mavi</string>
-    <string name="show_contact_avatar">Kişi avatarı göster</string>
+    <string name="show_contact_avatar">Kişi fotoğrafını göster</string>
     <string name="when_off_the_photo_and_colored">Kapalıyken kişi fotoğrafları gizlenir, rozetlerde baş harfler görünür.</string>
+    <string name="swipe_to_call_and_sms">Kaydırarak ara ve SMS</string>
+    <string name="turn_off_the_call_icon_first">Kaydırmayı kullanmak için önce "Sağda ara ikonu" seçeneğini kapatın.</string>
+    <string name="swipe_right_to_call_left">Sağa kaydır: ara, sola kaydır: SMS. Yalnızca ara ikonu kapalıyken çalışır.</string>
 </resources>

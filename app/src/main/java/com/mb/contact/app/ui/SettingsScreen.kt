@@ -1,5 +1,6 @@
 package com.mb.contact.app.ui
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -325,6 +326,16 @@ fun SettingsScreen(
                     subtitle = str(R.string.tapping_the_green_phone_icon),
                     checked = settings.showCallIcon,
                     onCheckedChange = { onChange(settings.copy(showCallIcon = it)) }
+                )
+                CardDivider()
+                // Kaydırma yalnızca sağdaki ara ikonu kapalıyken kullanılabilir; açıkken kilitli ve pasif.
+                SwitchRow(
+                    title = str(R.string.swipe_to_call_and_sms),
+                    subtitle = if (settings.showCallIcon) str(R.string.turn_off_the_call_icon_first)
+                    else str(R.string.swipe_right_to_call_left),
+                    checked = settings.swipeToCallSms && !settings.showCallIcon,
+                    enabled = !settings.showCallIcon,
+                    onCheckedChange = { onChange(settings.copy(swipeToCallSms = it)) }
                 )
                 CardDivider()
                 // Kişi listesindeki avatar sütunu; "Kişileri yönetin > Kişi resimlerini göster" ile aynı kalıcı ayar.
@@ -699,13 +710,15 @@ private fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .toggleable(value = checked, onValueChange = onCheckedChange, role = Role.Switch)
+            .alpha(if (enabled) 1f else 0.45f)
+            .toggleable(value = checked, enabled = enabled, onValueChange = onCheckedChange, role = Role.Switch)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -723,7 +736,7 @@ private fun SwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

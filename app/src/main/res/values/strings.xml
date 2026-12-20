@@ -327,7 +327,7 @@
     <string name="import_failed">Import failed</string>
     <string name="contacts_permission_is_off_allow">Contacts permission is off. Allow it from the Contacts tab for statistics, cleanup and export.</string>
     <string name="view_and_sorting">View and sorting</string>
-    <string name="show_contact_pictures">Show contact pictures</string>
+    <string name="show_contact_pictures">Show contact photo</string>
     <string name="photo_avatar_in_contact_rows">Photo / avatar in contact rows</string>
     <string name="show_only_contacts_with_phone">Show only contacts with phone numbers</string>
     <string name="hides_entries_without_a_number">Hides entries without a number</string>
@@ -485,6 +485,9 @@
     <string name="accent_green">Green</string>
     <string name="accent_orange">Orange</string>
     <string name="accent_blue">Blue</string>
-    <string name="show_contact_avatar">Show contact avatar</string>
+    <string name="show_contact_avatar">Show contact photo</string>
     <string name="when_off_the_photo_and_colored">When off, contact photos are hidden and initials appear in the badges.</string>
+    <string name="swipe_to_call_and_sms">Swipe to call and SMS</string>
+    <string name="turn_off_the_call_icon_first">Turn off "Call icon on the right" first to use swipe.</string>
+    <string name="swipe_right_to_call_left">Swipe right to call, left to send an SMS. Only works while the call icon is off.</string>
 </resources>
