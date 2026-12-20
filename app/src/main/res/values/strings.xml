@@ -485,4 +485,6 @@
     <string name="accent_green">Green</string>
     <string name="accent_orange">Orange</string>
     <string name="accent_blue">Blue</string>
+    <string name="show_contact_avatar">Show contact avatar</string>
+    <string name="when_off_the_photo_and_colored">When off, the photo and colored avatar column is hidden in the list; contact pictures are not deleted.</string>
 </resources>
