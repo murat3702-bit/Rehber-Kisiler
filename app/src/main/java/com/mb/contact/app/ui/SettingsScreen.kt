@@ -326,6 +326,14 @@ fun SettingsScreen(
                     checked = settings.showCallIcon,
                     onCheckedChange = { onChange(settings.copy(showCallIcon = it)) }
                 )
+                CardDivider()
+                // Kişi listesindeki avatar sütunu; "Kişileri yönetin > Kişi resimlerini göster" ile aynı kalıcı ayar.
+                SwitchRow(
+                    title = str(R.string.show_contact_avatar),
+                    subtitle = str(R.string.when_off_the_photo_and_colored),
+                    checked = settings.showPhoto,
+                    onCheckedChange = { onChange(settings.copy(showPhoto = it)) }
+                )
             }
 
             SectionLabel(str(R.string.contact_card))
