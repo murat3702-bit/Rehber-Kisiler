@@ -924,7 +924,8 @@ private fun ContactRow(
     // Kompakt liste: satırlar arasında avatarın sağından başlayan ince ayırıcı çizgi (tek draw çağrısı).
     val dividerColor = MaterialTheme.colorScheme.outlineVariant
     val showPhoto = settings.showPhoto
-    val dividerStart = if (showPhoto) 16.dp + avatarSize + 16.dp else 16.dp
+    // Avatar sütunu her zaman var: kapalıyken fotoğraf yerine baş harfler gösterilir.
+    val dividerStart = 16.dp + avatarSize + 16.dp
 
     Row(
         modifier = Modifier
@@ -948,11 +949,9 @@ private fun ContactRow(
             .padding(start = 16.dp, end = endPad, top = vPad, bottom = vPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // "Kişinin profil resmini göster" kapalıysa avatar hiç çizilmez (satır sola yaslanır).
-        if (showPhoto) {
-            Avatar(name = contact.name, photoUri = contact.photoUri, size = avatarSize)
-            Spacer(Modifier.width(16.dp))
-        }
+        // "Kişi avatarı göster" kapalıysa fotoğraf gizlenir; aynı renkli rozette baş harfler görünür.
+        Avatar(name = contact.name, photoUri = contact.photoUri, size = avatarSize, initials = !showPhoto)
+        Spacer(Modifier.width(16.dp))
         Column(
             modifier = Modifier
                 .weight(1f)

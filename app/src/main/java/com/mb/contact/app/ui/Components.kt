@@ -176,19 +176,41 @@ internal object AvatarCache {
     }
 }
 
-/** Dairesel kişi avatarı: rehber fotoğrafı varsa (önbellekli, küçültülmüş) onu, yoksa renkli daire + kişi ikonu gösterir. */
+/**
+ * Kişi adından rozet harfleri: ilk ad + son ad baş harfleri (tek kelimede tek harf), Türkçe büyük harfle.
+ * "Soyad, Ad" biçimindeki adlar "Ad Soyad" sırasına çevrilir. Harf/rakam bulunamazsa boş döner.
+ */
+fun avatarInitials(name: String): String {
+    val tr = java.util.Locale("tr")
+    val ordered = if (name.contains(',')) {
+        name.substringAfter(',').trim() + " " + name.substringBefore(',').trim()
+    } else {
+        name
+    }
+    val firsts = ordered.split(Regex("\\s+")).mapNotNull { w -> w.firstOrNull { it.isLetterOrDigit() } }
+    if (firsts.isEmpty()) return ""
+    val picked = if (firsts.size == 1) listOf(firsts.first()) else listOf(firsts.first(), firsts.last())
+    return picked.joinToString("") { it.toString().uppercase(tr) }
+}
+
+/**
+ * Dairesel kişi avatarı: rehber fotoğrafı varsa (önbellekli, küçültülmüş) onu, yoksa renkli daire + kişi ikonu gösterir.
+ * [initials] true ise fotoğraf hiç yüklenmez/çizilmez; aynı renkli dairede kişinin baş harfleri gösterilir
+ * (baş harf yoksa varsayılan kişi ikonu).
+ */
 @Composable
-fun Avatar(name: String, photoUri: String?, size: Dp, highRes: Boolean = false) {
+fun Avatar(name: String, photoUri: String?, size: Dp, highRes: Boolean = false, initials: Boolean = false) {
     val context = LocalContext.current
     val density = LocalDensity.current
     // highRes: avatar kendi piksel boyutunda çözülür (büyük dairede bulanıklık olmasın).
     val targetPx = if (highRes) with(density) { size.roundToPx() } else 0
     // Önbellekte varsa ilk karede hazır gelir: kaydırırken yanıp sönme / yeniden çözme olmaz.
+    val shownUri = if (initials) null else photoUri
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = photoUri?.let { AvatarCache.get(it, targetPx) },
-        photoUri, targetPx, AvatarCache.version
+        initialValue = shownUri?.let { AvatarCache.get(it, targetPx) },
+        shownUri, targetPx, AvatarCache.version
     ) {
-        val uri = photoUri
+        val uri = shownUri
         if (uri == null) {
             value = null
             return@produceState
@@ -221,12 +243,29 @@ fun Avatar(name: String, photoUri: String?, size: Dp, highRes: Boolean = false) 
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Icon(
-                Icons.Rounded.Person,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(size * 0.55f)
-            )
+            val letters = if (initials) remember(name) { avatarInitials(name) } else ""
+            if (letters.isNotEmpty()) {
+                Text(
+                    text = letters,
+                    // Boyuta orantılı, sistem yazı ölçeğinden bağımsız; daire içinde ortalı.
+                    style = TextStyle(
+                        fontSize = with(density) { (size * if (letters.length > 1) 0.38f else 0.46f).toSp() },
+                        lineHeight = with(density) { (size * 0.46f).toSp() },
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+                    ),
+                    maxLines = 1
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.55f)
+                )
+            }
         }
     }
 }

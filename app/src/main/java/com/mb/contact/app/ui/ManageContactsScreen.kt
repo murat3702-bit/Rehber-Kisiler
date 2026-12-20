@@ -994,10 +994,8 @@ private fun PersonRow(contact: Contact, settings: AppSettings, onClick: () -> Un
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (settings.showPhoto) {
-            Avatar(name = contact.displayName, photoUri = contact.photoUri, size = 44.dp)
-            Spacer(Modifier.width(14.dp))
-        }
+        Avatar(name = contact.displayName, photoUri = contact.photoUri, size = 44.dp, initials = !settings.showPhoto)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 contact.name,
