@@ -1,5 +1,10 @@
 package com.mb.contact.app.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.foundation.layout.requiredSize
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -350,21 +355,64 @@ fun AlphabetStrip(
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = bubbleLetter,
-                    fontSize = with(density) { 30.dp.toSp() },
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+                BubbleLetter(bubbleLetter, with(density) { BUBBLE_LETTER_SIZE.toPx() })
             }
         }
     }
+}
+
+/**
+ * Rozet harfi: satır kutusu yerine harfin görünür (mürekkep) yüksekliği daire merkezine oturtulur.
+ * Büyük harfler satır kutusunda yukarıda kalır; "İ", "Ğ", "Ö", "Ü" üstte, "Ç", "Ş" altta taşıntı yapar.
+ * Bu taşıntılar em oranıyla hesaba katılır, böylece harfin tamamı dairenin tam ortasında görünür.
+ */
+@Composable
+private fun BubbleLetter(letter: String, fontPx: Float) {
+    var layout by remember(letter) { mutableStateOf<TextLayoutResult?>(null) }
+    val capHeight = 0.70f
+    val above = capHeight + when (letter) {
+        "İ", "Ğ" -> 0.22f
+        "Ö", "Ü" -> 0.20f
+        else -> 0f
+    }
+    val below = when (letter) {
+        "Ç", "Ş" -> 0.17f
+        else -> 0f
+    }
+    val isLetter = letter.length == 1 && letter[0].isLetter()
+    Text(
+        text = letter,
+        style = TextStyle(
+            fontSize = with(LocalDensity.current) { fontPx.toSp() },
+            lineHeight = with(LocalDensity.current) { fontPx.toSp() },
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimary,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both
+            )
+        ),
+        onTextLayout = { layout = it },
+        modifier = Modifier.offset {
+            val l = layout
+            if (l == null || !isLetter) {
+                IntOffset.Zero
+            } else {
+                // Taban çizgisi şu an: metin kutusunun tepesi + baseline. Hedef: mürekkep orta noktası = kutu ortası.
+                val inkCenterAboveBaseline = (above - below) / 2f * fontPx
+                val dy = inkCenterAboveBaseline + l.size.height / 2f - l.firstBaseline
+                IntOffset(0, dy.roundToInt())
+            }
+        }
+    )
 }
 
 /** Harf şeridinin görünmez dokunma alanı genişliği (görünür sütun 28 dp). */
 private val TOUCH_WIDTH = 40.dp
 private val BUBBLE_SIZE = 64.dp
 private val BUBBLE_GAP = 20.dp
+private val BUBBLE_LETTER_SIZE = 30.dp
 
 /** İzin isteme ekranı (rehber ve arama geçmişi için ortak). */
 @Composable
