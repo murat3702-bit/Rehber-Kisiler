@@ -485,4 +485,6 @@
     <string name="accent_green">Yeşil</string>
     <string name="accent_orange">Turuncu</string>
     <string name="accent_blue">Mavi</string>
+    <string name="show_contact_avatar">Kişi avatarı göster</string>
+    <string name="when_off_the_photo_and_colored">Kapalıyken listede fotoğraf ve renkli avatar sütunu gizlenir; kişi resimleri silinmez.</string>
 </resources>
