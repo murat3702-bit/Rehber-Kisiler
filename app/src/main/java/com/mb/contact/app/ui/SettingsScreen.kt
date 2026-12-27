@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.mb.contact.app.BuildConfig
 import com.mb.contact.app.data.AppSettings
 import com.mb.contact.app.data.CallAvatarMode
+import com.mb.contact.app.data.IncomingCallTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -429,6 +430,23 @@ fun SettingsScreen(
                     checked = settings.alwaysFullScreenCall,
                     onCheckedChange = { onChange(settings.copy(alwaysFullScreenCall = it)) }
                 )
+            }
+
+            SectionLabel(str(R.string.incoming_call_theme))
+            SettingsCard {
+                listOf(
+                    IncomingCallTheme.DEFAULT to R.string.call_theme_default,
+                    IncomingCallTheme.VERTICAL to R.string.call_theme_vertical,
+                    IncomingCallTheme.HORIZONTAL to R.string.call_theme_horizontal,
+                    IncomingCallTheme.REVERSED to R.string.call_theme_reversed
+                ).forEachIndexed { index, (theme, label) ->
+                    if (index > 0) CardDivider()
+                    ThemeOption(
+                        label = str(label),
+                        selected = IncomingCallTheme.fromKey(settings.incomingCallTheme) == theme,
+                        onClick = { onChange(settings.copy(incomingCallTheme = theme.key)) }
+                    )
+                }
             }
 
             SectionLabel(str(R.string.incoming_call_picture))

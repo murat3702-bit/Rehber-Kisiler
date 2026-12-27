@@ -1,5 +1,13 @@
 package com.mb.contact.app.ui
 
+import com.mb.contact.app.data.IncomingCallTheme
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
 import com.mb.contact.app.str
@@ -192,6 +200,203 @@ fun formatElapsed(totalSeconds: Int): String {
 // Gelen arama
 // ---------------------------------------------------------------------------------------------
 
+/** Dikey tema: ortada beyaz tutamaç; yukarı kaydır = yanıtla, aşağı kaydır = reddet. */
+@Composable
+private fun VerticalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit) {
+    val density = LocalDensity.current
+    val threshold = remember(density) { with(density) { 64.dp.toPx() } }
+    val maxTravel = remember(density) { with(density) { 88.dp.toPx() } }
+    val offsetY = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val currentAnswer by rememberUpdatedState(onAnswer)
+    val currentDecline by rememberUpdatedState(onDecline)
+    val wave by rememberInfiniteTransition(label = "vSlideHint").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        label = "vSlideWave"
+    )
+    val answerLabel = str(R.string.answer)
+    val declineLabel = str(R.string.decline)
+    // Yaklaşık dikey düzen: üst ok, tutamaç, alt ok.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(200.dp)
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(answerLabel) { safely(currentAnswer); true },
+                    CustomAccessibilityAction(declineLabel) { safely(currentDecline); true }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        val fade = (1f - abs(offsetY.value) / threshold).coerceIn(0f, 1f)
+        Canvas(Modifier.align(Alignment.TopCenter).padding(top = 14.dp).size(width = 28.dp, height = 14.dp)) {
+            val alpha = (0.35f + 0.65f * (1f - wave)) * fade
+            drawChevron(up = true, color = IncomingAnswerGreen.copy(alpha = alpha))
+        }
+        Canvas(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).size(width = 28.dp, height = 14.dp)) {
+            val alpha = (0.35f + 0.65f * (1f - wave)) * fade
+            drawChevron(up = false, color = IncomingDeclineRed.copy(alpha = alpha))
+        }
+        var fired by remember { mutableStateOf(false) }
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                // pointerInput, offset'ten ÖNCE: dokunma alanı sabit kalır; sürükleme parmağı izler.
+                .pointerInput(Unit) {
+                    var crossed = false
+                    detectVerticalDragGestures(
+                        onDragStart = { fired = false; crossed = false },
+                        onDragEnd = {
+                            scope.launch { offsetY.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 350f)) }
+                        },
+                        onDragCancel = {
+                            scope.launch { offsetY.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 350f)) }
+                        },
+                        onVerticalDrag = { change, dy ->
+                            change.consume()
+                            val next = (offsetY.value + dy).coerceIn(-maxTravel, maxTravel)
+                            scope.launch { offsetY.snapTo(next) }
+                            val now = abs(next) >= threshold
+                            if (now && !crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            crossed = now
+                            if (!fired && now) {
+                                fired = true
+                                if (next < 0f) safely(currentAnswer) else safely(currentDecline)
+                            }
+                        }
+                    )
+                }
+                .offset { IntOffset(0, offsetY.value.roundToInt()) },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.size(72.dp).clip(CircleShape).background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    AppIcons.IncomingDecline,
+                    contentDescription = null,
+                    // Aşağı çekilirken kırmızıya döner.
+                    tint = if (offsetY.value > 8f) IncomingDeclineRed else IncomingAnswerGreen,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Yatay tema: kapsül ray üzerinde yeşil tutamaç (sağa kaydır = yanıtla) ve altında kırmızı Reddet düğmesi. */
+@Composable
+private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit) {
+    val density = LocalDensity.current
+    val offsetX = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val currentAnswer by rememberUpdatedState(onAnswer)
+    val currentDecline by rememberUpdatedState(onDecline)
+    var fired by remember { mutableStateOf(false) }
+    val railHeight = 84.dp
+    val handle = 72.dp
+    val inset = 6.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        val travel = with(density) { (maxWidth - handle - inset * 2).toPx() }.coerceAtLeast(1f)
+        val threshold = travel * 0.7f
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(railHeight)
+                    .clip(RoundedCornerShape(railHeight / 2))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .semantics { onClick(label = str(R.string.answer)) { safely(currentAnswer); true } },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    str(R.string.slide_to_answer),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = (1f - offsetX.value / threshold).coerceIn(0f, 1f) * 0.9f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().padding(start = handle + inset * 2, end = 20.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(inset)
+                        .size(handle)
+                        // pointerInput, offset'ten ÖNCE: dokunma alanı sabit kalır.
+                        .pointerInput(travel) {
+                            var crossed = false
+                            detectHorizontalDragGestures(
+                                onDragStart = { fired = false; crossed = false },
+                                onDragEnd = {
+                                    scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 350f)) }
+                                },
+                                onDragCancel = {
+                                    scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 350f)) }
+                                },
+                                onHorizontalDrag = { change, dx ->
+                                    change.consume()
+                                    val next = (offsetX.value + dx).coerceIn(0f, travel)
+                                    scope.launch { offsetX.snapTo(next) }
+                                    val now = next >= threshold
+                                    if (now && !crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    crossed = now
+                                    if (!fired && now) {
+                                        fired = true
+                                        safely(currentAnswer)
+                                    }
+                                }
+                            )
+                        }
+                        .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                        .clip(CircleShape)
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(AppIcons.IncomingDecline, contentDescription = null, tint = IncomingAnswerGreen, modifier = Modifier.size(34.dp))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            // Reddet: kırmızı kapsül düğme
+            Row(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(IncomingDeclineRed)
+                    .clickable(role = Role.Button, onClickLabel = str(R.string.decline)) {
+                        safely(currentDecline)
+                    }
+                    .padding(horizontal = 28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(AppIcons.IncomingDecline, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(str(R.string.decline), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            }
+        }
+    }
+}
+
+/** "^" (up) veya "v" ok çizer; çizim alanını yatayda ve dikeyde doldurur. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawChevron(up: Boolean, color: Color) {
+    val w = size.width
+    val h = size.height
+    val path = Path().apply {
+        if (up) {
+            moveTo(0f, h); lineTo(w / 2f, 0f); lineTo(w, h)
+        } else {
+            moveTo(0f, 0f); lineTo(w / 2f, h); lineTo(w, 0f)
+        }
+    }
+    drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
 @Composable
 fun IncomingCallScreen(
     party: CallParty,
@@ -209,6 +414,13 @@ fun IncomingCallScreen(
     val mode = settings.callAvatarMode
     val large = mode == CallAvatarMode.LARGE
     val showAvatar = mode != CallAvatarMode.OFF
+    val callTheme = IncomingCallTheme.fromKey(settings.incomingCallTheme)
+    // Cevap/ret kontrol alanının yüksekliği: büyük avatarın sığacağı yeri hesaplamak için.
+    val controlsHeight = when (callTheme) {
+        IncomingCallTheme.VERTICAL -> 200.dp
+        IncomingCallTheme.HORIZONTAL -> 150.dp
+        else -> 100.dp
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -226,7 +438,7 @@ fun IncomingCallScreen(
                 (if (party.number.isNotBlank()) (settings.phoneSp * 1.35f).dp else 0.dp)
             // üst boşluk + HD satırı + boşluklar + isim/numara + son arama + düğmeler + Mesaj gönder
             val fixed = 16.dp + 24.dp + gapAfterBadge + gapAfterAvatar + nameBlock +
-                8.dp + 60.dp + gapBeforeButtons + 100.dp + 20.dp + 56.dp + 8.dp
+                8.dp + 60.dp + gapBeforeButtons + controlsHeight + 20.dp + 56.dp + 8.dp
             (maxHeight - fixed).coerceIn(CallAvatarSize, CallAvatarLargeSize)
         } else {
             CallAvatarSize
@@ -301,13 +513,26 @@ fun IncomingCallScreen(
 
             Spacer(Modifier.size(gapBeforeButtons))
 
-            // Cevapla (yeşil) solda, Reddet (kırmızı) sağda
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, str(R.string.answer), settings.answerBySwipe, onAnswer, ringingIcon = true)
-                RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, str(R.string.decline), settings.answerBySwipe, onDecline)
+            // Cevap/ret kontrolleri: seçili gelen arama temasına göre. Hepsi aynı onAnswer / onDecline'ı çağırır.
+            when (callTheme) {
+                // Varsayılan: Cevapla (yeşil) solda, Reddet (kırmızı) sağda
+                IncomingCallTheme.DEFAULT -> Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, str(R.string.answer), settings.answerBySwipe, onAnswer, ringingIcon = true)
+                    RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, str(R.string.decline), settings.answerBySwipe, onDecline)
+                }
+                // Ters klasik: Reddet solda, Cevapla sağda
+                IncomingCallTheme.REVERSED -> Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    RoundCallButton(AppIcons.IncomingDecline, IncomingDeclineRed, str(R.string.decline), settings.answerBySwipe, onDecline)
+                    RoundCallButton(AppIcons.IncomingAnswer, IncomingAnswerGreen, str(R.string.answer), settings.answerBySwipe, onAnswer, ringingIcon = true)
+                }
+                IncomingCallTheme.VERTICAL -> VerticalSlideControls(onAnswer, onDecline)
+                IncomingCallTheme.HORIZONTAL -> HorizontalSlideControls(onAnswer, onDecline)
             }
 
             Spacer(Modifier.size(20.dp))
