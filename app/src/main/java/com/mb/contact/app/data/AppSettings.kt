@@ -36,6 +36,8 @@ data class AppSettings(
     val showCallIcon: Boolean = true,
     /** Satırı kaydırarak ara (sağa) / SMS (sola); yalnızca [showCallIcon] kapalıyken etkindir. */
     val swipeToCallSms: Boolean = false,
+    /** Gelen arama ekranı teması: "default", "vertical", "horizontal" veya "reversed". */
+    val incomingCallTheme: String = "default",
     /** WhatsApp kaydı olmayan kişilerde (sabit hat vb.) BottomSheet'teki WhatsApp bölümü gizlensin mi. */
     val hideWhatsAppIfMissing: Boolean = true,
     /** Kişi satırlarında profil resmi / avatar gösterilsin mi. */
@@ -132,6 +134,7 @@ class SettingsRepository(private val context: Context) {
         val ONLY_WITH_PHONE = booleanPreferencesKey("only_with_phone")
         val SORT_BY_LAST = booleanPreferencesKey("sort_by_last_name")
         val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
+        val CALL_THEME = stringPreferencesKey("incoming_call_theme")
         val SWIPE_CALL_SMS = booleanPreferencesKey("swipe_call_sms")
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
         val ALWAYS_FULL_SCREEN_CALL = booleanPreferencesKey("always_full_screen_call")
@@ -159,6 +162,7 @@ class SettingsRepository(private val context: Context) {
             showNumberInList = p[Keys.SHOW_NUMBER] ?: true,
             showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true,
             swipeToCallSms = p[Keys.SWIPE_CALL_SMS] ?: false,
+            incomingCallTheme = p[Keys.CALL_THEME] ?: "default",
             hideWhatsAppIfMissing = p[Keys.HIDE_WA_IF_MISSING] ?: true,
             showPhoto = p[Keys.SHOW_PHOTO] ?: true,
             onlyWithPhone = p[Keys.ONLY_WITH_PHONE] ?: true,
@@ -194,6 +198,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.SHOW_NUMBER] = s.showNumberInList
             p[Keys.SHOW_CALL_ICON] = s.showCallIcon
             p[Keys.SWIPE_CALL_SMS] = s.swipeToCallSms
+            p[Keys.CALL_THEME] = s.incomingCallTheme
             p[Keys.HIDE_WA_IF_MISSING] = s.hideWhatsAppIfMissing
             p[Keys.SHOW_PHOTO] = s.showPhoto
             p[Keys.ONLY_WITH_PHONE] = s.onlyWithPhone
@@ -211,5 +216,21 @@ class SettingsRepository(private val context: Context) {
             p[Keys.RECORD_GAIN_LEVEL] = s.recordGainLevel.coerceIn(0, 2)
             p[Keys.RECORD_TARGET_LEVEL] = s.recordTargetLevel
         }
+    }
+}
+
+/** Gelen arama ekranı teması (Ayarlar > Gelen arama teması). */
+enum class IncomingCallTheme(val key: String) {
+    /** Mevcut düzen: Yanıtla solda, Reddet sağda. */
+    DEFAULT("default"),
+    /** Ortada tutamaç: yukarı kaydır = yanıtla, aşağı kaydır = reddet. */
+    VERTICAL("vertical"),
+    /** Kapsül ray: sağa kaydır = yanıtla; altında Reddet düğmesi. */
+    HORIZONTAL("horizontal"),
+    /** Varsayılanın tersi: Reddet solda, Yanıtla sağda. */
+    REVERSED("reversed");
+
+    companion object {
+        fun fromKey(key: String?): IncomingCallTheme = entries.firstOrNull { it.key == key } ?: DEFAULT
     }
 }
