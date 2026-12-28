@@ -496,4 +496,20 @@
     <string name="call_theme_horizontal">Slide horizontally + Decline</string>
     <string name="call_theme_reversed">Reversed buttons</string>
     <string name="slide_to_answer">Slide to answer</string>
+    <string name="flash_alert_on_calls">Flash alert on calls</string>
+    <string name="flash_alert_summary">Blinks the camera flash while a call is ringing.</string>
+    <string name="flash_only_silent">Only when silent or on vibrate</string>
+    <string name="flash_only_silent_summary">Flash is skipped when the ringer is on normal.</string>
+    <string name="flash_rhythm">Flash rhythm</string>
+    <string name="flash_slow">Slow (150 ms on / 1000 ms off)</string>
+    <string name="flash_balanced">Balanced / Default (120 ms on / 600 ms off)</string>
+    <string name="flash_fast">Fast (80 ms on / 250 ms off)</string>
+    <string name="flash_double">Double pulse (80 on / 80 off / 80 on / 900 off)</string>
+    <string name="flash_custom">Custom interval</string>
+    <string name="flash_on_ms">On: %1$d ms</string>
+    <string name="flash_off_ms">Off: %1$d ms</string>
+    <string name="flash_test">Test</string>
+    <string name="flash_testing">Testing…</string>
+    <string name="flash_test_summary">Blinks for 3 seconds; stops when you leave this screen.</string>
+    <string name="no_flash_on_this_device">This device has no camera flash.</string>
 </resources>
