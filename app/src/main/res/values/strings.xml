@@ -490,4 +490,10 @@
     <string name="swipe_to_call_and_sms">Swipe to call and SMS</string>
     <string name="turn_off_the_call_icon_first">Turn off "Call icon on the right" first to use swipe.</string>
     <string name="swipe_right_to_call_left">Swipe right to call, left to send an SMS. Only works while the call icon is off.</string>
+    <string name="incoming_call_theme">Incoming call theme</string>
+    <string name="call_theme_default">Default</string>
+    <string name="call_theme_vertical">Slide vertically</string>
+    <string name="call_theme_horizontal">Slide horizontally + Decline</string>
+    <string name="call_theme_reversed">Reversed buttons</string>
+    <string name="slide_to_answer">Slide to answer</string>
 </resources>
