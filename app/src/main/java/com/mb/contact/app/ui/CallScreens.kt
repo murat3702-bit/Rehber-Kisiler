@@ -26,6 +26,9 @@ import androidx.compose.ui.text.TextStyle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -362,22 +365,35 @@ private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit)
                 }
             }
             Spacer(Modifier.height(16.dp))
-            // Reddet: kırmızı kapsül düğme
-            Row(
+            // Reddet: kompakt kırmızı kapsül. Görünen yükseklik 44 dp; dokunma alanı 48 dp kalır,
+            // böylece "Mesaj gönder" ile arasındaki dikey denge de değişmez.
+            val declinePress = remember { MutableInteractionSource() }
+            Box(
                 modifier = Modifier
                     .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(IncomingDeclineRed)
-                    .clickable(role = Role.Button, onClickLabel = str(R.string.decline)) {
-                        safely(currentDecline)
-                    }
-                    .padding(horizontal = 28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                    .clickable(
+                        interactionSource = declinePress,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = str(R.string.decline)
+                    ) { safely(currentDecline) },
+                contentAlignment = Alignment.Center
             ) {
-                Icon(AppIcons.IncomingDecline, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(str(R.string.decline), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                Row(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(IncomingDeclineRed)
+                        // Basma efekti yalnızca görünen kapsülde çizilir.
+                        .indication(declinePress, LocalIndication.current)
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(AppIcons.IncomingDecline, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(str(R.string.decline), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
@@ -696,7 +712,7 @@ private fun RoundCallButton(
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 64 dp daire (eskiden 76 dp).
+        // 100 dp dokunma/sürükleme alanı korunur; görünen düğme ortadaki 72 dp daire (kaydırmalı temaların tutamacıyla aynı).
         Box(
             modifier = pressModifier
                 .then(gestureModifier)
@@ -707,8 +723,8 @@ private fun RoundCallButton(
                     val half = 9.dp.toPx()
                     val rise = 6.dp.toPx()
                     val step = 8.dp.toPx()
-                    // En alttaki okun alt ucu: 64 dp dairenin üst kenarı 18 dp'de, arada 14 dp boşluk kalır.
-                    val bottom = 4.dp.toPx()
+                    // En alttaki okun alt ucu: 72 dp dairenin üst kenarı 14 dp'de, arada 14 dp boşluk kalır.
+                    val bottom = 0.dp.toPx()
                     repeat(3) { i ->
                         val distance = abs(arrowWave - (0.2f + i * 0.25f))
                         val near = (1f - minOf(distance, 1f - distance) / 0.45f).coerceAtLeast(0f)
@@ -727,11 +743,11 @@ private fun RoundCallButton(
                     }
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
-                // Su dalgası: 64 dp'den 1,6 katına genişler; kırpılmaz, sürüklemede düğmeyle gider.
+                // Su dalgası: 72 dp'den 1,6 katına genişler; kırpılmaz, sürüklemede düğmeyle gider.
                 .drawBehind {
                     val p = pressRing.value
                     if (p < 1f) {
-                        val radius = 32.dp.toPx() * (1f + 0.6f * p)
+                        val radius = 36.dp.toPx() * (1f + 0.6f * p)
                         val fade = 1f - p
                         drawCircle(color = arrowColor.copy(alpha = 0.30f * fade), radius = radius)
                         drawCircle(
@@ -746,7 +762,7 @@ private fun RoundCallButton(
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(72.dp)
                     .clip(CircleShape)
                     .background(color)
                     .border(3.dp, IncomingButtonRing, CircleShape),
@@ -757,7 +773,7 @@ private fun RoundCallButton(
                     contentDescription = label,
                     tint = Color.White,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .graphicsLayer { rotationZ = if (ringingIcon) iconSwing.value else 0f }
                 )
             }
