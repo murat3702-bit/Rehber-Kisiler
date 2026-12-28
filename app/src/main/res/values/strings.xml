@@ -493,9 +493,8 @@
     <string name="incoming_call_theme">Incoming call theme</string>
     <string name="call_theme_default">Default</string>
     <string name="call_theme_vertical">Slide vertically</string>
-    <string name="call_theme_horizontal">Slide horizontally + Decline</string>
+    <string name="call_theme_horizontal">Slide horizontally</string>
     <string name="call_theme_reversed">Reversed buttons</string>
-    <string name="slide_to_answer">Slide to answer</string>
     <string name="flash_alert_on_calls">Flash alert on calls</string>
     <string name="flash_alert_summary">Blinks the camera flash while a call is ringing.</string>
     <string name="flash_only_silent">Only when silent or on vibrate</string>
