@@ -496,4 +496,20 @@
     <string name="call_theme_horizontal">Yatay kaydır + Reddet</string>
     <string name="call_theme_reversed">Ters klasik butonlar</string>
     <string name="slide_to_answer">Yanıtlamak için kaydır</string>
+    <string name="flash_alert_on_calls">Aramada flaş uyarısı</string>
+    <string name="flash_alert_summary">Çağrı çalarken kamera flaşı yanıp söner.</string>
+    <string name="flash_only_silent">Yalnızca sessiz veya titreşimdeyken</string>
+    <string name="flash_only_silent_summary">Zil normaldeyken flaş yanmaz.</string>
+    <string name="flash_rhythm">Flaş ritmi / aralığı</string>
+    <string name="flash_slow">Yavaş (150 ms açık / 1000 ms kapalı)</string>
+    <string name="flash_balanced">Dengeli / Varsayılan (120 ms açık / 600 ms kapalı)</string>
+    <string name="flash_fast">Hızlı (80 ms açık / 250 ms kapalı)</string>
+    <string name="flash_double">Çift darbe (80 açık / 80 kapalı / 80 açık / 900 kapalı)</string>
+    <string name="flash_custom">Özel aralık</string>
+    <string name="flash_on_ms">Açık: %1$d ms</string>
+    <string name="flash_off_ms">Kapalı: %1$d ms</string>
+    <string name="flash_test">Test et</string>
+    <string name="flash_testing">Test ediliyor…</string>
+    <string name="flash_test_summary">3 saniye yanıp söner; bu ekrandan çıkınca durur.</string>
+    <string name="no_flash_on_this_device">Bu cihazda kamera flaşı yok.</string>
 </resources>
