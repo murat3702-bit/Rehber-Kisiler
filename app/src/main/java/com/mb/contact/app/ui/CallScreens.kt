@@ -26,9 +26,6 @@ import androidx.compose.ui.text.TextStyle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -94,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -292,7 +290,10 @@ private fun VerticalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit) {
     }
 }
 
-/** Yatay tema: kapsül ray üzerinde yeşil tutamaç (sağa kaydır = yanıtla) ve altında kırmızı Reddet düğmesi. */
+/**
+ * Yatay tema: kısa kapsül ray ve solunda duran beyaz tutamaç.
+ * Sağa kaydır (yeşil ">") = yanıtla, sola kaydır (kırmızı "<") = reddet.
+ */
 @Composable
 private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit) {
     val density = LocalDensity.current
@@ -302,98 +303,92 @@ private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit)
     val currentAnswer by rememberUpdatedState(onAnswer)
     val currentDecline by rememberUpdatedState(onDecline)
     var fired by remember { mutableStateOf(false) }
-    val railHeight = 84.dp
+    val railHeight = 82.dp
     val handle = 72.dp
-    val inset = 6.dp
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        val travel = with(density) { (maxWidth - handle - inset * 2).toPx() }.coerceAtLeast(1f)
-        val threshold = travel * 0.7f
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(railHeight)
-                    .clip(RoundedCornerShape(railHeight / 2))
-                    .background(Color.White.copy(alpha = 0.18f))
-                    .semantics { onClick(label = str(R.string.answer)) { safely(currentAnswer); true } },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    str(R.string.slide_to_answer),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = (1f - offsetX.value / threshold).coerceIn(0f, 1f) * 0.9f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().padding(start = handle + inset * 2, end = 20.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(inset)
-                        .size(handle)
-                        // pointerInput, offset'ten ÖNCE: dokunma alanı sabit kalır.
-                        .pointerInput(travel) {
-                            var crossed = false
-                            detectHorizontalDragGestures(
-                                onDragStart = { fired = false; crossed = false },
-                                onDragEnd = {
-                                    scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 350f)) }
-                                },
-                                onDragCancel = {
-                                    scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 350f)) }
-                                },
-                                onHorizontalDrag = { change, dx ->
-                                    change.consume()
-                                    val next = (offsetX.value + dx).coerceIn(0f, travel)
-                                    scope.launch { offsetX.snapTo(next) }
-                                    val now = next >= threshold
-                                    if (now && !crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    crossed = now
-                                    if (!fired && now) {
-                                        fired = true
-                                        safely(currentAnswer)
-                                    }
-                                }
-                            )
-                        }
-                        .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                        .clip(CircleShape)
-                        .background(Color.White),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(AppIcons.IncomingDecline, contentDescription = null, tint = IncomingAnswerGreen, modifier = Modifier.size(34.dp))
+    val inset = (railHeight - handle) / 2
+    val answerLabel = str(R.string.answer)
+    val declineLabel = str(R.string.decline)
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // Dar ekranlarda soldaki "<" oku için yer kalır.
+        val railWidth = minOf(256.dp, maxWidth - 40.dp)
+        val rightTravel = with(density) { (railWidth - handle - inset * 2).toPx() }.coerceAtLeast(1f)
+        val rightThreshold = rightTravel * 0.7f
+        // Sola yol kısadır: tutamaç rayın dışına, "<" okunun üzerine doğru çıkar.
+        val leftTravel = with(density) { 48.dp.toPx() }
+        val leftThreshold = with(density) { 40.dp.toPx() }
+        Box(
+            modifier = Modifier
+                .size(width = railWidth, height = railHeight)
+                .semantics {
+                    onClick(label = answerLabel) { safely(currentAnswer); true }
+                    customActions = listOf(
+                        CustomAccessibilityAction(declineLabel) { safely(currentDecline); true }
+                    )
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-            // Reddet: kompakt kırmızı kapsül. Görünen yükseklik 44 dp; dokunma alanı 48 dp kalır,
-            // böylece "Mesaj gönder" ile arasındaki dikey denge de değişmez.
-            val declinePress = remember { MutableInteractionSource() }
+                // Oklar rayın sabit parçalarıdır; "<" rayın dışında, solda çizilir.
+                .drawBehind {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.18f),
+                        cornerRadius = CornerRadius(size.height / 2)
+                    )
+                    val w = 14.dp.toPx()
+                    val half = 12.dp.toPx()
+                    fun chevron(tipX: Float, endX: Float, color: Color) {
+                        val path = Path().apply {
+                            moveTo(endX, center.y - half)
+                            lineTo(tipX, center.y)
+                            lineTo(endX, center.y + half)
+                        }
+                        drawPath(path, color, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                    val leftTip = -30.dp.toPx()
+                    chevron(leftTip, leftTip + w, IncomingDeclineRed)
+                    val rightTip = 106.dp.toPx()
+                    chevron(rightTip, rightTip - w, IncomingAnswerGreen)
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
             Box(
                 modifier = Modifier
-                    .height(48.dp)
-                    .clickable(
-                        interactionSource = declinePress,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = str(R.string.decline)
-                    ) { safely(currentDecline) },
+                    .padding(start = inset)
+                    .size(handle)
+                    // pointerInput, offset'ten ÖNCE: dokunma alanı sabit kalır.
+                    .pointerInput(rightTravel) {
+                        var crossed = false
+                        detectHorizontalDragGestures(
+                            onDragStart = { fired = false; crossed = false },
+                            onDragEnd = {
+                                scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 350f)) }
+                            },
+                            onDragCancel = {
+                                scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 350f)) }
+                            },
+                            onHorizontalDrag = { change, dx ->
+                                change.consume()
+                                val next = (offsetX.value + dx).coerceIn(-leftTravel, rightTravel)
+                                scope.launch { offsetX.snapTo(next) }
+                                val now = next >= rightThreshold || next <= -leftThreshold
+                                if (now && !crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                crossed = now
+                                if (!fired && now) {
+                                    fired = true
+                                    if (next > 0f) safely(currentAnswer) else safely(currentDecline)
+                                }
+                            }
+                        )
+                    }
+                    .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                    .clip(CircleShape)
+                    .background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(IncomingDeclineRed)
-                        // Basma efekti yalnızca görünen kapsülde çizilir.
-                        .indication(declinePress, LocalIndication.current)
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(AppIcons.IncomingDecline, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(str(R.string.decline), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, softWrap = false)
-                }
+                Icon(
+                    AppIcons.IncomingDecline,
+                    contentDescription = null,
+                    // Sola çekilirken kırmızıya döner.
+                    tint = if (offsetX.value < -8f) IncomingDeclineRed else IncomingAnswerGreen,
+                    modifier = Modifier.size(40.dp)
+                )
             }
         }
     }
@@ -434,7 +429,7 @@ fun IncomingCallScreen(
     // Cevap/ret kontrol alanının yüksekliği: büyük avatarın sığacağı yeri hesaplamak için.
     val controlsHeight = when (callTheme) {
         IncomingCallTheme.VERTICAL -> 200.dp
-        IncomingCallTheme.HORIZONTAL -> 150.dp
+        IncomingCallTheme.HORIZONTAL -> 82.dp
         else -> 100.dp
     }
 
