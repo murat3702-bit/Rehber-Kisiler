@@ -252,7 +252,7 @@ enum class IncomingCallTheme(val key: String) {
     DEFAULT("default"),
     /** Ortada tutamaç: yukarı kaydır = yanıtla, aşağı kaydır = reddet. */
     VERTICAL("vertical"),
-    /** Kapsül ray: sağa kaydır = yanıtla; altında Reddet düğmesi. */
+    /** Kapsül ray: sağa kaydır = yanıtla, sola kaydır = reddet. */
     HORIZONTAL("horizontal"),
     /** Varsayılanın tersi: Reddet solda, Yanıtla sağda. */
     REVERSED("reversed");
