@@ -493,9 +493,8 @@
     <string name="incoming_call_theme">Gelen arama teması</string>
     <string name="call_theme_default">Varsayılan</string>
     <string name="call_theme_vertical">Dikey kaydır</string>
-    <string name="call_theme_horizontal">Yatay kaydır + Reddet</string>
+    <string name="call_theme_horizontal">Yatay kaydır</string>
     <string name="call_theme_reversed">Ters klasik butonlar</string>
-    <string name="slide_to_answer">Yanıtlamak için kaydır</string>
     <string name="flash_alert_on_calls">Aramada flaş uyarısı</string>
     <string name="flash_alert_summary">Çağrı çalarken kamera flaşı yanıp söner.</string>
     <string name="flash_only_silent">Yalnızca sessiz veya titreşimdeyken</string>
