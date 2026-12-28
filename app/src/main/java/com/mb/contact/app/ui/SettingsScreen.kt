@@ -1,5 +1,16 @@
 package com.mb.contact.app.ui
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.Slider
+import com.mb.contact.app.data.FLASH_OFF_MAX
+import com.mb.contact.app.data.FLASH_OFF_MIN
+import com.mb.contact.app.data.FLASH_ON_MAX
+import com.mb.contact.app.data.FLASH_ON_MIN
+import com.mb.contact.app.data.FlashRhythm
+import com.mb.contact.app.call.CallFlasher
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -446,6 +457,105 @@ fun SettingsScreen(
                         selected = IncomingCallTheme.fromKey(settings.incomingCallTheme) == theme,
                         onClick = { onChange(settings.copy(incomingCallTheme = theme.key)) }
                     )
+                }
+            }
+
+            // ---- Aramada flaş uyarısı + ritim / zamanlama ----
+            val flashContext = LocalContext.current
+            val flashScope = rememberCoroutineScope()
+            val hasFlash = remember { CallFlasher.hasFlash(flashContext) }
+            var flashTesting by remember { mutableStateOf(false) }
+            // Ekran terk edilince / uygulama arka plana geçince önizleme kesilir ve flaş söner.
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_STOP) CallFlasher.stopPreview()
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                    CallFlasher.stopPreview()
+                }
+            }
+            SectionLabel(str(R.string.flash_alert_on_calls))
+            SettingsCard {
+                SwitchRow(
+                    title = str(R.string.flash_alert_on_calls),
+                    subtitle = if (hasFlash) str(R.string.flash_alert_summary) else str(R.string.no_flash_on_this_device),
+                    checked = settings.flashAlert && hasFlash,
+                    enabled = hasFlash,
+                    onCheckedChange = {
+                        if (!it) CallFlasher.stopPreview()
+                        onChange(settings.copy(flashAlert = it))
+                    }
+                )
+                CardDivider()
+                SwitchRow(
+                    title = str(R.string.flash_only_silent),
+                    subtitle = str(R.string.flash_only_silent_summary),
+                    checked = settings.flashOnlySilent,
+                    enabled = hasFlash && settings.flashAlert,
+                    onCheckedChange = { onChange(settings.copy(flashOnlySilent = it)) }
+                )
+            }
+            if (hasFlash && settings.flashAlert) {
+                SectionLabel(str(R.string.flash_rhythm))
+                SettingsCard {
+                    listOf(
+                        FlashRhythm.SLOW to R.string.flash_slow,
+                        FlashRhythm.BALANCED to R.string.flash_balanced,
+                        FlashRhythm.FAST to R.string.flash_fast,
+                        FlashRhythm.DOUBLE to R.string.flash_double,
+                        FlashRhythm.CUSTOM to R.string.flash_custom
+                    ).forEachIndexed { index, (rhythm, label) ->
+                        if (index > 0) CardDivider()
+                        ThemeOption(
+                            label = str(label),
+                            selected = FlashRhythm.fromKey(settings.flashRhythm) == rhythm,
+                            onClick = { onChange(settings.copy(flashRhythm = rhythm.key)) }
+                        )
+                    }
+                    if (FlashRhythm.fromKey(settings.flashRhythm) == FlashRhythm.CUSTOM) {
+                        CardDivider()
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(str(R.string.flash_on_ms, settings.flashOnMs), fontSize = 15.sp)
+                            Slider(
+                                value = settings.flashOnMs.toFloat(),
+                                onValueChange = { onChange(settings.copy(flashOnMs = (it / 10f).roundToInt() * 10)) },
+                                valueRange = FLASH_ON_MIN.toFloat()..FLASH_ON_MAX.toFloat()
+                            )
+                            Text(str(R.string.flash_off_ms, settings.flashOffMs), fontSize = 15.sp)
+                            Slider(
+                                value = settings.flashOffMs.toFloat(),
+                                onValueChange = { onChange(settings.copy(flashOffMs = (it / 50f).roundToInt() * 50)) },
+                                valueRange = FLASH_OFF_MIN.toFloat()..FLASH_OFF_MAX.toFloat()
+                            )
+                        }
+                    }
+                    CardDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            str(R.string.flash_test_summary),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Button(
+                            enabled = !flashTesting,
+                            onClick = {
+                                flashTesting = true
+                                CallFlasher.startPreview(flashContext, FlashRhythm.patternOf(settings)) {
+                                    flashScope.launch { flashTesting = false }
+                                }
+                            }
+                        ) {
+                            Text(if (flashTesting) str(R.string.flash_testing) else str(R.string.flash_test))
+                        }
+                    }
                 }
             }
 
