@@ -38,6 +38,16 @@ data class AppSettings(
     val swipeToCallSms: Boolean = false,
     /** Gelen arama ekranı teması: "default", "vertical", "horizontal" veya "reversed". */
     val incomingCallTheme: String = "default",
+    /** Aramada flaş uyarısı (varsayılan kapalı). */
+    val flashAlert: Boolean = false,
+    /** Flaş yalnızca zil sessizde veya titreşimdeyken yanar. */
+    val flashOnlySilent: Boolean = false,
+    /** Flaş ritmi: [FlashRhythm.key]. */
+    val flashRhythm: String = FlashRhythm.BALANCED.key,
+    /** "Özel aralık": açık süre (ms), [FLASH_ON_MIN]..[FLASH_ON_MAX]. */
+    val flashOnMs: Int = FLASH_ON_DEFAULT,
+    /** "Özel aralık": kapalı süre (ms), [FLASH_OFF_MIN]..[FLASH_OFF_MAX]. */
+    val flashOffMs: Int = FLASH_OFF_DEFAULT,
     /** WhatsApp kaydı olmayan kişilerde (sabit hat vb.) BottomSheet'teki WhatsApp bölümü gizlensin mi. */
     val hideWhatsAppIfMissing: Boolean = true,
     /** Kişi satırlarında profil resmi / avatar gösterilsin mi. */
@@ -111,7 +121,9 @@ data class AppSettings(
         nameSp = clampName(nameSp),
         phoneSp = clampPhone(phoneSp),
         searchSp = clampSearch(searchSp),
-        recordTargetLevel = clampRecordTarget(recordTargetLevel)
+        recordTargetLevel = clampRecordTarget(recordTargetLevel),
+        flashOnMs = flashOnMs.coerceIn(FLASH_ON_MIN, FLASH_ON_MAX),
+        flashOffMs = flashOffMs.coerceIn(FLASH_OFF_MIN, FLASH_OFF_MAX)
     )
 }
 
@@ -134,6 +146,11 @@ class SettingsRepository(private val context: Context) {
         val ONLY_WITH_PHONE = booleanPreferencesKey("only_with_phone")
         val SORT_BY_LAST = booleanPreferencesKey("sort_by_last_name")
         val LAST_NAME_FIRST = booleanPreferencesKey("last_name_first")
+        val FLASH_ALERT = booleanPreferencesKey("flash_alert")
+        val FLASH_ONLY_SILENT = booleanPreferencesKey("flash_only_silent")
+        val FLASH_RHYTHM = stringPreferencesKey("flash_rhythm")
+        val FLASH_ON_MS = intPreferencesKey("flash_on_ms")
+        val FLASH_OFF_MS = intPreferencesKey("flash_off_ms")
         val CALL_THEME = stringPreferencesKey("incoming_call_theme")
         val SWIPE_CALL_SMS = booleanPreferencesKey("swipe_call_sms")
         val ANSWER_BY_SWIPE = booleanPreferencesKey("answer_by_swipe")
@@ -163,6 +180,11 @@ class SettingsRepository(private val context: Context) {
             showCallIcon = p[Keys.SHOW_CALL_ICON] ?: true,
             swipeToCallSms = p[Keys.SWIPE_CALL_SMS] ?: false,
             incomingCallTheme = p[Keys.CALL_THEME] ?: "default",
+            flashAlert = p[Keys.FLASH_ALERT] ?: false,
+            flashOnlySilent = p[Keys.FLASH_ONLY_SILENT] ?: false,
+            flashRhythm = p[Keys.FLASH_RHYTHM] ?: FlashRhythm.BALANCED.key,
+            flashOnMs = (p[Keys.FLASH_ON_MS] ?: FLASH_ON_DEFAULT).coerceIn(FLASH_ON_MIN, FLASH_ON_MAX),
+            flashOffMs = (p[Keys.FLASH_OFF_MS] ?: FLASH_OFF_DEFAULT).coerceIn(FLASH_OFF_MIN, FLASH_OFF_MAX),
             hideWhatsAppIfMissing = p[Keys.HIDE_WA_IF_MISSING] ?: true,
             showPhoto = p[Keys.SHOW_PHOTO] ?: true,
             onlyWithPhone = p[Keys.ONLY_WITH_PHONE] ?: true,
@@ -199,6 +221,11 @@ class SettingsRepository(private val context: Context) {
             p[Keys.SHOW_CALL_ICON] = s.showCallIcon
             p[Keys.SWIPE_CALL_SMS] = s.swipeToCallSms
             p[Keys.CALL_THEME] = s.incomingCallTheme
+            p[Keys.FLASH_ALERT] = s.flashAlert
+            p[Keys.FLASH_ONLY_SILENT] = s.flashOnlySilent
+            p[Keys.FLASH_RHYTHM] = s.flashRhythm
+            p[Keys.FLASH_ON_MS] = s.flashOnMs
+            p[Keys.FLASH_OFF_MS] = s.flashOffMs
             p[Keys.HIDE_WA_IF_MISSING] = s.hideWhatsAppIfMissing
             p[Keys.SHOW_PHOTO] = s.showPhoto
             p[Keys.ONLY_WITH_PHONE] = s.onlyWithPhone
@@ -232,5 +259,36 @@ enum class IncomingCallTheme(val key: String) {
 
     companion object {
         fun fromKey(key: String?): IncomingCallTheme = entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
+// ---- Aramada flaş uyarısı: zamanlama sabitleri (tek yer) ----
+
+const val FLASH_ON_MIN = 50
+const val FLASH_ON_MAX = 400
+const val FLASH_ON_DEFAULT = 120
+const val FLASH_OFF_MIN = 200
+const val FLASH_OFF_MAX = 2000
+const val FLASH_OFF_DEFAULT = 600
+
+/** Flaş ritmi. [steps]: sırayla açık/kapalı/açık/kapalı… süreleri (ms); "Özel"de ayardan gelir. */
+enum class FlashRhythm(val key: String, private val steps: LongArray?) {
+    SLOW("slow", longArrayOf(150, 1000)),
+    BALANCED("balanced", longArrayOf(120, 600)),
+    FAST("fast", longArrayOf(80, 250)),
+    DOUBLE("double", longArrayOf(80, 80, 80, 900)),
+    CUSTOM("custom", null);
+
+    /** Açık ile başlayan, çift uzunlukta süre dizisi. */
+    fun pattern(onMs: Int, offMs: Int): LongArray =
+        steps ?: longArrayOf(
+            onMs.coerceIn(FLASH_ON_MIN, FLASH_ON_MAX).toLong(),
+            offMs.coerceIn(FLASH_OFF_MIN, FLASH_OFF_MAX).toLong()
+        )
+
+    companion object {
+        fun fromKey(key: String?): FlashRhythm = entries.firstOrNull { it.key == key } ?: BALANCED
+
+        fun patternOf(s: AppSettings): LongArray = fromKey(s.flashRhythm).pattern(s.flashOnMs, s.flashOffMs)
     }
 }
