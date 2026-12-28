@@ -121,6 +121,7 @@ object CallManager {
                     vibrateEnabled = it.vibrateOnCall
                     CallNotifier.alwaysFullScreen = it.alwaysFullScreenCall
                     CallVibrator.dialEnabled = it.vibrateOnDial
+                    CallFlasher.settings = it
                     recordFolderUri = it.recordFolderUri
                     boostCallVolume = it.boostCallVolume
                     recordGainLevel = it.recordGainLevel
@@ -139,6 +140,7 @@ object CallManager {
         if (service === s) {
             service = null
             CallRinger.reset()
+            CallFlasher.stop()
             finishRecording()
             ProximityController.stop()
         }

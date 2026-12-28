@@ -53,6 +53,8 @@ object CallRinger {
             filter == NotificationManager.INTERRUPTION_FILTER_ALARMS
         ) return
         val mode = am.ringerMode
+        // Flaş uyarısı: sessizde de çalışır (zil/titreşim koşullarından önce).
+        CallFlasher.onRinging(context, mode)
         if (mode == AudioManager.RINGER_MODE_SILENT) return
 
         @Suppress("DEPRECATION")
@@ -80,6 +82,7 @@ object CallRinger {
     }
 
     private fun stop() {
+        CallFlasher.stop()
         job?.cancel()
         job = null
         release()
