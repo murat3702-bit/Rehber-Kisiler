@@ -490,4 +490,10 @@
     <string name="swipe_to_call_and_sms">Kaydırarak ara ve SMS</string>
     <string name="turn_off_the_call_icon_first">Kaydırmayı kullanmak için önce "Sağda ara ikonu" seçeneğini kapatın.</string>
     <string name="swipe_right_to_call_left">Sağa kaydır: ara, sola kaydır: SMS. Yalnızca ara ikonu kapalıyken çalışır.</string>
+    <string name="incoming_call_theme">Gelen arama teması</string>
+    <string name="call_theme_default">Varsayılan</string>
+    <string name="call_theme_vertical">Dikey kaydır</string>
+    <string name="call_theme_horizontal">Yatay kaydır + Reddet</string>
+    <string name="call_theme_reversed">Ters klasik butonlar</string>
+    <string name="slide_to_answer">Yanıtlamak için kaydır</string>
 </resources>
