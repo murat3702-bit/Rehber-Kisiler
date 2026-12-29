@@ -57,27 +57,23 @@ object CallIsland {
     private var collapse: Runnable? = null
     private var lastUi: CallUiState? = null
 
-    private const val DOT = 28
-    /** Durum çubuğunun altında kalan, içeriğin ve dokunmanın bulunduğu satır yükseklikleri. */
-    private const val TALL_ROW = 54
-    private const val COMPACT_ROW = 28
-    private const val COMPACT_WIDTH = 200
-    private const val MAX_WIDTH = 320
-    private const val TOP = 4
-    /** Her iki yandan bırakılan en az boşluk ve kamera ile ada arasındaki pay. */
-    private const val MIN_SIDE = 48
-    private const val CAMERA_GAP = 6
-    private const val OPEN_MS = 650L
-    private const val OPEN_FADE_MS = 180L
-    private const val START_WIDTH = 110
-    private const val START_HEIGHT = 34
-    private const val MORPH_MS = 300L
-    private const val CLOSE_MS = 260L
+    /* Oranlar referans videodan ölçüldü: genişlikler ekran genişliğine, boylar dp'ye çevrildi. */
+    private const val EXPANDED_WIDTH = 0.92f
+    private const val SMALL_WIDTH = 0.60f
+    private const val START_WIDTH = 0.31f
+    private const val TALL = 68
+    private const val SHORT = 32
+    private const val MAX_WIDTH = 380
+    private const val GAP = 2
+    private const val OPEN_MS = 470L
+    private const val OPEN_FADE_MS = 100L
+    private const val MORPH_MS = 400L
+    private const val CLOSE_MS = 350L
     private const val EXPANDED_HOLD_MS = 3_000L
     private const val BLUR_DP = 8
 
-    /** Açılış: hızlı büyür, hedefi hafifçe aşıp oturur (videodaki yaylanma). */
-    private val openCurve = PathInterpolator(0.35f, 0.1f, 0.15f, 1f)
+    /** Açılış: videodaki kare ölçümlerine uydurulmuş eğri (yaylanmasız). */
+    private val openCurve = PathInterpolator(0.25f, 0.05f, 0.35f, 0.85f)
     private val morphCurve = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private val closeCurve = PathInterpolator(0.4f, 0f, 0.6f, 1f)
 
@@ -137,8 +133,9 @@ object CallIsland {
         if (card == null || lp == null) return
         // Önce içerik bulanıp solar, sonra kapsül noktaya daralır.
         panels(card).forEach { it.animate().cancel(); it.animate().alpha(0f).setDuration(90).start() }
-        val dot = px(card.context, DOT)
-        animator = resize(card, lp, dot, dot, CLOSE_MS, closeCurve, { t -> card.alpha = min(1f, (1f - t) * 4f) }) {
+        val screen = card.context.resources.displayMetrics.widthPixels
+        animator = resize(card, lp, (screen * START_WIDTH).roundToInt(), px(card.context, SHORT), CLOSE_MS, morphCurve,
+            { t -> card.alpha = min(1f, (1f - t) * 3f) }) {
             remove(card)
         }
         // Animasyon bitiş çağrısı gelmese bile pencere kalmasın.
@@ -164,14 +161,14 @@ object CallIsland {
             val opening = existing == null
             mode = target
             animator?.cancel()
-            val place = placement(app)
-            val width = min(place.width, if (target == Mode.COMPACT) px(app, COMPACT_WIDTH) else place.width)
-            val height = place.contentTop + px(app, if (target == Mode.COMPACT) COMPACT_ROW else TALL_ROW)
-            // İçerik durum çubuğunun altında durur: çubuk üstte çizilir ve oradaki dokunuşları alır.
-            panels(card).forEach { it.setPadding(0, place.contentTop, 0, 0) }
-            val lp = params ?: layoutParams(px(app, START_WIDTH), px(app, START_HEIGHT), place.y)
+            val screen = app.resources.displayMetrics.widthPixels
+            val startWidth = (screen * START_WIDTH).roundToInt()
+            val width = if (target == Mode.COMPACT) (screen * SMALL_WIDTH).roundToInt()
+            else min((screen * EXPANDED_WIDTH).roundToInt(), px(app, MAX_WIDTH))
+            val height = px(app, if (target == Mode.COMPACT) SHORT else TALL)
+            val lp = params ?: layoutParams(startWidth, px(app, SHORT), top(app))
             if (opening) {
-                // Videodaki gibi ortadaki küçük bir kapsülden, belirerek büyür.
+                // Videodaki gibi ortadaki küçük bir kapsülden büyür.
                 val host = FrameLayout(card.context)
                 host.addView(card, FrameLayout.LayoutParams(lp.width, lp.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
                 app.getSystemService(WindowManager::class.java).addView(host, lp)
@@ -183,16 +180,25 @@ object CallIsland {
             }
             val panel = card.findViewById<View>(if (target == Mode.COMPACT) R.id.island_active else R.id.island_ringing)
             panels(card).forEach { it.animate().cancel() }
+            // Küçülürken eski içerik bulanıp solar, yenisi sonradan netleşir.
+            val old = panels(card).firstOrNull { it !== panel && !opening && it.visibility == View.VISIBLE }
+            panels(card).filter { it !== panel && it !== old }.forEach { it.visibility = View.GONE }
             panel.visibility = View.VISIBLE
-            panels(card).filter { it !== panel }.forEach { it.visibility = View.GONE }
             reveal(panel, 0f)
+            // Gelen içerik: açılışta %15-65 arasında, küçülürken ikinci yarıda belirir.
+            val from = if (opening) 0.15f else 0.5f
             animator = resize(
                 card, lp, width, height,
                 if (opening) OPEN_MS else MORPH_MS,
                 if (opening) openCurve else morphCurve,
-                // İçerik gecikmeli yerleşir: başta görünmez, kapsül genişlerken netleşerek gelir.
-                { t -> reveal(panel, ((t - 0.2f) / 0.8f).coerceIn(0f, 1f)) }
-            ) { reveal(panel, 1f) }
+                { t ->
+                    reveal(panel, ((t - from) / 0.5f).coerceIn(0f, 1f))
+                    old?.let { reveal(it, (1f - t / 0.4f).coerceIn(0f, 1f)) }
+                }
+            ) {
+                reveal(panel, 1f)
+                old?.visibility = View.GONE
+            }
         }
         true
     } catch (e: Exception) {
@@ -282,8 +288,6 @@ object CallIsland {
         val fromW = card.layoutParams.width
         val fromH = card.layoutParams.height
         resizeWindow(card, lp, maxOf(fromW, width), maxOf(fromH, height))
-        // Açılışta en ve boy birlikte büyür; küçülürken boy biraz daha erken oturur.
-        val heightSpeed = if (millis == OPEN_MS) 1f else 1.5f
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = millis
             interpolator = curve
@@ -292,7 +296,7 @@ object CallIsland {
                 val t = it.animatedValue as Float
                 val size = card.layoutParams
                 size.width = (fromW + (width - fromW) * t).roundToInt()
-                size.height = (fromH + (height - fromH) * min(1f, t * heightSpeed)).roundToInt()
+                size.height = (fromH + (height - fromH) * t).roundToInt()
                 card.layoutParams = size
                 frame(t.coerceIn(0f, 1f))
             }
@@ -328,29 +332,15 @@ object CallIsland {
         }
     }
 
-    private class Placement(val width: Int, val y: Int, val contentTop: Int)
-
     /**
-     * Ada ekranın en üstünde ve ortadadır; sağdan ve soldan eşit daraltılarak kamera deliğinin
-     * dışında kalır. Kamera ortadaysa adanın tamamı kameranın altına iner.
+     * Ada durum çubuğunun ve kamera deliğinin hemen altında, ortada durur: videodaki genişlik ve
+     * şekil korunur, kamera adanın içine girmez, düğmelerin tamamı dokunulabilir kalır.
      */
-    private fun placement(app: Context): Placement {
-        val screen = app.resources.displayMetrics.widthPixels
+    private fun top(app: Context): Int {
         val cutout = app.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.cutout
-        var side = px(app, MIN_SIDE)
-        var below = 0
-        cutout?.boundingRects?.forEach { r ->
-            if (r.top > px(app, 24)) return@forEach
-            when {
-                r.right <= screen / 2 -> side = maxOf(side, r.right + px(app, CAMERA_GAP))
-                r.left >= screen / 2 -> side = maxOf(side, screen - r.left + px(app, CAMERA_GAP))
-                else -> below = maxOf(below, r.bottom)
-            }
-        }
         val id = app.resources.getIdentifier("status_bar_height", "dimen", "android")
-        val statusBar = maxOf(if (id > 0) app.resources.getDimensionPixelSize(id) else 0, cutout?.safeInsetTop ?: 0)
-        val y = if (below > 0) below + px(app, TOP) else px(app, TOP)
-        return Placement(min(screen - 2 * side, px(app, MAX_WIDTH)), y, maxOf(0, statusBar - y))
+        val statusBar = if (id > 0) app.resources.getDimensionPixelSize(id) else 0
+        return maxOf(statusBar, cutout?.safeInsetTop ?: 0) + px(app, GAP)
     }
 
     /** Pencere üst ortaya sabitlenir: genişleme tam ortadan iki yana eşit olur. */
@@ -417,7 +407,7 @@ object CallIsland {
             }
 
         override fun onDraw(canvas: Canvas) {
-            val bars = 9
+            val bars = 14
             val step = width / bars.toFloat()
             val time = SystemClock.uptimeMillis() / 130.0
             for (i in 0 until bars) {
