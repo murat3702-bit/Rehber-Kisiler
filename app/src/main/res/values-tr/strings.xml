@@ -516,4 +516,7 @@
     <string name="hide_call_card">Kartı gizle</string>
     <string name="overlay_permission_title">Kayan arama kartı</string>
     <string name="overlay_permission_subtitle">Diğer uygulamaların üzerinde göster izni; çalarken kart ekranda sabit kalır.</string>
+    <string name="dynamic_island_title">Dynamic Island arama adası</string>
+    <string name="dynamic_island_subtitle">Gelen aramayı üst ortada genişleyen bir kapsülde gösterir.</string>
+    <string name="dynamic_island_needs_permission">İzin verilmedi; şimdilik kayan bildirim kullanılıyor.</string>
 </resources>
