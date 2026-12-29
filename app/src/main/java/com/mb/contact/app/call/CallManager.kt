@@ -120,6 +120,7 @@ object CallManager {
                 repo.settingsFlow.collect {
                     vibrateEnabled = it.vibrateOnCall
                     CallNotifier.alwaysFullScreen = it.alwaysFullScreenCall
+                    CallNotifier.setDynamicIsland(s.applicationContext, it.dynamicIsland)
                     if (it.alwaysFullScreenCall && CallNotifier.ringingOnActiveScreen()) {
                         CallNotifier.forceFullScreen(s.applicationContext)
                         launchCallUi()

@@ -105,9 +105,33 @@ object CallNotifier {
     /** Son gönderilen arama bildirimi ekranda sabit kalan (heads-up) türdendi. */
     private var headsUpPosted = false
 
+    /** Ayarlar: "Dynamic Island arama adası". */
+    private var dynamicIsland = false
+    /** Bu çağrı adada karşılandı: açılınca aktif arama kapsülü gösterilir. */
+    private var islandSession = false
+
+    fun setDynamicIsland(ctx: Context, enabled: Boolean) {
+        if (dynamicIsland == enabled) return
+        dynamicIsland = enabled
+        if (!enabled) {
+            islandSession = false
+            CallIsland.dismiss()
+        }
+        latestUi?.let { update(ctx.applicationContext, it) }
+    }
+
+    /** Ada yukarı kaydırıldı: çalarken bildirime döner, görüşmede bu çağrı için kapanır. */
+    fun hideIsland(ctx: Context) {
+        if (latestUi?.phase == CallPhase.RINGING) hideCard(ctx)
+        else {
+            islandSession = false
+            CallIsland.dismiss()
+        }
+    }
+
     fun setCallScreenVisible(ctx: Context, visible: Boolean) {
         callScreenVisible = visible
-        repostRinging(ctx)
+        if (islandSession) latestUi?.let { update(ctx.applicationContext, it) } else repostRinging(ctx)
     }
 
     /** Kartı gizler; çağrıyı reddetmez, bildirim çubukta kalır. */
@@ -118,7 +142,7 @@ object CallNotifier {
 
     /** Bildirim çubuktan silindi: geri konur. Açık kart varsa kalır; yoksa yeniden üste çıkmaz. */
     fun onDismissed(ctx: Context) {
-        if (!CallOverlay.isShowing) hidden = true
+        if (!CallOverlay.isShowing && !CallIsland.isShowing) hidden = true
         repostRinging(ctx)
     }
 
@@ -130,6 +154,7 @@ object CallNotifier {
     /** "Her zaman tam ekran" ayarı çağrı çalmaya başladıktan sonra okunduysa. */
     fun forceFullScreen(ctx: Context) {
         ringOnActiveScreen = false
+        islandSession = false
         ctx.getSystemService(NotificationManager::class.java)?.cancel(ID)
         repostRinging(ctx)
     }
@@ -137,6 +162,8 @@ object CallNotifier {
     /** Servis kapanırken: kart ve çağrı bildirimi kesin olarak kaldırılır. */
     fun clear(ctx: Context) {
         CallOverlay.dismiss()
+        CallIsland.dismiss(animate = false)
+        islandSession = false
         latestUi = null
         ringOnActiveScreen = null
         hidden = false
@@ -409,6 +436,11 @@ object CallNotifier {
                 ringOnActiveScreen = null
                 hidden = false
                 headsUpPosted = false
+                val inCall = ui.phase == CallPhase.ACTIVE || ui.phase == CallPhase.HOLDING
+                val capsule = inCall && islandSession && !callScreenVisible && Settings.canDrawOverlays(ctx) &&
+                    CallIsland.showActive(ctx, ui)
+                if (!capsule) CallIsland.dismiss()
+                if (ui.phase == CallPhase.NONE || ui.phase == CallPhase.ENDING) islandSession = false
             } else if (ringOnActiveScreen == null) ringOnActiveScreen = !alwaysFullScreen && isScreenInUse(ctx)
             if (ui.phase == CallPhase.NONE) {
                 nm.cancel(ID)
@@ -430,8 +462,12 @@ object CallNotifier {
                 }
                 val onScreen = ringOnActiveScreen == true
                 val canOverlay = Settings.canDrawOverlays(ctx)
-                val overlay = onScreen && canOverlay && !hidden && !callScreenVisible && CallOverlay.show(ctx, ui)
-                if (!overlay) CallOverlay.dismiss()
+                val cardWanted = onScreen && canOverlay && !hidden && !callScreenVisible
+                // Ada açıksa kayan kartın yerini alır; ada açılamazsa karta, o da olmazsa bildirime düşülür.
+                val island = cardWanted && dynamicIsland && CallIsland.showRinging(ctx, ui, photo)
+                if (island) islandSession = true else CallIsland.dismiss()
+                val overlay = island || (cardWanted && CallOverlay.show(ctx, ui))
+                if (island || !overlay) CallOverlay.dismiss()
                 // Kart yoksa bildirim ekranda sabit kalmalı.
                 val headsUp = onScreen && !overlay && !hidden && !callScreenVisible
                 if (headsUpPosted && !headsUp) nm.cancel(ID)
