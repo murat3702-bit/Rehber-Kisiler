@@ -73,9 +73,6 @@ object CallRecorder {
     private var savedCallVolume = -1
     private var recorderGen = 0
 
-    /** Süren dengeleme sayısı (yalnızca ana iş parçacığı); bitene kadar ön plan servisi açık kalır. */
-    private var balancing = 0
-
     private class Output(
         val pfd: ParcelFileDescriptor,
         val uri: Uri?,
@@ -166,39 +163,22 @@ object CallRecorder {
             isRecording = recordingFlag.get()
             if (!isRecording) {
                 startedAt = 0L
-                if (result !is StopResult.Saved) app?.let { stopServiceIfIdle(it) }
             }
             if (app != null) when (result) {
                 is StopResult.Saved -> {
                     safeToast(app, str(R.string.recording_saved_x, result.name))
-                    balanceSaved(app, result)
+                    // Dosya kapandı: bağımsız FIFO kuyruğa ver.
+                    RecordingBalanceQueue.enqueue(app, result.uri, result.gainLevel, result.targetLevel)
                 }
                 StopResult.TooShort -> safeToast(app, str(R.string.recording_was_too_short_and))
                 StopResult.None -> Unit
             }
-        }
-    }
-
-    /** Kapatılan dosyayı arka planda dengeler; başarısız olursa orijinal kayıt kalır. */
-    private fun balanceSaved(app: Context, saved: StopResult.Saved) {
-        balancing++
-        scope.launch {
-            try {
-                if (saved.gainLevel > 0 && !recordingFlag.get()) CallRecordService.showBalancing(app)
-                when (RecordingBalancer.balance(app, saved.uri, saved.gainLevel, saved.targetLevel)) {
-                    RecordingBalancer.Result.BALANCED -> safeToast(app, str(R.string.recording_audio_balanced))
-                    RecordingBalancer.Result.FAILED -> safeToast(app, str(R.string.recording_balance_failed))
-                    RecordingBalancer.Result.NOT_NEEDED -> Unit
-                }
-            } finally {
-                balancing--
-                stopServiceIfIdle(app)
-            }
+            if (app != null && !isRecording) stopServiceIfIdle(app)
         }
     }
 
     private fun stopServiceIfIdle(app: Context) {
-        if (balancing == 0 && !recordingFlag.get() && !busy) CallRecordService.stop(app)
+        if (!recordingFlag.get() && !busy) CallRecordService.stop(app)
     }
 
     /**
@@ -402,13 +382,13 @@ object CallRecorder {
 
     // ------------------------------------------------------------------ adlandırma
 
-    /** KisiAdi_Numara_DDMMYYYY_HHmmss (2. parçadan itibaren _p2, _p3 …). */
+    /** KisiAdi_Numara_DDMMYYYY_HHmmss_SSS (2. parçadan itibaren _p2, _p3 …). */
     private fun fileBase(party: CallParty, part: Int): String {
         val saved = party.number.isNotBlank()
         val rawNumber = if (saved) party.number else party.name
         val number = rawNumber.filter { it.isDigit() || it == '+' }.ifBlank { "Gizli" }
         val name = if (saved) cleanName(party.name) else "Bilinmeyen"
-        val stamp = SimpleDateFormat("ddMMyyyy_HHmmss", Locale.US).format(Date())
+        val stamp = SimpleDateFormat("ddMMyyyy_HHmmss_SSS", Locale.US).format(Date())
         return buildString {
             append(name).append('_').append(number).append('_').append(stamp)
             if (part > 1) append("_p").append(part)

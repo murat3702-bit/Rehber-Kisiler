@@ -441,6 +441,8 @@ fun SettingsScreen(
                     checked = settings.alwaysFullScreenCall,
                     onCheckedChange = { onChange(settings.copy(alwaysFullScreenCall = it)) }
                 )
+                CardDivider()
+                OverlayPermissionRow(enabled = !settings.alwaysFullScreenCall)
             }
 
             SectionLabel(str(R.string.incoming_call_theme))
@@ -608,6 +610,37 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** Kayan arama kartı için "Diğer uygulamaların üzerinde göster" izni; dokununca sistem ayarı açılır. */
+@Composable
+private fun OverlayPermissionRow(enabled: Boolean) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) granted = android.provider.Settings.canDrawOverlays(context)
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    SwitchRow(
+        title = str(R.string.overlay_permission_title),
+        subtitle = str(R.string.overlay_permission_subtitle),
+        checked = granted,
+        enabled = enabled,
+        onCheckedChange = {
+            safely {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + context.packageName)
+                    )
+                )
+            }
+        }
+    )
 }
 
 /**

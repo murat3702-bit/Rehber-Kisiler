@@ -120,6 +120,10 @@ object CallManager {
                 repo.settingsFlow.collect {
                     vibrateEnabled = it.vibrateOnCall
                     CallNotifier.alwaysFullScreen = it.alwaysFullScreenCall
+                    if (it.alwaysFullScreenCall && CallNotifier.ringingOnActiveScreen()) {
+                        CallNotifier.forceFullScreen(s.applicationContext)
+                        launchCallUi()
+                    }
                     CallVibrator.dialEnabled = it.vibrateOnDial
                     CallFlasher.settings = it
                     recordFolderUri = it.recordFolderUri
@@ -143,6 +147,7 @@ object CallManager {
             CallFlasher.stop()
             finishRecording()
             ProximityController.stop()
+            CallNotifier.clear(s.applicationContext)
         }
     }
 

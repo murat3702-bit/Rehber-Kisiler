@@ -69,6 +69,16 @@ class CallActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        CallNotifier.setCallScreenVisible(this, true)
+    }
+
+    override fun onStop() {
+        CallNotifier.setCallScreenVisible(this, false)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         ProximityController.stop()
         super.onDestroy()

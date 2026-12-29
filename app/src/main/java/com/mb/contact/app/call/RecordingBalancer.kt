@@ -8,22 +8,19 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.tanh
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Kayıt SONRASI ses dengeleme: kapatılmış .m4a çözülür, incelenir, dengelenir ve yeniden kodlanır.
@@ -39,58 +36,61 @@ object RecordingBalancer {
 
     enum class Result { BALANCED, NOT_NEEDED, FAILED }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val queue = Dispatchers.IO.limitedParallelism(1)
-
-    suspend fun balance(ctx: Context, uri: Uri, gainLevel: Int, targetLevel: Int): Result = withContext(queue) {
-        if (gainLevel <= 0) return@withContext Result.NOT_NEEDED // "Gelen sesi güçlendir: Kapalı"
-        val temp = File.createTempFile("balance", ".m4a", ctx.cacheDir)
+    /** Bloklayıcıdır; yalnızca [RecordingBalanceQueue] iş parçacığından, kapatılmış dosya için çağrılır. */
+    fun balance(
+        ctx: Context,
+        uri: Uri,
+        gainLevel: Int,
+        targetLevel: Int,
+        ticket: RecordingBalanceQueue.Ticket
+    ): Result {
+        if (gainLevel <= 0) return Result.NOT_NEEDED // "Gelen sesi güçlendir: Kapalı"
+        val temp = File(ctx.cacheDir, "balance-${ticket.id}-${System.nanoTime()}.m4a.tmp")
         try {
-            val analysis = analyze(ctx, uri)
+            val analysis = analyze(ctx, uri, ticket)
             val gains = gains(
                 analysis,
                 maxGain = if (gainLevel == 1) 2f else 2.8f,   // ≈ +6 dB / +9 dB
                 target = targetLevel * 1.5f                   // "Kısık sesleri öne çıkarma" ayarı
             )
-            if (gains.none { it > 1.08f }) return@withContext Result.NOT_NEEDED
-            val written = render(ctx, uri, temp, analysis, gains)
+            if (gains.none { it > 1.08f }) return Result.NOT_NEEDED
+            val written = render(ctx, uri, temp, analysis, gains, ticket)
             check(written == analysis.samples && temp.length() > 0L)
             val expectedUs = written / analysis.channels * 1_000_000L / analysis.rate
             check(abs(durationUs(temp) - expectedUs) < 1_000_000L)
+            ticket.checkpoint()
+            ticket.beginCommit() // bundan sonra iptal edilemez
             replace(ctx, uri, temp)
-            Result.BALANCED
-        } catch (e: Exception) {
-            Result.FAILED
-        } catch (e: OutOfMemoryError) {
-            Result.FAILED
+            return Result.BALANCED
         } finally {
             temp.delete()
         }
     }
 
-    /** Yarıda kalmış bir değiştirme varsa orijinali geri yükler. Uygulama açılışında çağrılır. */
-    fun recover(context: Context) {
-        val ctx = context.applicationContext
-        CoroutineScope(SupervisorJob() + queue).launch {
-            val files = backupDir(ctx).listFiles().orEmpty()
-            files.filter { it.extension == "uri" }.forEach { marker ->
-                val backup = File(marker.parentFile, marker.nameWithoutExtension + ".bak")
-                try {
-                    if (backup.exists()) write(ctx, backup, Uri.parse(marker.readText()))
-                    backup.delete()
-                    marker.delete()
-                } catch (e: FileNotFoundException) {
-                    backup.delete() // kayıt kullanıcı tarafından silinmiş
-                    marker.delete()
-                } catch (_: Exception) {
-                    // sonraki açılışta yeniden denenir
-                }
+    /** Yarıda kalmış bir değiştirme varsa orijinali geri yükler. Kuyruk ilk işe başlamadan çağırır. */
+    fun recover(ctx: Context) {
+        val files = backupDir(ctx).listFiles().orEmpty()
+        files.filter { it.extension == "uri" }.forEach { marker ->
+            val backup = File(marker.parentFile, marker.nameWithoutExtension + ".bak")
+            try {
+                if (backup.exists()) write(ctx, backup, Uri.parse(marker.readText()))
+                backup.delete()
+                marker.delete()
+            } catch (e: FileNotFoundException) {
+                backup.delete() // kayıt kullanıcı tarafından silinmiş
+                marker.delete()
+            } catch (_: Exception) {
+                // sonraki açılışta yeniden denenir
             }
-            // İşareti olmayan yedek yarım kopyadır; orijinale henüz dokunulmamıştır.
-            backupDir(ctx).listFiles().orEmpty()
-                .filter { it.extension == "bak" && !File(it.parentFile, it.nameWithoutExtension + ".uri").exists() }
-                .forEach { it.delete() }
         }
+        // İşareti olmayan yedek yarım kopyadır; orijinale henüz dokunulmamıştır.
+        backupDir(ctx).listFiles().orEmpty()
+            .filter { it.extension == "bak" && !File(it.parentFile, it.nameWithoutExtension + ".uri").exists() }
+            .forEach { it.delete() }
+        // Süreç kapanınca kalan geçici çıktılar.
+        ctx.cacheDir.listFiles().orEmpty()
+            .filter { it.name.startsWith("balance") && (it.extension == "tmp" || it.extension == "m4a") }
+            .forEach { it.delete() }
     }
 
     // ------------------------------------------------------------------ çözümleme
@@ -104,7 +104,7 @@ object RecordingBalancer {
         val samples: Long
     )
 
-    private fun analyze(ctx: Context, uri: Uri): Analysis {
+    private fun analyze(ctx: Context, uri: Uri, ticket: RecordingBalanceQueue.Ticket): Analysis {
         val rms = ArrayList<Float>()
         val peaks = ArrayList<Int>()
         var rate = 0
@@ -114,7 +114,7 @@ object RecordingBalancer {
         var sum = 0.0
         var peak = 0
         var total = 0L
-        decode(ctx, uri) { pcm, r, c ->
+        decode(ctx, uri, ticket, "çözümleme") { pcm, r, c ->
             if (block == 0) {
                 rate = r
                 channels = c
@@ -163,7 +163,14 @@ object RecordingBalancer {
 
     // ------------------------------------------------------------------ yeniden kodlama
 
-    private fun render(ctx: Context, uri: Uri, out: File, a: Analysis, gains: FloatArray): Long {
+    private fun render(
+        ctx: Context,
+        uri: Uri,
+        out: File,
+        a: Analysis,
+        gains: FloatArray,
+        ticket: RecordingBalanceQueue.Ticket
+    ): Long {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, a.rate, a.channels).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 96_000 * a.channels)
@@ -184,6 +191,7 @@ object RecordingBalancer {
 
             fun drain(waitUs: Long) {
                 while (!finished) {
+                    ticket.checkpoint()
                     val o = encoder.dequeueOutputBuffer(info, waitUs)
                     if (o == MediaCodec.INFO_TRY_AGAIN_LATER) return
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -205,6 +213,7 @@ object RecordingBalancer {
 
             fun inputBuffer(): Int {
                 repeat(500) {
+                    ticket.checkpoint()
                     val i = encoder.dequeueInputBuffer(10_000L)
                     if (i >= 0) return i
                     drain(0L)
@@ -214,7 +223,7 @@ object RecordingBalancer {
 
             fun time(samples: Long) = samples / a.channels * 1_000_000L / a.rate
 
-            decode(ctx, uri) { pcm, _, _ ->
+            decode(ctx, uri, ticket, "kodlama") { pcm, _, _ ->
                 for (n in pcm.indices) {
                     val b = min((index / a.blockSize).toInt(), gains.lastIndex)
                     val from = gains[max(b - 1, 0)]
@@ -236,7 +245,7 @@ object RecordingBalancer {
                 }
             }
             encoder.queueInputBuffer(inputBuffer(), 0, 0, time(queued), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-            repeat(200) { if (!finished) drain(10_000L) }
+            repeat(200) { if (!finished) { ticket.checkpoint(); drain(10_000L) } }
             check(finished && track >= 0)
             mux.stop()
             return queued
@@ -267,7 +276,13 @@ object RecordingBalancer {
         error("no audio track")
     }
 
-    private fun decode(ctx: Context, uri: Uri, onPcm: (ShortArray, Int, Int) -> Unit) {
+    private fun decode(
+        ctx: Context,
+        uri: Uri,
+        ticket: RecordingBalanceQueue.Ticket,
+        phase: String,
+        onPcm: (ShortArray, Int, Int) -> Unit
+    ) {
         val ex = MediaExtractor()
         var decoder: MediaCodec? = null
         try {
@@ -282,7 +297,14 @@ object RecordingBalancer {
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var idle = 0
+            val totalUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+            var nextPercent = 25
             while (true) {
+                ticket.checkpoint()
+                if (totalUs > 0L && nextPercent < 100 && ex.sampleTime * 100 >= totalUs * nextPercent) {
+                    Log.i(RecordingBalanceQueue.TAG, "iş ${ticket.id} $phase %$nextPercent")
+                    nextPercent += 25
+                }
                 if (!inputDone) {
                     val i = codec.dequeueInputBuffer(10_000L)
                     if (i >= 0) {
@@ -343,6 +365,11 @@ object RecordingBalancer {
     private fun backupDir(ctx: Context) = File(ctx.noBackupFilesDir, "rec_backup").apply { mkdirs() }
 
     private fun replace(ctx: Context, uri: Uri, fresh: File) {
+        if (uri.scheme == "file") {
+            replaceFile(File(uri.path!!), fresh)
+            return
+        }
+        // content:// hedeflerde atomik taşıma yok: yedek + işaret dosyası ile korunur.
         val id = System.nanoTime().toString()
         val backup = File(backupDir(ctx), "$id.bak")
         val marker = File(backupDir(ctx), "$id.uri")
@@ -369,6 +396,21 @@ object RecordingBalancer {
         }
         marker.delete()
         backup.delete()
+    }
+
+    /** Gerçek dosya: aynı klasörde .tmp'ye yazıp tek adımda (atomik) orijinalin yerine taşır. */
+    private fun replaceFile(target: File, fresh: File) {
+        check(target.exists())
+        val staged = File(target.parentFile, target.name + ".tmp")
+        try {
+            FileOutputStream(staged).use { output ->
+                FileInputStream(fresh).use { it.copyTo(output) }
+                output.fd.sync()
+            }
+            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            staged.delete()
+        }
     }
 
     private fun write(ctx: Context, source: File, target: Uri) {

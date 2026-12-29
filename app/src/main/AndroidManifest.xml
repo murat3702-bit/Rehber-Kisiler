@@ -20,10 +20,13 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Çağrı çalarken sabit duran kayan arama kartı (kullanıcı ayarlardan verir) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Görüşme kaydı: mikrofon + kayıt sürerken ön plan servisi (Android 14: microphone türü) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <uses-feature
         android:name="android.hardware.telephony"
@@ -140,6 +143,14 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.BuyukRehber" />
 
+        <!-- Gizlenen arama kartını bildirimden geri açar -->
+        <activity
+            android:name=".call.ShowCallCardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Sistem (Telecom) gelen/giden çağrıları buraya bağlar -->
         <service
             android:name=".call.CallInService"
@@ -162,6 +173,12 @@
             android:name=".call.CallRecordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Kayıt sonrası ses dengeleme kuyruğu -->
+        <service
+            android:name=".call.RecordingBalanceService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Görüşme kaydı: çağrıda mikrofonun sessiz (amp0) verilmemesi için aynı UID'de Erişilebilirlik hizmeti -->
         <service

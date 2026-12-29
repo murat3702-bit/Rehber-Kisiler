@@ -22,6 +22,7 @@ import android.graphics.Typeface
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.provider.Settings
 import com.mb.contact.app.MainActivity
 import com.mb.contact.app.data.RecentsTarget
 
@@ -44,6 +45,7 @@ object CallNotifier {
     const val ACTION_ANSWER = "com.mb.contact.app.call.ANSWER"
     const val ACTION_DECLINE = "com.mb.contact.app.call.DECLINE"
     const val ACTION_HANGUP = "com.mb.contact.app.call.HANGUP"
+    const val ACTION_DISMISSED = "com.mb.contact.app.call.DISMISSED"
 
     fun callActivityIntent(ctx: Context): Intent =
         Intent(ctx, CallActivity::class.java)
@@ -95,6 +97,56 @@ object CallNotifier {
 
     /** Ayarlar: açıksa ekran durumuna bakılmaz, kayan bildirim yok, her zaman tam ekran arama. */
     @Volatile var alwaysFullScreen: Boolean = false
+
+    /** Kullanıcı kartı/bildirimi elle gizledi (çağrı sürer). */
+    private var hidden = false
+    /** Tam ekran arama ([CallActivity]) görünüyor: üstüne kart veya kayan bildirim konmaz. */
+    private var callScreenVisible = false
+    /** Son gönderilen arama bildirimi ekranda sabit kalan (heads-up) türdendi. */
+    private var headsUpPosted = false
+
+    fun setCallScreenVisible(ctx: Context, visible: Boolean) {
+        callScreenVisible = visible
+        repostRinging(ctx)
+    }
+
+    /** Kartı gizler; çağrıyı reddetmez, bildirim çubukta kalır. */
+    fun hideCard(ctx: Context) {
+        hidden = true
+        repostRinging(ctx)
+    }
+
+    /** Bildirim çubuktan silindi: geri konur. Açık kart varsa kalır; yoksa yeniden üste çıkmaz. */
+    fun onDismissed(ctx: Context) {
+        if (!CallOverlay.isShowing) hidden = true
+        repostRinging(ctx)
+    }
+
+    fun restoreCard(ctx: Context) {
+        hidden = false
+        repostRinging(ctx)
+    }
+
+    /** "Her zaman tam ekran" ayarı çağrı çalmaya başladıktan sonra okunduysa. */
+    fun forceFullScreen(ctx: Context) {
+        ringOnActiveScreen = false
+        ctx.getSystemService(NotificationManager::class.java)?.cancel(ID)
+        repostRinging(ctx)
+    }
+
+    /** Servis kapanırken: kart ve çağrı bildirimi kesin olarak kaldırılır. */
+    fun clear(ctx: Context) {
+        CallOverlay.dismiss()
+        latestUi = null
+        ringOnActiveScreen = null
+        hidden = false
+        headsUpPosted = false
+        ctx.getSystemService(NotificationManager::class.java)?.cancel(ID)
+    }
+
+    private fun repostRinging(ctx: Context) {
+        latestUi?.takeIf { it.phase == CallPhase.RINGING }?.let { update(ctx.applicationContext, it) }
+    }
 
     /** Şu an çalan çağrı, ekran açıkken (kayar bildirimle) mi karşılanıyor? */
     fun ringingOnActiveScreen(): Boolean = ringOnActiveScreen == true
@@ -350,8 +402,14 @@ object CallNotifier {
         try {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             latestUi = ui
-            if (ui.phase != CallPhase.RINGING) ringOnActiveScreen = null
-            else if (ringOnActiveScreen == null) ringOnActiveScreen = !alwaysFullScreen && isScreenInUse(ctx)
+            if (ui.phase != CallPhase.RINGING) {
+                CallOverlay.dismiss()
+                // Sabit duran çalma bildirimi güncellenmez, kaldırılır; görüşme bildirimi ayrıca gönderilir.
+                if (ringOnActiveScreen != null) nm.cancel(ID)
+                ringOnActiveScreen = null
+                hidden = false
+                headsUpPosted = false
+            } else if (ringOnActiveScreen == null) ringOnActiveScreen = !alwaysFullScreen && isScreenInUse(ctx)
             if (ui.phase == CallPhase.NONE) {
                 nm.cancel(ID)
                 return
@@ -371,7 +429,21 @@ object CallNotifier {
                     cachedPhoto(u).also { if (it == null) loadPhotoAsync(ctx.applicationContext, u) }
                 }
                 val onScreen = ringOnActiveScreen == true
-                Notification.Builder(ctx, if (onScreen) CH_INCOMING else CH_INCOMING_LOCKED)
+                val canOverlay = Settings.canDrawOverlays(ctx)
+                val overlay = onScreen && canOverlay && !hidden && !callScreenVisible && CallOverlay.show(ctx, ui)
+                if (!overlay) CallOverlay.dismiss()
+                // Kart yoksa bildirim ekranda sabit kalmalı.
+                val headsUp = onScreen && !overlay && !hidden && !callScreenVisible
+                if (headsUpPosted && !headsUp) nm.cancel(ID)
+                headsUpPosted = headsUp
+                val content = if (onScreen && hidden && canOverlay) {
+                    PendingIntent.getActivity(
+                        ctx, 6,
+                        Intent(ctx, ShowCallCardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                } else open
+                Notification.Builder(ctx, if (headsUp) CH_INCOMING else CH_INCOMING_LOCKED)
                     .apply { if (photo != null) setLargeIcon(photo) }
                     .setSmallIcon(android.R.drawable.sym_action_call)
                     .setContentTitle(title)
@@ -380,9 +452,12 @@ object CallNotifier {
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
-                    .setContentIntent(open)
-                    // Ekran açıkken tam ekran zorlanmaz (yalnızca kayar bildirim); kapalı/kilitliyken tam ekran.
-                    .apply { if (!onScreen) setFullScreenIntent(open, true) }
+                    .setContentIntent(content)
+                    // Kullanıcı bildirimi silerse sessizce geri konur; çağrı reddedilmez.
+                    .setDeleteIntent(actionIntent(ctx, 4, ACTION_DISMISSED))
+                    // Kapalı/kilitliyken tam ekran arama açılır. Ekran açıkken aynı niyet sistemin kayan
+                    // bildirimi birkaç saniye sonra kapatmayıp ekranda tutmasını sağlar.
+                    .apply { if (!onScreen || headsUp) setFullScreenIntent(open, true) }
                     // Düğmeler standart aksiyon yerine özel düzende (kırmızı / yeşil, beyaz yazı).
                     .setStyle(Notification.DecoratedCustomViewStyle())
                     .setCustomContentView(incomingRemoteViews(ctx, title))

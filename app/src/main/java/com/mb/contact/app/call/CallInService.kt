@@ -24,6 +24,7 @@ class CallInService : InCallService() {
             CallManager.detach(this)
         } catch (e: Exception) {
         }
+        RecordingBalanceQueue.setPaused(false)
         super.onDestroy()
     }
 
@@ -34,6 +35,7 @@ class CallInService : InCallService() {
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
+        RecordingBalanceQueue.setPaused(true)
         try {
             CallManager.onCallAdded(call)
         } catch (e: Exception) {
@@ -46,6 +48,7 @@ class CallInService : InCallService() {
             CallManager.onCallRemoved(call)
         } catch (e: Exception) {
         }
+        RecordingBalanceQueue.setPaused(calls.any { it !== call })
     }
 
     @Suppress("OVERRIDE_DEPRECATION")

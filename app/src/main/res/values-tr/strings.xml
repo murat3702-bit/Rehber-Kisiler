@@ -480,6 +480,8 @@
     <string name="recording_audio_balanced">Kayıt sesi dengelendi</string>
     <string name="recording_balance_failed">Ses dengelenemedi; orijinal kayıt korundu</string>
     <string name="balancing_recording_audio">Kayıt sesi dengeleniyor</string>
+    <string name="balancing_paused_during_call">Ses dengeleme beklemede (görüşme sürüyor)</string>
+    <string name="recording_balance_timed_out">Dengeleme zaman aşımına uğradı; orijinal kayıt korundu</string>
     <string name="no_whatsapp_record_opening_by">Rehberde WhatsApp kaydı yok; numarayla açılıyor</string>
     <string name="accent_color">Vurgu rengi</string>
     <string name="accent_green">Yeşil</string>
@@ -511,4 +513,7 @@
     <string name="flash_testing">Test ediliyor…</string>
     <string name="flash_test_summary">3 saniye yanıp söner; bu ekrandan çıkınca durur.</string>
     <string name="no_flash_on_this_device">Bu cihazda kamera flaşı yok.</string>
+    <string name="hide_call_card">Kartı gizle</string>
+    <string name="overlay_permission_title">Kayan arama kartı</string>
+    <string name="overlay_permission_subtitle">Diğer uygulamaların üzerinde göster izni; çalarken kart ekranda sabit kalır.</string>
 </resources>

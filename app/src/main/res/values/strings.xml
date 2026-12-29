@@ -480,6 +480,8 @@
     <string name="recording_audio_balanced">Recording audio balanced</string>
     <string name="recording_balance_failed">Couldn\'t balance the audio; original recording kept</string>
     <string name="balancing_recording_audio">Balancing recording audio</string>
+    <string name="balancing_paused_during_call">Audio balancing paused (call in progress)</string>
+    <string name="recording_balance_timed_out">Balancing timed out; original recording kept</string>
     <string name="no_whatsapp_record_opening_by">No WhatsApp record in contacts; opening by number</string>
     <string name="accent_color">Accent color</string>
     <string name="accent_green">Green</string>
@@ -511,4 +513,7 @@
     <string name="flash_testing">Testing…</string>
     <string name="flash_test_summary">Blinks for 3 seconds; stops when you leave this screen.</string>
     <string name="no_flash_on_this_device">This device has no camera flash.</string>
+    <string name="hide_call_card">Hide call card</string>
+    <string name="overlay_permission_title">Floating call card</string>
+    <string name="overlay_permission_subtitle">Display over other apps permission; the card stays on screen while ringing.</string>
 </resources>

@@ -15,6 +15,7 @@ class CallActionReceiver : BroadcastReceiver() {
                 }
                 CallNotifier.ACTION_DECLINE -> CallManager.decline()
                 CallNotifier.ACTION_HANGUP -> CallManager.hangUp()
+                CallNotifier.ACTION_DISMISSED -> CallNotifier.onDismissed(context)
             }
         } catch (e: Exception) {
         }
