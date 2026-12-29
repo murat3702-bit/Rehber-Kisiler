@@ -61,14 +61,17 @@ object CallIsland {
     private const val COMPACT_WIDTH = 200
     private const val COMPACT_HEIGHT = 36
     private const val MAX_WIDTH = 400
-    private const val OPEN_MS = 350L
+    private const val OPEN_MS = 650L
+    private const val OPEN_FADE_MS = 180L
+    private const val START_WIDTH = 110
+    private const val START_HEIGHT = 34
     private const val MORPH_MS = 300L
     private const val CLOSE_MS = 260L
     private const val EXPANDED_HOLD_MS = 3_000L
     private const val BLUR_DP = 8
 
     /** Açılış: hızlı büyür, hedefi hafifçe aşıp oturur (videodaki yaylanma). */
-    private val openCurve = PathInterpolator(0.2f, 0.9f, 0.25f, 1.08f)
+    private val openCurve = PathInterpolator(0.35f, 0.1f, 0.15f, 1f)
     private val morphCurve = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private val closeCurve = PathInterpolator(0.4f, 0f, 0.6f, 1f)
 
@@ -161,6 +164,12 @@ object CallIsland {
                 attached.add(card)
                 view = card
                 params = lp
+                // Videodaki gibi küçük bir kapsülden, belirerek büyür.
+                lp.width = px(app, START_WIDTH)
+                lp.height = px(app, START_HEIGHT)
+                app.getSystemService(WindowManager::class.java).updateViewLayout(card, lp)
+                card.alpha = 0f
+                card.animate().alpha(1f).setDuration(OPEN_FADE_MS).start()
             }
             val width = if (target == Mode.COMPACT) px(app, COMPACT_WIDTH)
             else min(app.resources.displayMetrics.widthPixels - px(app, 16), px(app, MAX_WIDTH))
@@ -174,8 +183,8 @@ object CallIsland {
                 card, lp, width, height,
                 if (opening) OPEN_MS else MORPH_MS,
                 if (opening) openCurve else morphCurve,
-                // İçerik gecikmeli yerleşir: ilk %30'da görünmez, sonra netleşerek gelir.
-                { t -> reveal(panel, ((t - 0.3f) / 0.7f).coerceIn(0f, 1f)) }
+                // İçerik gecikmeli yerleşir: başta görünmez, kapsül genişlerken netleşerek gelir.
+                { t -> reveal(panel, ((t - 0.2f) / 0.8f).coerceIn(0f, 1f)) }
             ) { reveal(panel, 1f) }
         }
         true
@@ -264,6 +273,8 @@ object CallIsland {
         val wm = card.context.applicationContext.getSystemService(WindowManager::class.java)
         val fromW = lp.width
         val fromH = lp.height
+        // Açılışta en ve boy birlikte büyür; küçülürken boy biraz daha erken oturur.
+        val heightSpeed = if (millis == OPEN_MS) 1f else 1.5f
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = millis
             interpolator = curve
@@ -271,8 +282,7 @@ object CallIsland {
                 if (card !in attached) return@addUpdateListener
                 val t = it.animatedValue as Float
                 lp.width = (fromW + (width - fromW) * t).roundToInt()
-                // Yükseklik biraz daha erken oturur: baskın hareket yatay genişleme/daralmadır.
-                lp.height = (fromH + (height - fromH) * min(1f, t * 1.5f)).roundToInt()
+                lp.height = (fromH + (height - fromH) * min(1f, t * heightSpeed)).roundToInt()
                 try {
                     wm.updateViewLayout(card, lp)
                 } catch (e: Exception) {
