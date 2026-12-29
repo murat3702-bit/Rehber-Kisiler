@@ -516,4 +516,7 @@
     <string name="hide_call_card">Hide call card</string>
     <string name="overlay_permission_title">Floating call card</string>
     <string name="overlay_permission_subtitle">Display over other apps permission; the card stays on screen while ringing.</string>
+    <string name="dynamic_island_title">Dynamic Island call pill</string>
+    <string name="dynamic_island_subtitle">Shows incoming calls in an expanding pill at the top center.</string>
+    <string name="dynamic_island_needs_permission">Permission missing; the pop-up notification is used for now.</string>
 </resources>
