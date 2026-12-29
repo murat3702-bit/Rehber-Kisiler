@@ -12,16 +12,17 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.telecom.CallAudioState
 import android.view.ContextThemeWrapper
+import android.view.Display
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.widget.Chronometer
@@ -57,10 +58,15 @@ object CallIsland {
     private var lastUi: CallUiState? = null
 
     private const val DOT = 28
-    private const val TALL = 72
+    /** Durum çubuğunun altında kalan, içeriğin ve dokunmanın bulunduğu satır yükseklikleri. */
+    private const val TALL_ROW = 54
+    private const val COMPACT_ROW = 28
     private const val COMPACT_WIDTH = 200
-    private const val COMPACT_HEIGHT = 36
-    private const val MAX_WIDTH = 400
+    private const val MAX_WIDTH = 320
+    private const val TOP = 4
+    /** Her iki yandan bırakılan en az boşluk ve kamera ile ada arasındaki pay. */
+    private const val MIN_SIDE = 48
+    private const val CAMERA_GAP = 6
     private const val OPEN_MS = 650L
     private const val OPEN_FADE_MS = 180L
     private const val START_WIDTH = 110
@@ -158,22 +164,23 @@ object CallIsland {
             val opening = existing == null
             mode = target
             animator?.cancel()
-            val lp = params ?: layoutParams(px(app, DOT), px(app, 6))
+            val place = placement(app)
+            val width = min(place.width, if (target == Mode.COMPACT) px(app, COMPACT_WIDTH) else place.width)
+            val height = place.contentTop + px(app, if (target == Mode.COMPACT) COMPACT_ROW else TALL_ROW)
+            // İçerik durum çubuğunun altında durur: çubuk üstte çizilir ve oradaki dokunuşları alır.
+            panels(card).forEach { it.setPadding(0, place.contentTop, 0, 0) }
+            val lp = params ?: layoutParams(px(app, START_WIDTH), px(app, START_HEIGHT), place.y)
             if (opening) {
-                app.getSystemService(WindowManager::class.java).addView(card, lp)
+                // Videodaki gibi ortadaki küçük bir kapsülden, belirerek büyür.
+                val host = FrameLayout(card.context)
+                host.addView(card, FrameLayout.LayoutParams(lp.width, lp.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+                app.getSystemService(WindowManager::class.java).addView(host, lp)
                 attached.add(card)
                 view = card
                 params = lp
-                // Videodaki gibi küçük bir kapsülden, belirerek büyür.
-                lp.width = px(app, START_WIDTH)
-                lp.height = px(app, START_HEIGHT)
-                app.getSystemService(WindowManager::class.java).updateViewLayout(card, lp)
                 card.alpha = 0f
                 card.animate().alpha(1f).setDuration(OPEN_FADE_MS).start()
             }
-            val width = if (target == Mode.COMPACT) px(app, COMPACT_WIDTH)
-            else min(app.resources.displayMetrics.widthPixels - px(app, 16), px(app, MAX_WIDTH))
-            val height = px(app, if (target == Mode.COMPACT) COMPACT_HEIGHT else TALL)
             val panel = card.findViewById<View>(if (target == Mode.COMPACT) R.id.island_active else R.id.island_ringing)
             panels(card).forEach { it.animate().cancel() }
             panel.visibility = View.VISIBLE
@@ -270,9 +277,11 @@ object CallIsland {
         frame: (Float) -> Unit,
         end: () -> Unit
     ): ValueAnimator {
-        val wm = card.context.applicationContext.getSystemService(WindowManager::class.java)
-        val fromW = lp.width
-        val fromH = lp.height
+        // Pencere her karede yeniden boyutlanırsa kayma/titreme olur; bu yüzden pencere bir kez
+        // büyük boyuta alınır, ortalanmış kapsül onun içinde büyür ya da küçülür.
+        val fromW = card.layoutParams.width
+        val fromH = card.layoutParams.height
+        resizeWindow(card, lp, maxOf(fromW, width), maxOf(fromH, height))
         // Açılışta en ve boy birlikte büyür; küçülürken boy biraz daha erken oturur.
         val heightSpeed = if (millis == OPEN_MS) 1f else 1.5f
         return ValueAnimator.ofFloat(0f, 1f).apply {
@@ -281,18 +290,30 @@ object CallIsland {
             addUpdateListener {
                 if (card !in attached) return@addUpdateListener
                 val t = it.animatedValue as Float
-                lp.width = (fromW + (width - fromW) * t).roundToInt()
-                lp.height = (fromH + (height - fromH) * min(1f, t * heightSpeed)).roundToInt()
-                try {
-                    wm.updateViewLayout(card, lp)
-                } catch (e: Exception) {
-                }
+                val size = card.layoutParams
+                size.width = (fromW + (width - fromW) * t).roundToInt()
+                size.height = (fromH + (height - fromH) * min(1f, t * heightSpeed)).roundToInt()
+                card.layoutParams = size
                 frame(t.coerceIn(0f, 1f))
             }
             addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) = end()
+                override fun onAnimationEnd(animation: Animator) {
+                    // Boşta kalan şeffaf alan dokunuşları engellemesin.
+                    if (card in attached) resizeWindow(card, lp, card.layoutParams.width, card.layoutParams.height)
+                    end()
+                }
             })
             start()
+        }
+    }
+
+    private fun resizeWindow(card: View, lp: WindowManager.LayoutParams, width: Int, height: Int) {
+        lp.width = width
+        lp.height = height
+        try {
+            card.context.applicationContext.getSystemService(WindowManager::class.java)
+                .updateViewLayout(card.parent as View, lp)
+        } catch (e: Exception) {
         }
     }
 
@@ -302,22 +323,48 @@ object CallIsland {
             card.findViewById<Chronometer>(R.id.island_timer).stop()
             card.findViewById<Chronometer>(R.id.island_call_timer).stop()
             (card.findViewById<FrameLayout>(R.id.island_wave).getChildAt(0) as? WaveView)?.running = false
-            card.context.applicationContext.getSystemService(WindowManager::class.java).removeViewImmediate(card)
+            card.context.applicationContext.getSystemService(WindowManager::class.java).removeViewImmediate(card.parent as View)
         } catch (e: Exception) {
         }
     }
 
-    /** Pencere üst ortaya sabitlenir: büyüme/daralmanın pivotu üst orta noktadır. */
-    private fun layoutParams(dot: Int, top: Int) = WindowManager.LayoutParams(
-        dot,
-        dot,
+    private class Placement(val width: Int, val y: Int, val contentTop: Int)
+
+    /**
+     * Ada ekranın en üstünde ve ortadadır; sağdan ve soldan eşit daraltılarak kamera deliğinin
+     * dışında kalır. Kamera ortadaysa adanın tamamı kameranın altına iner.
+     */
+    private fun placement(app: Context): Placement {
+        val screen = app.resources.displayMetrics.widthPixels
+        val cutout = app.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.cutout
+        var side = px(app, MIN_SIDE)
+        var below = 0
+        cutout?.boundingRects?.forEach { r ->
+            if (r.top > px(app, 24)) return@forEach
+            when {
+                r.right <= screen / 2 -> side = maxOf(side, r.right + px(app, CAMERA_GAP))
+                r.left >= screen / 2 -> side = maxOf(side, screen - r.left + px(app, CAMERA_GAP))
+                else -> below = maxOf(below, r.bottom)
+            }
+        }
+        val id = app.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val statusBar = maxOf(if (id > 0) app.resources.getDimensionPixelSize(id) else 0, cutout?.safeInsetTop ?: 0)
+        val y = if (below > 0) below + px(app, TOP) else px(app, TOP)
+        return Placement(min(screen - 2 * side, px(app, MAX_WIDTH)), y, maxOf(0, statusBar - y))
+    }
+
+    /** Pencere üst ortaya sabitlenir: genişleme tam ortadan iki yana eşit olur. */
+    private fun layoutParams(width: Int, height: Int, top: Int) = WindowManager.LayoutParams(
+        width,
+        height,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        // Ada, durum çubuğunun ve kamera çentiğinin ALTINDAN başlar (ör. sol üstteki delik kamera).
-        fitInsetsTypes = WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+        fitInsetsTypes = 0
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         y = top
     }
 
