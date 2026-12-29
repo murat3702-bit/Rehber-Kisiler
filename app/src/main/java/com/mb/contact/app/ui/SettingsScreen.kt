@@ -443,6 +443,8 @@ fun SettingsScreen(
                 )
                 CardDivider()
                 OverlayPermissionRow(enabled = !settings.alwaysFullScreenCall)
+                CardDivider()
+                DynamicIslandRow(settings, onChange)
             }
 
             SectionLabel(str(R.string.incoming_call_theme))
@@ -610,6 +612,41 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** "Dynamic Island arama adası": açılırken izin yoksa sistemin izin ekranına yönlendirir. */
+@Composable
+private fun DynamicIslandRow(settings: AppSettings, onChange: (AppSettings) -> Unit) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) granted = android.provider.Settings.canDrawOverlays(context)
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    SwitchRow(
+        title = str(R.string.dynamic_island_title),
+        subtitle = str(
+            if (settings.dynamicIsland && !granted) R.string.dynamic_island_needs_permission
+            else R.string.dynamic_island_subtitle
+        ),
+        checked = settings.dynamicIsland,
+        enabled = !settings.alwaysFullScreenCall,
+        onCheckedChange = { on ->
+            onChange(settings.copy(dynamicIsland = on))
+            if (on && !granted) safely {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + context.packageName)
+                    )
+                )
+            }
+        }
+    )
 }
 
 /** Kayan arama kartı için "Diğer uygulamaların üzerinde göster" izni; dokununca sistem ayarı açılır. */
