@@ -108,6 +108,8 @@ object CallIsland {
     /** Açılış animasyonu sürerken ana iş parçacığına ağır iş binmemeli (takılma yapar). */
     val isOpening get() = openingSince != 0L && SystemClock.uptimeMillis() - openingSince < OPENING_TIMEOUT_MS
     private var openingSince = 0L
+    /** Açılış bittikten sonra görünen kapsülün boyutu (henüz yerleşime işlenmemişse). */
+    private var openSize: Pair<Int, Int>? = null
     private var pending: (() -> Unit)? = null
     private val flushPending = Runnable {
         val task = pending
@@ -297,6 +299,7 @@ object CallIsland {
         }
         unveil(panel, 0f)
         openingSince = SystemClock.uptimeMillis()
+        openSize = null
         var frames = 0
         var elapsed = 0L
         return TimeAnimator().apply {
@@ -316,14 +319,10 @@ object CallIsland {
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    // Yarıda kesilirse de o anki boyutta kalır; sonraki animasyon oradan başlar.
-                    card.outlineProvider = ViewOutlineProvider.BACKGROUND
-                    val size = card.layoutParams
-                    size.width = w
-                    size.height = h
-                    card.layoutParams = size
-                    if (card in attached) resizeWindow(card, lp, w, h)
-                    unpin(panel)
+                    // Açılış biterken pencere ve yerleşim DEĞİŞTİRİLMEZ: pencereyi burada yeniden
+                    // boyutlandırmak sistemin adayı yana kaydırıp geri getirmesine (atlamaya) yol açıyordu.
+                    // Boyut, sonraki küçülme/kapanış başlarken [settle] ile sabitlenir.
+                    openSize = w to h
                     reveal(panel, 1f)
                     openingSince = 0L
                     if (pending != null) handler.post(flushPending)
@@ -344,6 +343,18 @@ object CallIsland {
         panel.setRenderEffect(
             if (radius >= 0.5f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL) else null
         )
+    }
+
+    /** Açılışın kırpma alanını gerçek görünüm boyutuna çevirir (pencereye dokunmaz). */
+    private fun settle(card: View) {
+        val (w, h) = openSize ?: return
+        openSize = null
+        card.outlineProvider = ViewOutlineProvider.BACKGROUND
+        val size = card.layoutParams
+        size.width = w
+        size.height = h
+        card.layoutParams = size
+        panels(card).forEach { unpin(it) }
     }
 
     private fun unpin(panel: View) {
@@ -430,9 +441,10 @@ object CallIsland {
     ): ValueAnimator {
         // Pencere her karede yeniden boyutlanırsa kayma/titreme olur; bu yüzden pencere bir kez
         // büyük boyuta alınır, ortalanmış kapsül onun içinde büyür ya da küçülür.
+        settle(card)
         val fromW = card.layoutParams.width
         val fromH = card.layoutParams.height
-        resizeWindow(card, lp, maxOf(fromW, width), maxOf(fromH, height))
+        resizeWindow(card, lp, maxOf(lp.width, width), maxOf(lp.height, height))
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = millis
             interpolator = curve
