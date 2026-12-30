@@ -11,6 +11,10 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
 import com.mb.contact.app.str
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import com.mb.contact.app.R
 import com.mb.contact.app.data.displayPhone
 import android.content.Context
@@ -348,6 +352,17 @@ private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit)
                 },
             contentAlignment = Alignment.CenterStart
         ) {
+            // Tutamaçtan önce çizilir: sağa sürüklenirken tutamaç yazının üstünden geçer.
+            ShimmerText(
+                text = str(R.string.slide_answer_hint),
+                modifier = Modifier
+                    .padding(start = handle + inset)
+                    .fillMaxWidth()
+                    // Değer yalnızca katmanda okunur: sürüklerken yeniden bileşim olmaz.
+                    .graphicsLayer { alpha = 1f - (offsetX.value / (rightTravel * 0.4f)).coerceIn(0f, 1f) }
+                    // Düğmenin erişilebilirlik etiketi zaten "Cevapla"; ikinci kez okunmasın.
+                    .clearAndSetSemantics {}
+            )
             Box(
                 modifier = Modifier
                     .padding(start = inset)
@@ -393,6 +408,57 @@ private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit)
         }
     }
 }
+
+/**
+ * iPhone'daki "slide to answer" parlaması: yarı saydam yazının üzerinden soldan sağa parlak bir
+ * ışık bandı geçer, kısa bir beklemeden sonra yinelenir. Animasyon yalnızca çizim aşamasında
+ * okunur (her karede yeniden bileşim/yerleşim yok).
+ */
+@Composable
+private fun ShimmerText(text: String, modifier: Modifier = Modifier) {
+    val progress = rememberInfiniteTransition(label = "shimmer").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = SHIMMER_SWEEP_MS + SHIMMER_PAUSE_MS
+                0f at 0 using LinearEasing
+                1f at SHIMMER_SWEEP_MS
+            },
+            RepeatMode.Restart
+        ),
+        label = "shimmerProgress"
+    )
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 21.sp,
+            maxLines = 1,
+            modifier = Modifier
+                // Ayrı katman: gradyan yalnızca harflerin üstüne boyanır (SrcIn).
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val band = size.width * 0.6f
+                    val center = -band / 2f + (size.width + band) * progress.value
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.White.copy(alpha = 0.45f),
+                            0.5f to Color.White,
+                            1f to Color.White.copy(alpha = 0.45f),
+                            startX = center - band / 2f,
+                            endX = center + band / 2f
+                        ),
+                        blendMode = BlendMode.SrcIn
+                    )
+                }
+        )
+    }
+}
+
+private const val SHIMMER_SWEEP_MS = 1800
+private const val SHIMMER_PAUSE_MS = 700
 
 /** "^" (up) veya "v" ok çizer; çizim alanını yatayda ve dikeyde doldurur. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawChevron(up: Boolean, color: Color) {
