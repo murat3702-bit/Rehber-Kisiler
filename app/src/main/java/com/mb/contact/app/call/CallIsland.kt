@@ -36,9 +36,12 @@ import com.mb.contact.app.R
 import com.mb.contact.app.str
 import com.mb.contact.app.uiLocale
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * "Dynamic Island" tarzı arama adası. Akış:
@@ -70,38 +73,64 @@ object CallIsland {
     private const val GAP = 2
     private const val OPEN_MS = 950L
     /** Pencere ilk kez çizilirken geçen kareler sayılmaz. */
-    private const val OPEN_SKIP_FRAMES = 4
+    private const val OPEN_SKIP_FRAMES = 2
     /** Takılan bir karede animasyon ileri atlamasın diye tek karede en çok bu kadar ilerlenir. */
     private const val OPEN_MAX_STEP_MS = 20L
+    /** Açılış yayının sönüm oranı ve açısal frekansı (rad/sn): referans videoya uydurulmuştur. */
+    private const val SPRING_DAMPING = 0.765f
+    private const val SPRING_FREQUENCY = 8.13f
     private const val OPEN_HEADROOM = 1.03f
     private const val CORNER = 38
+    private const val OPENING_TIMEOUT_MS = 2_000L
     private const val OPEN_FADE_MS = 60L
     private const val MORPH_MS = 550L
     private const val CLOSE_MS = 450L
     private const val EXPANDED_HOLD_MS = 3_000L
     private const val BLUR_DP = 8
 
-    /*
-     * Açılış, referans videodan kare kare ölçüldü (milisaniye → ilerleme): ilk 330 ms neredeyse
-     * sabit hızla büyür, yavaşlar, hedefi %2 aşıp 950 ms'de yerine oturur.
+    /**
+     * Açılış eğrisi: referans videodaki büyümeye uyan sönümlü yay (hedefi %2 aşıp oturur).
+     * Tek formül olduğu için hız kareden kareye dalgalanmaz. [time] milisaniyedir.
      */
-    private val openTimes = floatArrayOf(
-        0f, 40f, 65f, 95f, 125f, 160f, 190f, 225f, 255f, 290f, 325f, 365f, 400f, 450f, 490f, 560f, 650f, 750f, 850f, 950f
-    )
-    private val openValues = floatArrayOf(
-        0f, .028f, .114f, .223f, .341f, .431f, .521f, .611f, .711f, .806f, .891f, .934f, .967f, .991f, 1.009f, 1.024f,
-        1.022f, 1.014f, 1.005f, 1f
-    )
     private fun openProgress(time: Float): Float {
-        var i = 1
-        while (i < openTimes.size - 1 && openTimes[i] < time) i++
-        val part = ((time - openTimes[i - 1]) / (openTimes[i] - openTimes[i - 1])).coerceIn(0f, 1f)
-        return openValues[i - 1] + (openValues[i] - openValues[i - 1]) * part
+        if (time >= OPEN_MS) return 1f
+        val t = time / 1000f
+        val damped = SPRING_FREQUENCY * sqrt(1f - SPRING_DAMPING * SPRING_DAMPING)
+        val decay = exp(-SPRING_DAMPING * SPRING_FREQUENCY * t)
+        return 1f - decay * (cos(damped * t) + SPRING_DAMPING * SPRING_FREQUENCY / damped * sin(damped * t))
     }
+
     private val morphCurve = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private val closeCurve = PathInterpolator(0.4f, 0f, 0.6f, 1f)
 
     val isShowing get() = view != null
+
+    /** Açılış animasyonu sürerken ana iş parçacığına ağır iş binmemeli (takılma yapar). */
+    val isOpening get() = openingSince != 0L && SystemClock.uptimeMillis() - openingSince < OPENING_TIMEOUT_MS
+    private var openingSince = 0L
+    private var pending: (() -> Unit)? = null
+    private val flushPending = Runnable {
+        val task = pending
+        pending = null
+        task?.invoke()
+    }
+
+    /** [block] açılış bitince çalışır; yalnızca son verilen iş tutulur. */
+    fun runAfterOpen(block: () -> Unit) {
+        pending = block
+        handler.removeCallbacks(flushPending)
+        handler.postDelayed(flushPending, OPENING_TIMEOUT_MS)
+    }
+
+    /** Geç yüklenen kişi fotoğrafı: yalnızca görseli koyar, başka hiçbir şeyi yenilemez. */
+    fun setPhoto(photo: Bitmap) {
+        val card = view ?: return
+        val image = card.findViewById<ImageView>(R.id.island_photo)
+        if (image.visibility == View.VISIBLE) return
+        image.setImageBitmap(photo)
+        image.visibility = View.VISIBLE
+        card.findViewById<View>(R.id.island_initial).visibility = View.GONE
+    }
 
     fun showRinging(context: Context, ui: CallUiState, photo: Bitmap?): Boolean = show(context, ui, Mode.RINGING) { card ->
         val name = displayName(ui)
@@ -142,6 +171,8 @@ object CallIsland {
 
     /** [animate] false: pencereler hemen kaldırılır (servis kapanışı). */
     fun dismiss(animate: Boolean = true) {
+        pending = null
+        handler.removeCallbacks(flushPending)
         cancelCollapse()
         animator?.cancel()
         animator = null
@@ -265,6 +296,7 @@ object CallIsland {
             }
         }
         unveil(panel, 0f)
+        openingSince = SystemClock.uptimeMillis()
         var frames = 0
         var elapsed = 0L
         return TimeAnimator().apply {
@@ -293,6 +325,8 @@ object CallIsland {
                     if (card in attached) resizeWindow(card, lp, w, h)
                     unpin(panel)
                     reveal(panel, 1f)
+                    openingSince = 0L
+                    if (pending != null) handler.post(flushPending)
                 }
             })
             start()

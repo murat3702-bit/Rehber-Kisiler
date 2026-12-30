@@ -429,6 +429,16 @@ object CallNotifier {
         try {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             latestUi = ui
+            // Ada açılırken gelen yinelenen güncellemeler (fotoğraf, ayrıntı değişimi) animasyonu
+            // takıyordu: yalnızca fotoğraf konur, gerisi açılış bitince yapılır.
+            if (ui.phase == CallPhase.RINGING && CallIsland.isOpening && ringOnActiveScreen == true &&
+                !hidden && !callScreenVisible
+            ) {
+                ui.party.photoUri?.let { cachedPhoto(it) }?.let { CallIsland.setPhoto(it) }
+                val app = ctx.applicationContext
+                CallIsland.runAfterOpen { latestUi?.let { update(app, it) } }
+                return
+            }
             if (ui.phase != CallPhase.RINGING) {
                 CallOverlay.dismiss()
                 // Sabit duran çalma bildirimi güncellenmez, kaldırılır; görüşme bildirimi ayrıca gönderilir.
