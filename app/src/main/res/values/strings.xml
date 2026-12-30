@@ -519,4 +519,5 @@
     <string name="dynamic_island_title">Dynamic Island call pill</string>
     <string name="dynamic_island_subtitle">Shows incoming calls in an expanding pill at the top center.</string>
     <string name="dynamic_island_needs_permission">Permission missing; the pop-up notification is used for now.</string>
+    <string name="slide_answer_hint">answer</string>
 </resources>
