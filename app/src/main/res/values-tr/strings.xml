@@ -519,4 +519,5 @@
     <string name="dynamic_island_title">Dynamic Island arama adası</string>
     <string name="dynamic_island_subtitle">Gelen aramayı üst ortada genişleyen bir kapsülde gösterir.</string>
     <string name="dynamic_island_needs_permission">İzin verilmedi; şimdilik kayan bildirim kullanılıyor.</string>
+    <string name="slide_answer_hint">cevapla</string>
 </resources>
