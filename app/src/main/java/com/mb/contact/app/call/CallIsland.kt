@@ -2,13 +2,14 @@ package com.mb.contact.app.call
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.animation.TimeInterpolator
+import android.animation.TimeAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RenderEffect
@@ -24,6 +25,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.widget.Chronometer
@@ -67,12 +69,12 @@ object CallIsland {
     private const val MAX_WIDTH = 380
     private const val GAP = 2
     private const val OPEN_MS = 950L
-    /** Pencere ekrana çizilmeden animasyon başlarsa ilk kareler kaybolur. */
-    private const val OPEN_DELAY_MS = 80L
-    /** İçeriğin belirme aralığı ve başlangıç ölçeği (videodan). */
-    private const val CONTENT_FROM_MS = 60f
-    private const val CONTENT_TO_MS = 320f
-    private const val CONTENT_SCALE = 0.78f
+    /** Pencere ilk kez çizilirken geçen kareler sayılmaz. */
+    private const val OPEN_SKIP_FRAMES = 4
+    /** Takılan bir karede animasyon ileri atlamasın diye tek karede en çok bu kadar ilerlenir. */
+    private const val OPEN_MAX_STEP_MS = 20L
+    private const val OPEN_HEADROOM = 1.03f
+    private const val CORNER = 38
     private const val OPEN_FADE_MS = 60L
     private const val MORPH_MS = 550L
     private const val CLOSE_MS = 450L
@@ -90,12 +92,11 @@ object CallIsland {
         0f, .028f, .114f, .223f, .341f, .431f, .521f, .611f, .711f, .806f, .891f, .934f, .967f, .991f, 1.009f, 1.024f,
         1.022f, 1.014f, 1.005f, 1f
     )
-    private val openCurve = TimeInterpolator { fraction ->
-        val time = fraction * OPEN_MS
+    private fun openProgress(time: Float): Float {
         var i = 1
         while (i < openTimes.size - 1 && openTimes[i] < time) i++
         val part = ((time - openTimes[i - 1]) / (openTimes[i] - openTimes[i - 1])).coerceIn(0f, 1f)
-        openValues[i - 1] + (openValues[i] - openValues[i - 1]) * part
+        return openValues[i - 1] + (openValues[i] - openValues[i - 1]) * part
     }
     private val morphCurve = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private val closeCurve = PathInterpolator(0.4f, 0f, 0.6f, 1f)
@@ -158,7 +159,7 @@ object CallIsland {
         panels(card).forEach { it.animate().cancel(); it.animate().alpha(0f).setDuration(90).start() }
         val screen = card.context.resources.displayMetrics.widthPixels
         animator = resize(card, lp, (screen * START_WIDTH).roundToInt(), px(card.context, SHORT), CLOSE_MS, morphCurve,
-            { t, _ -> card.alpha = min(1f, (1f - t) * 3f) }) {
+            { t -> card.alpha = min(1f, (1f - t) * 3f) }) {
             remove(card)
         }
         // Animasyon bitiş çağrısı gelmese bile pencere kalmasın.
@@ -191,7 +192,9 @@ object CallIsland {
             val height = px(app, if (target == Mode.COMPACT) SHORT else TALL)
             val lp = params ?: layoutParams(startWidth, px(app, SHORT), top(app))
             if (opening) {
-                // Videodaki gibi ortadaki küçük bir kapsülden büyür.
+                // Pencere ve kapsül baştan son boyutundadır; açılış yalnızca kırpma alanını büyütür.
+                lp.width = (width * OPEN_HEADROOM).roundToInt()
+                lp.height = (height * OPEN_HEADROOM).roundToInt()
                 val host = FrameLayout(card.context)
                 host.addView(card, FrameLayout.LayoutParams(lp.width, lp.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
                 app.getSystemService(WindowManager::class.java).addView(host, lp)
@@ -211,31 +214,17 @@ object CallIsland {
             panels(card).filter { it !== panel && it !== old }.forEach { it.visibility = View.GONE }
             panel.visibility = View.VISIBLE
             reveal(panel, 0f)
-            if (opening) {
-                // Videodaki gibi: içerik baştan son boyutunda durur, büyüyen kapsül onu kırparak açar.
-                panel.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-                panel.pivotX = width / 2f
-                panel.pivotY = 0f
-            }
-            animator = resize(
-                card, lp, width, height,
-                if (opening) OPEN_MS else MORPH_MS,
-                if (opening) openCurve else morphCurve,
-                { t, fraction ->
-                    if (opening) {
-                        val time = fraction * OPEN_MS
-                        val shown = ((time - CONTENT_FROM_MS) / (CONTENT_TO_MS - CONTENT_FROM_MS)).coerceIn(0f, 1f)
-                        reveal(panel, shown, CONTENT_SCALE)
-                    } else {
-                        // Küçülürken yeni içerik ikinci yarıda belirir.
-                        reveal(panel, ((t - 0.5f) / 0.5f).coerceIn(0f, 1f))
-                        old?.let { reveal(it, (1f - t / 0.4f).coerceIn(0f, 1f)) }
-                    }
+            animator = if (opening) {
+                open(card, panel, lp, startWidth, px(app, SHORT), width, height)
+            } else {
+                resize(card, lp, width, height, MORPH_MS, morphCurve, { t ->
+                    // Küçülürken yeni içerik ikinci yarıda belirir.
+                    reveal(panel, ((t - 0.5f) / 0.5f).coerceIn(0f, 1f))
+                    old?.let { reveal(it, (1f - t / 0.4f).coerceIn(0f, 1f)) }
+                }) {
+                    reveal(panel, 1f)
+                    old?.visibility = View.GONE
                 }
-            ) {
-                unpin(panel)
-                reveal(panel, 1f)
-                old?.visibility = View.GONE
             }
         }
         true
@@ -249,6 +238,80 @@ object CallIsland {
         card.findViewById(R.id.island_active)
     )
 
+    /**
+     * Gelen arama açılışı. Her karede yeniden ölçüm/yerleşim yapılmaz (telefonda kare atlatıyordu);
+     * yalnızca kapsülün yuvarlak kırpma alanı ve içeriğin ölçeği değişir.
+     */
+    private fun open(
+        card: View,
+        panel: View,
+        lp: WindowManager.LayoutParams,
+        fromW: Int,
+        fromH: Int,
+        width: Int,
+        height: Int
+    ): ValueAnimator {
+        var w = fromW
+        var h = fromH
+        val corner = px(card.context, CORNER).toFloat()
+        // İçerik son boyutunda, üst ortaya sabit durur.
+        panel.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        panel.pivotX = width / 2f
+        panel.pivotY = 0f
+        card.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val left = (view.width - w) / 2
+                outline.setRoundRect(left, 0, left + w, h, min(corner, h / 2f))
+            }
+        }
+        unveil(panel, 0f)
+        var frames = 0
+        var elapsed = 0L
+        return TimeAnimator().apply {
+            setTimeListener { animation, _, delta ->
+                if (card !in attached) {
+                    animation.cancel()
+                    return@setTimeListener
+                }
+                if (frames++ < OPEN_SKIP_FRAMES) return@setTimeListener
+                elapsed += min(delta, OPEN_MAX_STEP_MS)
+                val progress = openProgress(min(elapsed, OPEN_MS).toFloat())
+                w = (fromW + (width - fromW) * progress).roundToInt()
+                h = (fromH + (height - fromH) * progress).roundToInt()
+                card.invalidateOutline()
+                unveil(panel, progress)
+                if (elapsed >= OPEN_MS) animation.end()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    // Yarıda kesilirse de o anki boyutta kalır; sonraki animasyon oradan başlar.
+                    card.outlineProvider = ViewOutlineProvider.BACKGROUND
+                    val size = card.layoutParams
+                    size.width = w
+                    size.height = h
+                    card.layoutParams = size
+                    if (card in attached) resizeWindow(card, lp, w, h)
+                    unpin(panel)
+                    reveal(panel, 1f)
+                }
+            })
+            start()
+        }
+    }
+
+    /** Açılıştaki içerik: kapsülden biraz taşar, bulanık başlar; kapsülle birlikte yerine oturur. */
+    private fun unveil(panel: View, progress: Float) {
+        panel.alpha = ((progress - 0.05f) / 0.75f).coerceIn(0f, 1f)
+        val scale = min(1f, 0.65f + 0.38f * progress)
+        panel.scaleX = scale
+        panel.scaleY = scale
+        val sharp = ((progress - 0.3f) / 0.58f).coerceIn(0f, 1f)
+        val radius = (1f - sharp) * px(panel.context, BLUR_DP)
+        panel.setRenderEffect(
+            if (radius >= 0.5f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL) else null
+        )
+    }
+
     private fun unpin(panel: View) {
         val size = panel.layoutParams
         if (size.width != FrameLayout.LayoutParams.MATCH_PARENT) {
@@ -259,10 +322,10 @@ object CallIsland {
         }
     }
 
-    private fun reveal(panel: View, p: Float, startScale: Float = 0.9f) {
+    private fun reveal(panel: View, p: Float) {
         panel.alpha = p
-        panel.scaleX = startScale + (1f - startScale) * p
-        panel.scaleY = startScale + (1f - startScale) * p
+        panel.scaleX = 0.9f + 0.1f * p
+        panel.scaleY = 0.9f + 0.1f * p
         val radius = (1f - p) * px(panel.context, BLUR_DP)
         panel.setRenderEffect(
             if (radius >= 0.5f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL) else null
@@ -327,20 +390,18 @@ object CallIsland {
         width: Int,
         height: Int,
         millis: Long,
-        curve: TimeInterpolator,
-        frame: (Float, Float) -> Unit,
+        curve: PathInterpolator,
+        frame: (Float) -> Unit,
         end: () -> Unit
     ): ValueAnimator {
         // Pencere her karede yeniden boyutlanırsa kayma/titreme olur; bu yüzden pencere bir kez
         // büyük boyuta alınır, ortalanmış kapsül onun içinde büyür ya da küçülür.
         val fromW = card.layoutParams.width
         val fromH = card.layoutParams.height
-        // %3 pay: açılıştaki hafif aşma pencere kenarında kesilmesin.
-        resizeWindow(card, lp, maxOf(fromW, (width * 1.03f).roundToInt()), maxOf(fromH, (height * 1.03f).roundToInt()))
+        resizeWindow(card, lp, maxOf(fromW, width), maxOf(fromH, height))
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = millis
             interpolator = curve
-            if (millis == OPEN_MS) startDelay = OPEN_DELAY_MS
             addUpdateListener {
                 if (card !in attached) return@addUpdateListener
                 val t = it.animatedValue as Float
@@ -348,7 +409,7 @@ object CallIsland {
                 size.width = (fromW + (width - fromW) * t).roundToInt()
                 size.height = (fromH + (height - fromH) * t).roundToInt()
                 card.layoutParams = size
-                frame(t.coerceIn(0f, 1f), it.animatedFraction)
+                frame(t.coerceIn(0f, 1f))
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
