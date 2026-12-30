@@ -20,8 +20,8 @@ android {
         applicationId = "com.mb.contact.app"
         minSdk = 33
         targetSdk = 34
-        versionCode = 208
-        versionName = "3.08"
+        versionCode = 209
+        versionName = "3.09"
 
         base.archivesName.set("rehber")
         resourceConfigurations += listOf("tr")
