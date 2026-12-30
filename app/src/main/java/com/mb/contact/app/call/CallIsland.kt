@@ -65,15 +65,15 @@ object CallIsland {
     private const val SHORT = 32
     private const val MAX_WIDTH = 380
     private const val GAP = 2
-    private const val OPEN_MS = 470L
-    private const val OPEN_FADE_MS = 100L
-    private const val MORPH_MS = 400L
-    private const val CLOSE_MS = 350L
+    private const val OPEN_MS = 700L
+    private const val OPEN_FADE_MS = 180L
+    private const val MORPH_MS = 550L
+    private const val CLOSE_MS = 450L
     private const val EXPANDED_HOLD_MS = 3_000L
     private const val BLUR_DP = 8
 
-    /** Açılış: videodaki kare ölçümlerine uydurulmuş eğri (yaylanmasız). */
-    private val openCurve = PathInterpolator(0.25f, 0.05f, 0.35f, 0.85f)
+    /** Açılış: yavaş başlayıp yumuşakça oturur (yaylanmasız). */
+    private val openCurve = PathInterpolator(0.35f, 0f, 0.2f, 1f)
     private val morphCurve = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private val closeCurve = PathInterpolator(0.4f, 0f, 0.6f, 1f)
 
