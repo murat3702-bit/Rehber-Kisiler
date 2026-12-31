@@ -296,7 +296,7 @@ private fun VerticalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit) {
 
 /**
  * Yatay tema: kısa kapsül ray ve solunda duran beyaz tutamaç.
- * Sağa kaydır (yeşil ">") = yanıtla, sola kaydır (kırmızı "<") = reddet.
+ * Sağa kaydır (parlayan "cevapla" yazısı) = yanıtla, sola kaydır (kırmızı "<") = reddet.
  */
 @Composable
 private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit) {
@@ -329,7 +329,7 @@ private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit)
                         CustomAccessibilityAction(declineLabel) { safely(currentDecline); true }
                     )
                 }
-                // Oklar rayın sabit parçalarıdır; "<" rayın dışında, solda çizilir.
+                // "<" oku rayın dışında, solda çizilir.
                 .drawBehind {
                     drawRoundRect(
                         color = Color.White.copy(alpha = 0.18f),
@@ -347,8 +347,6 @@ private fun HorizontalSlideControls(onAnswer: () -> Unit, onDecline: () -> Unit)
                     }
                     val leftTip = -30.dp.toPx()
                     chevron(leftTip, leftTip + w, IncomingDeclineRed)
-                    val rightTip = 106.dp.toPx()
-                    chevron(rightTip, rightTip - w, IncomingAnswerGreen)
                 },
             contentAlignment = Alignment.CenterStart
         ) {
